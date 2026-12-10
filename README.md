@@ -1,31 +1,44 @@
-This is a Kotlin Multiplatform project targeting Android, iOS.
+# Helferle
 
-* [/iosApp](./iosApp/iosApp) contains an iOS application. Even if you’re sharing your UI with Compose Multiplatform,
-  you need this entry point for your iOS app. This is also where you should add SwiftUI code for your project.
+Your private, offline-first little helper: a modular personal assistant for
+todos, calendar, shopping, cookbook, food tracking and workouts, with an
+optional AI chat on top.
 
-* [/shared](./shared/src) is for code that will be shared across your Compose Multiplatform applications.
-  It contains several subfolders:
-  - [commonMain](./shared/src/commonMain/kotlin) is for code that’s common for all targets.
-  - Other folders are for Kotlin code that will be compiled for only the platform indicated in the folder name.
-    For example, if you want to use Apple’s CoreCrypto for the iOS part of your Kotlin app,
-    the [iosMain](./shared/src/iosMain/kotlin) folder would be the right place for such calls.
-    Similarly, if you want to edit the Desktop (JVM) specific part, the [jvmMain](./shared/src/jvmMain/kotlin)
-    folder is the appropriate location.
+## Principles
 
-### Running the apps
+- **Local-first:** all data lives in one SQLite file on the device.
+- **Private:** nothing leaves the device unless you decide so. The AI is
+  off by default.
+- **Offline:** every core feature works without internet.
+- **Simple modules:** each add-on stays small and independent.
+- **AI is optional:** the app works completely without it. UI and AI use
+  the same use cases.
 
-Use the run configurations provided by the run widget in your IDE's toolbar. You can also use these commands and options:
+## Status
 
-- Android app: `./gradlew :androidApp:assembleDebug`
-- iOS app: open the [/iosApp](./iosApp) directory in Xcode and run it from there.
+Early development (Phase 0 done: project setup, formatting, CI).
 
-### Running tests
+## Tech stack
 
-Use the run button in your IDE's editor gutter, or run tests using Gradle tasks:
+Kotlin Multiplatform, Compose Multiplatform (Android first, iOS later),
+SQLite (SQLDelight, planned), GitHub Actions.
 
-- Android tests: `./gradlew :shared:testAndroidHostTest`
-- iOS tests: `./gradlew :shared:iosSimulatorArm64Test`
+## Build and run
 
----
+Requirements: Android Studio (current stable), JDK 17.
 
-Learn more about [Kotlin Multiplatform](https://www.jetbrains.com/help/kotlin-multiplatform-dev/get-started.html)…
+    git clone <repo-url>
+    ./gradlew spotlessCheck
+    ./gradlew :shared:testAndroidHostTest
+    ./gradlew :androidApp:assembleDebug
+
+Run the `androidApp` configuration from Android Studio to start the app on
+a device or emulator.
+
+## Code style
+
+Spotless with ktlint. Fix formatting with `./gradlew spotlessApply`.
+
+## Documentation
+
+Architecture decisions are in [docs/decisions](docs/decisions).
