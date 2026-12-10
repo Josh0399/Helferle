@@ -20,7 +20,7 @@ dependencies {
 }
 
 android {
-    namespace = "com.example.helferle"
+    namespace = "dev.josh.helferle"
     compileSdk {
         version =
             release(
@@ -36,7 +36,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.example.helferle"
+        applicationId = "dev.josh.helferle"
         minSdk =
             libs.versions.android.minSdk
                 .get()

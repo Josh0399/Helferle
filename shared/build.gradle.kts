@@ -18,7 +18,7 @@ kotlin {
         }
     }
     android {
-        namespace = "com.example.helferle.shared"
+        namespace = "dev.josh.helferle.shared"
         compileSdk {
             version =
                 release(
