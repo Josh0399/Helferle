@@ -6,25 +6,61 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.josh.helferle.core.database.HelferleDatabase
 import dev.josh.helferle.core.model.RandomIdGenerator
 import dev.josh.helferle.core.model.SystemTimeProvider
+import dev.josh.helferle.core.navigation.Navigator
+import dev.josh.helferle.core.navigation.Route
+import dev.josh.helferle.core.navigation.rememberNavigator
+import dev.josh.helferle.core.ui.FanMenuItem
+import dev.josh.helferle.feature.assistant.ui.AssistantViewModel
+import dev.josh.helferle.feature.assistant.ui.StartScreen
 import dev.josh.helferle.feature.todo.data.SqlDelightTodoRepository
 import dev.josh.helferle.feature.todo.domain.TodoUseCases
 import dev.josh.helferle.feature.todo.ui.TodoScreen
 import dev.josh.helferle.feature.todo.ui.TodoViewModel
+import helferle.shared.generated.resources.Res
+import helferle.shared.generated.resources.ic_checklist
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.todayIn
+import org.jetbrains.compose.resources.painterResource
 import kotlin.time.Clock
 
-/** App root. Wiring is manual for now (no DI framework), like a small hand-written Spring config. */
+/**
+ * App root and composition root. Wiring is manual (ADR 0012), like a small hand-written Spring config.
+ * Navigation is a hand-written back stack (ADR 0014): the current route picks the screen.
+ */
 @Composable
 fun App(database: HelferleDatabase) {
     MaterialTheme {
-        val todoViewModel =
-            viewModel {
-                TodoViewModel(
-                    todos = TodoUseCases(SqlDelightTodoRepository(database), RandomIdGenerator, SystemTimeProvider),
-                    today = { Clock.System.todayIn(TimeZone.currentSystemDefault()) },
+        val navigator = rememberNavigator()
+        when (navigator.current) {
+            Route.Start -> {
+                StartScreen(
+                    viewModel = viewModel { AssistantViewModel() },
+                    menuItems = toolMenu(navigator),
                 )
             }
-        TodoScreen(todoViewModel)
+
+            Route.Todo -> {
+                val todoViewModel =
+                    viewModel {
+                        TodoViewModel(
+                            todos =
+                                TodoUseCases(
+                                    SqlDelightTodoRepository(database),
+                                    RandomIdGenerator,
+                                    SystemTimeProvider,
+                                ),
+                            today = { Clock.System.todayIn(TimeZone.currentSystemDefault()) },
+                        )
+                    }
+                TodoScreen(todoViewModel, onBack = navigator::back)
+            }
+        }
     }
 }
+
+/** One entry per tool. New tools are added here in their own roadmap phase. */
+@Composable
+private fun toolMenu(navigator: Navigator): List<FanMenuItem> =
+    listOf(
+        FanMenuItem("Todo", painterResource(Res.drawable.ic_checklist)) { navigator.navigate(Route.Todo) },
+    )
