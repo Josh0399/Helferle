@@ -93,6 +93,35 @@ class TodoUseCasesTest {
         }
 
     @Test
+    fun deleteForeverRemovesTrashedTodo() =
+        runTest {
+            val id = add("Gone soon")
+            todos.delete(id)
+            todos.deleteForever(id)
+            assertTrue(todos.observeTrash().first().isEmpty())
+            assertTrue(todos.observeTodos().first().isEmpty())
+        }
+
+    @Test
+    fun deleteForeverIgnoresActiveTodo() =
+        runTest {
+            val id = add("Still needed")
+            todos.deleteForever(id)
+            assertEquals(listOf("Still needed"), titles())
+        }
+
+    @Test
+    fun emptyTrashOnlyRemovesTrashedTodos() =
+        runTest {
+            add("Keep")
+            todos.delete(add("Trash 1"))
+            todos.delete(add("Trash 2"))
+            todos.emptyTrash()
+            assertTrue(todos.observeTrash().first().isEmpty())
+            assertEquals(listOf("Keep"), titles())
+        }
+
+    @Test
     fun updateChangesAllFieldsAndTouchesUpdatedAt() =
         runTest {
             val id = add("Draft")

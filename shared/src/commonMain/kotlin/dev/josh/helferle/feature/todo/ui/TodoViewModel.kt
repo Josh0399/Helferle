@@ -55,6 +55,10 @@ class TodoViewModel(
 
     fun restore(id: String) = perform { todos.restore(id) }
 
+    fun deleteForever(id: String) = perform { todos.deleteForever(id) }
+
+    fun emptyTrash() = perform { todos.emptyTrash() }
+
     private fun perform(block: suspend () -> Unit) {
         viewModelScope.launch { block() }
     }

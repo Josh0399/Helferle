@@ -84,6 +84,8 @@ fun TodoScreen(viewModel: TodoViewModel) {
         onCompletedChange = viewModel::setCompleted,
         onDelete = deleteWithUndo,
         onRestore = viewModel::restore,
+        onDeleteForever = viewModel::deleteForever,
+        onEmptyTrash = viewModel::emptyTrash,
     )
 }
 
@@ -97,6 +99,8 @@ private fun TodoContent(
     onCompletedChange: (id: String, completed: Boolean) -> Unit,
     onDelete: (TodoItem) -> Unit,
     onRestore: (id: String) -> Unit,
+    onDeleteForever: (id: String) -> Unit,
+    onEmptyTrash: () -> Unit,
 ) {
     var editor by remember { mutableStateOf<TodoItem?>(null) }
     var showTrash by rememberSaveable { mutableStateOf(false) }
@@ -172,6 +176,8 @@ private fun TodoContent(
         TrashSheet(
             trash = state.trash,
             onRestore = onRestore,
+            onDeleteForever = onDeleteForever,
+            onEmptyTrash = onEmptyTrash,
             onDismiss = { showTrash = false },
         )
     }

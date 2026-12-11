@@ -99,6 +99,10 @@ class SqlDelightTodoRepository(
         queries.restoreTodo(now, id)
     }
 
+    override suspend fun deleteForever(id: String) = write { queries.deleteTrashedTodo(id) }
+
+    override suspend fun emptyTrash() = write { queries.deleteAllTrashedTodos() }
+
     /** Runs a write off the main thread. Unit return keeps the generated query results out of the API. */
     private suspend fun write(block: () -> Unit) = withContext(dispatcher) { block() }
 }

@@ -43,4 +43,10 @@ interface TodoRepository {
         id: String,
         now: Long,
     )
+
+    /** Removes the row for good, but only if it is in the trash. */
+    suspend fun deleteForever(id: String)
+
+    /** Removes every row in the trash for good. */
+    suspend fun emptyTrash()
 }

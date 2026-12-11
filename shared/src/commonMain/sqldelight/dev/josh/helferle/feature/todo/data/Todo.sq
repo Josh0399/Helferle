@@ -49,5 +49,12 @@ UPDATE todo SET deleted_at = ?, updated_at = ? WHERE id = ?;
 restoreTodo:
 UPDATE todo SET deleted_at = NULL, updated_at = ? WHERE id = ?;
 
+-- Hard deletes only ever touch rows that are already in the trash.
+deleteTrashedTodo:
+DELETE FROM todo WHERE id = ? AND deleted_at IS NOT NULL;
+
+deleteAllTrashedTodos:
+DELETE FROM todo WHERE deleted_at IS NOT NULL;
+
 setDue:
 UPDATE todo SET due_date = ?, due_time = ?, updated_at = ? WHERE id = ?;

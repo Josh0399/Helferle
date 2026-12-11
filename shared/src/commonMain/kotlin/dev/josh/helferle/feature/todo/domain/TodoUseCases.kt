@@ -23,6 +23,8 @@ class TodoUseCases(
     val setDue = SetTodoDue(repository, time)
     val delete = DeleteTodo(repository, time)
     val restore = RestoreTodo(repository, time)
+    val deleteForever = DeleteTodoForever(repository)
+    val emptyTrash = EmptyTrash(repository)
 }
 
 class ObserveTodos(
@@ -99,6 +101,26 @@ class RestoreTodo(
     private val time: TimeProvider,
 ) {
     suspend operator fun invoke(id: String) = repository.restore(id, time.nowMillis())
+}
+
+/**
+ * Deletes a todo that is already in the trash, for good. Does nothing for an active todo.
+ * The UI must ask for confirmation first (ADR 0006).
+ */
+class DeleteTodoForever(
+    private val repository: TodoRepository,
+) {
+    suspend operator fun invoke(id: String) = repository.deleteForever(id)
+}
+
+/**
+ * Deletes everything in the trash, for good. A bulk action: user-triggered from the UI with
+ * confirmation only, never exposed to the AI (ADR 0006).
+ */
+class EmptyTrash(
+    private val repository: TodoRepository,
+) {
+    suspend operator fun invoke() = repository.emptyTrash()
 }
 
 /** Trims text, turns blank notes into null and checks the rules every write must follow. */

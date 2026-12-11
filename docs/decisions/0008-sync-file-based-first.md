@@ -20,3 +20,7 @@ limited.
 - No server, no accounts, no running costs.
 - The user decides where the data goes.
 - Sync is not real-time; conflicts resolve per row, not per field.
+- "Delete forever" in the trash removes the row and with it the tombstone.
+  Before sync is built, it must keep a minimal tombstone (id and
+  `deleted_at`) instead, or a deleted todo could come back from another
+  device.
