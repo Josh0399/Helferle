@@ -1,0 +1,87 @@
+package dev.josh.helferle.core.database
+
+import app.cash.sqldelight.db.QueryResult
+import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
+import dev.josh.helferle.feature.todo.data.SqlDelightTodoRepository
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.runTest
+import kotlinx.datetime.LocalDate
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+class MigrationTest {
+    private val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
+
+    private fun execute(sql: String) {
+        driver.execute(null, sql, 0)
+    }
+
+    private fun tableNames(): List<String> =
+        driver
+            .executeQuery(
+                identifier = null,
+                sql = "SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name",
+                mapper = { cursor ->
+                    QueryResult.Value(
+                        buildList { while (cursor.next().value) add(cursor.getString(0)!!) },
+                    )
+                },
+                parameters = 0,
+            ).value
+
+    /** The schema exactly as version 1 shipped it. */
+    private fun createVersion1() {
+        execute(
+            """
+            CREATE TABLE todo_list (
+                id TEXT NOT NULL PRIMARY KEY, name TEXT NOT NULL, sort_order INTEGER NOT NULL DEFAULT 0,
+                created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, deleted_at INTEGER
+            )
+            """.trimIndent(),
+        )
+        execute(
+            """
+            CREATE TABLE todo (
+                id TEXT NOT NULL PRIMARY KEY, list_id TEXT REFERENCES todo_list(id), title TEXT NOT NULL,
+                notes TEXT, due_date TEXT, due_time TEXT, completed_at INTEGER,
+                priority INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL,
+                updated_at INTEGER NOT NULL, deleted_at INTEGER
+            )
+            """.trimIndent(),
+        )
+        execute("CREATE INDEX todo_due ON todo(due_date) WHERE deleted_at IS NULL")
+    }
+
+    @Test
+    fun version1To2DropsListsAndKeepsTodos() =
+        runTest {
+            createVersion1()
+            execute(
+                "INSERT INTO todo (id, list_id, title, notes, due_date, priority, created_at, updated_at) " +
+                    "VALUES ('a', NULL, 'Pay rent', 'Before Friday', '2026-12-31', 3, 1, 2)",
+            )
+            execute(
+                "INSERT INTO todo (id, title, created_at, updated_at, deleted_at) " +
+                    "VALUES ('b', 'Old idea', 1, 5, 5)",
+            )
+
+            HelferleDatabase.Schema.migrate(driver, oldVersion = 1, newVersion = 2)
+
+            assertEquals(2L, HelferleDatabase.Schema.version)
+            assertEquals(listOf("todo"), tableNames())
+
+            val repository = SqlDelightTodoRepository(HelferleDatabase(driver))
+            val active = repository.observeActive().first().single()
+            assertEquals("Pay rent", active.title)
+            assertEquals("Before Friday", active.notes)
+            assertEquals(LocalDate(2026, 12, 31), active.dueDate)
+            assertEquals(listOf("b"), repository.observeDeleted().first().map { it.id })
+        }
+
+    @Test
+    fun freshSchemaHasNoListTable() {
+        HelferleDatabase.Schema.create(driver)
+        assertTrue("todo_list" !in tableNames())
+    }
+}

@@ -42,7 +42,6 @@ class SqlDelightTodoRepository(
     ) = write {
         queries.insertTodo(
             id = id,
-            list_id = null,
             title = draft.title,
             notes = draft.notes,
             due_date = draft.dueDate?.toString(),
@@ -104,11 +103,8 @@ class SqlDelightTodoRepository(
     private suspend fun write(block: () -> Unit) = withContext(dispatcher) { block() }
 }
 
-// list_id is not mapped yet: lists are not a feature so far.
-@Suppress("UNUSED_PARAMETER")
 private fun mapTodo(
     id: String,
-    listId: String?,
     title: String,
     notes: String?,
     dueDate: String?,
