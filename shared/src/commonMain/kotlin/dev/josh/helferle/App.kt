@@ -2,6 +2,7 @@ package dev.josh.helferle
 
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.josh.helferle.core.database.HelferleDatabase
 import dev.josh.helferle.core.model.RandomIdGenerator
@@ -12,12 +13,19 @@ import dev.josh.helferle.core.navigation.rememberNavigator
 import dev.josh.helferle.core.ui.FanMenuItem
 import dev.josh.helferle.feature.assistant.ui.AssistantViewModel
 import dev.josh.helferle.feature.assistant.ui.StartScreen
+import dev.josh.helferle.feature.shopping.data.SqlDelightShoppingRepository
+import dev.josh.helferle.feature.shopping.domain.ShoppingUseCases
+import dev.josh.helferle.feature.shopping.ui.ShoppingListScreen
+import dev.josh.helferle.feature.shopping.ui.ShoppingListViewModel
+import dev.josh.helferle.feature.shopping.ui.ShoppingListsScreen
+import dev.josh.helferle.feature.shopping.ui.ShoppingListsViewModel
 import dev.josh.helferle.feature.todo.data.SqlDelightTodoRepository
 import dev.josh.helferle.feature.todo.domain.TodoUseCases
 import dev.josh.helferle.feature.todo.ui.TodoScreen
 import dev.josh.helferle.feature.todo.ui.TodoViewModel
 import helferle.shared.generated.resources.Res
 import helferle.shared.generated.resources.ic_checklist
+import helferle.shared.generated.resources.ic_shopping_cart
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.todayIn
 import org.jetbrains.compose.resources.painterResource
@@ -31,7 +39,11 @@ import kotlin.time.Clock
 fun App(database: HelferleDatabase) {
     MaterialTheme {
         val navigator = rememberNavigator()
-        when (navigator.current) {
+        val shopping =
+            remember(
+                database,
+            ) { ShoppingUseCases(SqlDelightShoppingRepository(database), RandomIdGenerator, SystemTimeProvider) }
+        when (val route = navigator.current) {
             Route.Start -> {
                 StartScreen(
                     viewModel = viewModel { AssistantViewModel() },
@@ -54,6 +66,25 @@ fun App(database: HelferleDatabase) {
                     }
                 TodoScreen(todoViewModel, onBack = navigator::back)
             }
+
+            Route.ShoppingLists -> {
+                ShoppingListsScreen(
+                    viewModel = viewModel { ShoppingListsViewModel(shopping) },
+                    onBack = navigator::back,
+                    onOpenList = { navigator.navigate(Route.ShoppingList(it)) },
+                )
+            }
+
+            is Route.ShoppingList -> {
+                ShoppingListScreen(
+                    // One ViewModel per list, keyed by its id.
+                    viewModel =
+                        viewModel(
+                            key = "shopping-list-${route.listId}",
+                        ) { ShoppingListViewModel(shopping, route.listId) },
+                    onBack = navigator::back,
+                )
+            }
         }
     }
 }
@@ -63,4 +94,8 @@ fun App(database: HelferleDatabase) {
 private fun toolMenu(navigator: Navigator): List<FanMenuItem> =
     listOf(
         FanMenuItem("Todo", painterResource(Res.drawable.ic_checklist)) { navigator.navigate(Route.Todo) },
+        FanMenuItem(
+            "Shopping",
+            painterResource(Res.drawable.ic_shopping_cart),
+        ) { navigator.navigate(Route.ShoppingLists) },
     )

@@ -1,0 +1,268 @@
+package dev.josh.helferle.feature.shopping.ui
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LargeTopAppBar
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.josh.helferle.core.ui.BackButton
+import dev.josh.helferle.core.ui.CenteredBox
+import dev.josh.helferle.core.ui.CollapsibleHeader
+import dev.josh.helferle.core.ui.EmptyState
+import dev.josh.helferle.core.ui.QuickAddField
+import dev.josh.helferle.core.ui.SwipeToTrashBox
+import dev.josh.helferle.core.ui.TrashButton
+import dev.josh.helferle.core.ui.TrashEntry
+import dev.josh.helferle.core.ui.TrashSheet
+import dev.josh.helferle.feature.shopping.domain.ShoppingItem
+import dev.josh.helferle.feature.shopping.domain.ShoppingItemDraft
+import dev.josh.helferle.feature.shopping.domain.formatQuantity
+import helferle.shared.generated.resources.Res
+import helferle.shared.generated.resources.ic_shopping_cart
+import kotlinx.coroutines.launch
+import org.jetbrains.compose.resources.painterResource
+
+/**
+ * One shopping list. Checked items move to "In cart"; "Shopping done" moves all of them to the trash
+ * at once (soft delete, with undo).
+ */
+@Composable
+fun ShoppingListScreen(
+    viewModel: ShoppingListViewModel,
+    onBack: () -> Unit,
+) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+
+    // Soft delete plus an undo snackbar, for single items and for "Shopping done".
+    val trashWithUndo: (ids: List<String>, message: String) -> Unit = { ids, message ->
+        scope.launch {
+            snackbarHostState.currentSnackbarData?.dismiss()
+            val result = snackbarHostState.showSnackbar(message, actionLabel = "Undo", duration = SnackbarDuration.Long)
+            if (result == SnackbarResult.ActionPerformed) viewModel.restore(ids)
+        }
+    }
+
+    ShoppingListContent(
+        state = state,
+        snackbarHostState = snackbarHostState,
+        onBack = onBack,
+        onAdd = viewModel::add,
+        onUpdate = viewModel::update,
+        onCheckedChange = viewModel::setChecked,
+        onDelete = { item ->
+            viewModel.delete(item.id)
+            trashWithUndo(listOf(item.id), "Moved to trash")
+        },
+        onFinishShopping = {
+            viewModel.finishShopping { ids ->
+                if (ids.isNotEmpty()) trashWithUndo(ids, itemCount(ids.size) + " moved to trash")
+            }
+        },
+        onRestore = { viewModel.restore(listOf(it)) },
+        onDeleteForever = viewModel::deleteForever,
+        onEmptyTrash = viewModel::emptyTrash,
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ShoppingListContent(
+    state: ShoppingListUiState,
+    snackbarHostState: SnackbarHostState,
+    onBack: () -> Unit,
+    onAdd: (String) -> Unit,
+    onUpdate: (id: String, draft: ShoppingItemDraft) -> Unit,
+    onCheckedChange: (id: String, checked: Boolean) -> Unit,
+    onDelete: (ShoppingItem) -> Unit,
+    onFinishShopping: () -> Unit,
+    onRestore: (String) -> Unit,
+    onDeleteForever: (String) -> Unit,
+    onEmptyTrash: () -> Unit,
+) {
+    var editor by remember { mutableStateOf<ShoppingItem?>(null) }
+    var showTrash by rememberSaveable { mutableStateOf(false) }
+    var showCart by rememberSaveable { mutableStateOf(true) }
+    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+
+    Scaffold(
+        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+        topBar = {
+            LargeTopAppBar(
+                title = { Text(state.list?.name.orEmpty(), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                navigationIcon = { BackButton(onBack) },
+                actions = { TrashButton(count = state.trash.size, onClick = { showTrash = true }) },
+                scrollBehavior = scrollBehavior,
+            )
+        },
+        floatingActionButton = {
+            if (state.checked.isNotEmpty()) {
+                ExtendedFloatingActionButton(
+                    onClick = onFinishShopping,
+                    icon = {
+                        Icon(
+                            painter = painterResource(Res.drawable.ic_shopping_cart),
+                            contentDescription = null,
+                        )
+                    },
+                    text = { Text("Shopping done") },
+                )
+            }
+        },
+        snackbarHost = { SnackbarHost(snackbarHostState) },
+    ) { innerPadding ->
+        Column(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
+            when {
+                state.loading -> {
+                    CenteredBox { CircularProgressIndicator() }
+                }
+
+                state.list == null -> {
+                    EmptyState(title = "List not found", text = "It may have been deleted. Go back to your lists.")
+                }
+
+                else -> {
+                    QuickAddField(
+                        placeholder = "Add an item",
+                        onAdd = onAdd,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                    )
+                    if (state.open.isEmpty() && state.checked.isEmpty()) {
+                        EmptyState(title = "Nothing to buy", text = "Add your first item above.")
+                    } else {
+                        LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            // Room at the bottom so the "Shopping done" button never covers the last row.
+                            contentPadding = PaddingValues(bottom = 96.dp),
+                        ) {
+                            shoppingItems(state.open, onCheckedChange, onDelete) { editor = it }
+                            if (state.checked.isNotEmpty()) {
+                                item(key = "cart-header") {
+                                    CollapsibleHeader(
+                                        text = "In cart (${state.checked.size})",
+                                        expanded = showCart,
+                                        onToggle = { showCart = !showCart },
+                                    )
+                                }
+                                if (showCart) shoppingItems(state.checked, onCheckedChange, onDelete) { editor = it }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    editor?.let { item ->
+        ShoppingItemEditorSheet(
+            initial = item.toDraft(),
+            onSave = { draft ->
+                onUpdate(item.id, draft)
+                editor = null
+            },
+            onDelete = {
+                editor = null
+                onDelete(item)
+            },
+            onDismiss = { editor = null },
+        )
+    }
+
+    if (showTrash) {
+        TrashSheet(
+            entries = state.trash.map { TrashEntry(it.id, it.name) },
+            noun = "items",
+            onRestore = onRestore,
+            onDeleteForever = onDeleteForever,
+            onEmptyTrash = onEmptyTrash,
+            onDismiss = { showTrash = false },
+        )
+    }
+}
+
+private fun LazyListScope.shoppingItems(
+    items: List<ShoppingItem>,
+    onCheckedChange: (String, Boolean) -> Unit,
+    onDelete: (ShoppingItem) -> Unit,
+    onEdit: (ShoppingItem) -> Unit,
+) {
+    items(items, key = { it.id }) { item ->
+        ItemRow(
+            item = item,
+            onCheckedChange = { onCheckedChange(item.id, it) },
+            onClick = { onEdit(item) },
+            onDelete = { onDelete(item) },
+            modifier = Modifier.animateItem(),
+        )
+    }
+}
+
+@Composable
+private fun ItemRow(
+    item: ShoppingItem,
+    onCheckedChange: (Boolean) -> Unit,
+    onClick: () -> Unit,
+    onDelete: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = MaterialTheme.colorScheme
+    val textColor = if (item.checked) colors.onSurfaceVariant else colors.onSurface
+    SwipeToTrashBox(onDelete = onDelete, modifier = modifier) {
+        ListItem(
+            modifier = Modifier.clickable(onClick = onClick),
+            colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surface),
+            leadingContent = { Checkbox(checked = item.checked, onCheckedChange = onCheckedChange) },
+            trailingContent = {
+                Text(
+                    text = formatQuantity(item.quantity, item.unit),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            },
+        ) {
+            Text(
+                text = item.name,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                textDecoration = if (item.checked) TextDecoration.LineThrough else null,
+                color = textColor,
+            )
+        }
+    }
+}
+
+private fun itemCount(count: Int) = if (count == 1) "1 item" else "$count items"

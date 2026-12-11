@@ -1,0 +1,108 @@
+package dev.josh.helferle.feature.shopping.ui
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import dev.josh.helferle.feature.shopping.domain.ShoppingItem
+import dev.josh.helferle.feature.shopping.domain.ShoppingItemDraft
+import dev.josh.helferle.feature.shopping.domain.ShoppingList
+import dev.josh.helferle.feature.shopping.domain.ShoppingUseCases
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+
+// Keeps the database flows alive during short pauses such as screen rotation.
+private const val STOP_TIMEOUT_MS = 5_000L
+
+data class ShoppingListsUiState(
+    val lists: List<ShoppingList> = emptyList(),
+    val trash: List<ShoppingList> = emptyList(),
+    val loading: Boolean = true,
+)
+
+/** Overview of all shopping lists. */
+class ShoppingListsViewModel(
+    private val shopping: ShoppingUseCases,
+) : ViewModel() {
+    val state: StateFlow<ShoppingListsUiState> =
+        combine(shopping.observeLists(), shopping.observeDeletedLists()) { lists, trash ->
+            ShoppingListsUiState(lists = lists, trash = trash, loading = false)
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), ShoppingListsUiState())
+
+    fun add(name: String) {
+        if (name.isNotBlank()) perform { shopping.addList(name) }
+    }
+
+    fun rename(
+        id: String,
+        name: String,
+    ) {
+        if (name.isNotBlank()) perform { shopping.renameList(id, name) }
+    }
+
+    fun delete(id: String) = perform { shopping.deleteList(id) }
+
+    fun restore(id: String) = perform { shopping.restoreList(id) }
+
+    fun deleteForever(id: String) = perform { shopping.deleteListForever(id) }
+
+    private fun perform(block: suspend () -> Unit) {
+        viewModelScope.launch { block() }
+    }
+}
+
+data class ShoppingListUiState(
+    /** Null while loading, or when the list no longer exists. */
+    val list: ShoppingList? = null,
+    val open: List<ShoppingItem> = emptyList(),
+    val checked: List<ShoppingItem> = emptyList(),
+    val trash: List<ShoppingItem> = emptyList(),
+    val loading: Boolean = true,
+)
+
+/** One shopping list with its items. */
+class ShoppingListViewModel(
+    private val shopping: ShoppingUseCases,
+    private val listId: String,
+) : ViewModel() {
+    val state: StateFlow<ShoppingListUiState> =
+        combine(
+            shopping.observeList(listId),
+            shopping.observeItems(listId),
+            shopping.observeTrash(listId),
+        ) { list, items, trash ->
+            val (checked, open) = items.partition { it.checked }
+            ShoppingListUiState(list = list, open = open, checked = checked, trash = trash, loading = false)
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), ShoppingListUiState())
+
+    /** Quick add from the input field: name only, 1 pcs. Blank input is ignored. */
+    fun add(name: String) {
+        if (name.isNotBlank()) perform { shopping.addItem(listId, ShoppingItemDraft(name)) }
+    }
+
+    fun update(
+        id: String,
+        draft: ShoppingItemDraft,
+    ) = perform { shopping.updateItem(id, draft) }
+
+    fun setChecked(
+        id: String,
+        checked: Boolean,
+    ) = perform { shopping.setChecked(id, checked) }
+
+    fun delete(id: String) = perform { shopping.deleteItem(id) }
+
+    fun restore(ids: Collection<String>) = perform { shopping.restoreItems(ids) }
+
+    /** Moves all checked items to the trash, then hands their ids to [onDone] so the UI can offer undo. */
+    fun finishShopping(onDone: (List<String>) -> Unit) = perform { onDone(shopping.finishShopping(listId)) }
+
+    fun deleteForever(id: String) = perform { shopping.deleteItemForever(id) }
+
+    fun emptyTrash() = perform { shopping.emptyTrash(listId) }
+
+    private fun perform(block: suspend () -> Unit) {
+        viewModelScope.launch { block() }
+    }
+}

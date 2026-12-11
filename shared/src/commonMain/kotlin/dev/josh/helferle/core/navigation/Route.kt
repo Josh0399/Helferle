@@ -9,18 +9,41 @@ sealed interface Route {
 
     data object Todo : Route
 
+    data object ShoppingLists : Route
+
+    data class ShoppingList(
+        val listId: String,
+    ) : Route
+
     fun encode(): String =
         when (this) {
             Start -> "start"
             Todo -> "todo"
+            ShoppingLists -> "shopping"
+            is ShoppingList -> "$SHOPPING_LIST_PREFIX$listId"
         }
 
     companion object {
+        private const val SHOPPING_LIST_PREFIX = "shopping/"
+
         /** Unknown strings (for example from an older app version) fall back to the start screen. */
         fun decode(value: String): Route =
-            when (value) {
-                "todo" -> Todo
-                else -> Start
+            when {
+                value == "todo" -> {
+                    Todo
+                }
+
+                value == "shopping" -> {
+                    ShoppingLists
+                }
+
+                value.startsWith(SHOPPING_LIST_PREFIX) && value.length > SHOPPING_LIST_PREFIX.length -> {
+                    ShoppingList(value.removePrefix(SHOPPING_LIST_PREFIX))
+                }
+
+                else -> {
+                    Start
+                }
             }
     }
 }
