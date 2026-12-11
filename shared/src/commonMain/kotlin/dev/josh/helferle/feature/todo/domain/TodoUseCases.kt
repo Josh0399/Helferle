@@ -64,3 +64,13 @@ class RestoreTodo(
 ) {
     suspend operator fun invoke(id: String) = repository.restore(id, time.nowMillis())
 }
+
+class SetTodoDue(
+    private val repository: TodoRepository,
+    private val time: TimeProvider,
+) {
+    suspend operator fun invoke(id: String, dueDate: String?, dueTime: String? = null) {
+        require(dueDate != null || dueTime == null) { "A due time needs a due date" }
+        repository.setDue(id, dueDate, dueTime, time.nowMillis())
+    }
+}

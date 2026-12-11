@@ -55,6 +55,15 @@ class SqlDelightTodoRepository(
         withContext(dispatcher) { queries.setCompleted(completedAt, now, id) }
     }
 
+    override suspend fun setDue(
+        id: String,
+        dueDate: String?,
+        dueTime: String?,
+        now: Long,
+    ) {
+        withContext(dispatcher) { queries.setDue(dueDate, dueTime, now, id) }
+    }
+
     override suspend fun softDelete(
         id: String,
         now: Long,

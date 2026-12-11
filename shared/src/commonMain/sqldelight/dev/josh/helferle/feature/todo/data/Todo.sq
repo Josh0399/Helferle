@@ -47,3 +47,6 @@ UPDATE todo SET deleted_at = ?, updated_at = ? WHERE id = ?;
 
 restoreTodo:
 UPDATE todo SET deleted_at = NULL, updated_at = ? WHERE id = ?;
+
+setDue:
+UPDATE todo SET due_date = ?, due_time = ?, updated_at = ? WHERE id = ?;
