@@ -36,7 +36,7 @@ import org.jetbrains.compose.resources.painterResource
 @Composable
 fun App(database: HelferleDatabase) {
     MaterialTheme {
-        val scope = rememberCoroutineScope ()
+        val scope = rememberCoroutineScope()
         val presenter =
             remember(database) {
                 val repository = SqlDelightTodoRepository(database)
