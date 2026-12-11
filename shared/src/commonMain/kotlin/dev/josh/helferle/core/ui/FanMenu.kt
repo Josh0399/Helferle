@@ -28,6 +28,9 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.navigationevent.NavigationEventInfo
+import androidx.navigationevent.compose.NavigationBackHandler
+import androidx.navigationevent.compose.rememberNavigationEventState
 import helferle.shared.generated.resources.Res
 import helferle.shared.generated.resources.ic_add
 import org.jetbrains.compose.resources.painterResource
@@ -55,6 +58,13 @@ fun FanMenu(
     modifier: Modifier = Modifier,
 ) {
     var expanded by rememberSaveable { mutableStateOf(false) }
+    // While the fan is open, system back only closes the fan. This handler is newer than the navigator's,
+    // so it gets the back event first.
+    NavigationBackHandler(
+        state = rememberNavigationEventState(NavigationEventInfo.None),
+        isBackEnabled = expanded,
+        onBackCompleted = { expanded = false },
+    )
     val progress by animateFloatAsState(targetValue = if (expanded) 1f else 0f, label = "fan")
 
     Box(modifier = modifier.fillMaxSize()) {
