@@ -39,7 +39,7 @@ Rule of thumb from ADR 0004: features own their tables. The "rule of three" from
 
 ## Answered for phase 1 (Josh, 2026-12-11)
 1. Items have a name, a number and a unit (default `pcs`; also g, kg, ml, l, pack).
-2. Checked items stay on the list. "Shopping done" moves all checked items to the trash (soft delete, with undo).
+2. Checked items stay on the list. "Shopping done" clears the list: all items go to the trash (soft delete, with undo). If some are still unchecked, a dialog asks first.
 3. Several lists right away.
 
 ## Still open

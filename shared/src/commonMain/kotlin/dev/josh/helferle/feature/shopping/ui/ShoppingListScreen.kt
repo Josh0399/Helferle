@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -27,6 +28,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -65,8 +67,8 @@ import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.painterResource
 
 /**
- * One shopping list. Checked items move to "In cart"; "Shopping done" moves all of them to the trash
- * at once (soft delete, with undo).
+ * One shopping list. Checked items move to "In cart". "Shopping done" clears the list: all items, checked
+ * or not, go to the trash at once (soft delete, with undo). If items are still unchecked, it asks first.
  */
 @Composable
 fun ShoppingListScreen(
@@ -128,6 +130,7 @@ private fun ShoppingListContent(
     var editor by remember { mutableStateOf<ShoppingItem?>(null) }
     var showTrash by rememberSaveable { mutableStateOf(false) }
     var showCart by rememberSaveable { mutableStateOf(true) }
+    var confirmClear by rememberSaveable { mutableStateOf(false) }
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
 
     Scaffold(
@@ -143,7 +146,8 @@ private fun ShoppingListContent(
         floatingActionButton = {
             if (state.checked.isNotEmpty()) {
                 ExtendedFloatingActionButton(
-                    onClick = onFinishShopping,
+                    // Unchecked items would be cleared too, so ask first; with everything checked, just do it.
+                    onClick = { if (state.open.isNotEmpty()) confirmClear = true else onFinishShopping() },
                     icon = {
                         Icon(
                             painter = painterResource(Res.drawable.ic_shopping_cart),
@@ -215,6 +219,17 @@ private fun ShoppingListContent(
                 onDelete(item)
             },
             onDismiss = { editor = null },
+        )
+    }
+
+    if (confirmClear) {
+        ClearListDialog(
+            uncheckedCount = state.open.size,
+            onConfirm = {
+                confirmClear = false
+                onFinishShopping()
+            },
+            onDismiss = { confirmClear = false },
         )
     }
 
@@ -320,6 +335,23 @@ private fun AmountText(
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         textAlign = TextAlign.Center,
         modifier = modifier,
+    )
+}
+
+/** Asked before "Shopping done" when items are still unchecked. Soft delete, so it can be undone. */
+@Composable
+private fun ClearListDialog(
+    uncheckedCount: Int,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val unchecked = if (uncheckedCount == 1) "1 item is" else "$uncheckedCount items are"
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Clear the list?") },
+        text = { Text("$unchecked not checked yet. Shopping done moves all items to the trash. You can undo this.") },
+        confirmButton = { TextButton(onClick = onConfirm) { Text("Clear list") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
 }
 

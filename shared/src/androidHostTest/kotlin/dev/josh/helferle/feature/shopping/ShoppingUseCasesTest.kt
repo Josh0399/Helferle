@@ -210,35 +210,34 @@ class ShoppingUseCasesTest {
         }
 
     @Test
-    fun finishShoppingTrashesOnlyCheckedItemsOfThatListAndCanBeUndone() =
+    fun finishShoppingClearsTheWholeListButNoOtherAndCanBeUndone() =
         runTest {
             val list = shopping.addList("Weekly")
             val other = shopping.addList("Other")
             val milk = addItem(list, "Milk")
             val bread = addItem(list, "Bread")
-            addItem(list, "Eggs")
+            val eggs = addItem(list, "Eggs") // not checked: goes too
             val nails = addItem(other, "Nails")
             listOf(milk, bread, nails).forEach { shopping.setChecked(it, true) }
 
             val trashed = shopping.finishShopping(list)
 
-            assertEquals(setOf(milk, bread), trashed.toSet())
-            assertEquals(listOf("Eggs"), names(list))
-            assertEquals(setOf("Milk", "Bread"), trashNames(list).toSet())
+            assertEquals(setOf(milk, bread, eggs), trashed.toSet())
+            assertTrue(names(list).isEmpty())
+            assertEquals(setOf("Milk", "Bread", "Eggs"), trashNames(list).toSet())
             assertEquals(listOf("Nails"), names(other))
 
             shopping.restoreItems(trashed)
-            assertEquals(setOf("Eggs", "Milk", "Bread"), names(list).toSet())
+            assertEquals(listOf("Eggs", "Bread", "Milk"), names(list)) // checked state is kept
         }
 
     @Test
-    fun finishShoppingWithNothingCheckedDoesNothing() =
+    fun finishShoppingOnEmptyListDoesNothing() =
         runTest {
             val list = shopping.addList("Weekly")
-            addItem(list, "Milk")
             assertTrue(shopping.finishShopping(list).isEmpty())
             shopping.restoreItems(emptyList()) // must not fail
-            assertEquals(listOf("Milk"), names(list))
+            assertTrue(names(list).isEmpty())
         }
 
     @Test

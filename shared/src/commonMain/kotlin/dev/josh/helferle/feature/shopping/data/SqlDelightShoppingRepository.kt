@@ -137,14 +137,14 @@ class SqlDelightShoppingRepository(
         queries.restoreItems(updated_at = now, id = ids)
     }
 
-    override suspend fun softDeleteCheckedItems(
+    override suspend fun softDeleteAllItems(
         listId: String,
         now: Long,
     ): List<String> =
         withContext(dispatcher) {
             queries.transactionWithResult {
-                val ids = queries.selectCheckedItemIds(listId).executeAsList()
-                queries.softDeleteCheckedItems(deleted_at = now, updated_at = now, list_id = listId)
+                val ids = queries.selectActiveItemIds(listId).executeAsList()
+                queries.softDeleteActiveItems(deleted_at = now, updated_at = now, list_id = listId)
                 ids
             }
         }

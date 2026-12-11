@@ -111,12 +111,13 @@ UPDATE shopping_item SET deleted_at = ?, updated_at = ? WHERE id = ?;
 restoreItems:
 UPDATE shopping_item SET deleted_at = NULL, updated_at = ? WHERE id IN ?;
 
-selectCheckedItemIds:
-SELECT id FROM shopping_item WHERE list_id = ? AND deleted_at IS NULL AND checked_at IS NOT NULL;
+-- "Shopping done": every active item of a list goes to the trash, checked or not.
+selectActiveItemIds:
+SELECT id FROM shopping_item WHERE list_id = ? AND deleted_at IS NULL;
 
-softDeleteCheckedItems:
+softDeleteActiveItems:
 UPDATE shopping_item SET deleted_at = ?, updated_at = ?
-WHERE list_id = ? AND deleted_at IS NULL AND checked_at IS NOT NULL;
+WHERE list_id = ? AND deleted_at IS NULL;
 
 deleteTrashedItem:
 DELETE FROM shopping_item WHERE id = ? AND deleted_at IS NOT NULL;

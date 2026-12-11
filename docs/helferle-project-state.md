@@ -12,7 +12,7 @@ Builds, tests and the Android app were run locally (emulator, API 37). iOS was n
   - Cleanup: template code and placeholder tests removed, unused imports fixed, Spotless in the version catalog, DB work on `Dispatchers.IO`.
   - ADRs 0004-0012 written.
 - **Branch `feature/start-screen-menu` (roadmap phase 2, pushed, PR pending):** chat-style start screen (stub answers "hi"), fan menu (bottom-right plus button), hand-written navigation with system back (ADR 0014), keyboard fix (`adjustResize`).
-- **Branch `feature/shopping-lists` (roadmap phase 3, stacked on phase 2):** several shopping lists, items with amount and unit, check off, "Shopping done" (soft delete with undo), trash for items and lists, schema v3 (migration `2.sqm`). Swipe/trash/list UI parts moved to `core/ui`. ADR 0013 accepted.
+- **Branch `feature/shopping-lists` (roadmap phase 3, stacked on phase 2):** several shopping lists, items with amount and unit, check off, +/- amount buttons, "Shopping done" clears the whole list (asks if items are unchecked; soft delete with undo), new list opens right away, trash for items and lists, schema v3 (migration `2.sqm`). Swipe/trash/list UI parts moved to `core/ui`. ADR 0013 accepted.
 - **Not started:** calendar, cookbook, food, workout, AI chat, sync, encryption (postponed on purpose, ADR 0007).
 
 ## 2. Repo layout (master)
@@ -31,7 +31,7 @@ Builds, tests and the Android app were run locally (emulator, API 37). iOS was n
   - `feature/todo/ui/`: `TodoViewModel` (androidx ViewModel, `StateFlow<TodoUiState>`), `TodoScreen` (stateful wrapper + stateless `TodoContent`), `TodoRow`, `TodoEditorSheet` (date/time pickers, priority), `DueLabel` (pure label logic).
   - `commonMain/composeResources/drawable/ic_*.xml`: Material icons as vector drawables (no icon library).
   - `androidMain/.../AndroidDriverFactory.kt`, `iosMain/.../IosDriverFactory.kt`, `iosMain/.../MainViewController.kt`.
-  - Tests (51): `TodoUseCasesTest` (13), `ShoppingUseCasesTest` (15), `MigrationTest` (3) in `androidHostTest` (in-memory SQLite); `DueLabelTest` (5), `QuantityTest` (5), `NavigatorTest` (5), `StubReplyTest` (3), `FanMenuTest` (2) in `commonTest`.
+  - Tests (52): `TodoUseCasesTest` (13), `ShoppingUseCasesTest` (16), `MigrationTest` (3) in `androidHostTest` (in-memory SQLite); `DueLabelTest` (5), `QuantityTest` (5), `NavigatorTest` (5), `StubReplyTest` (3), `FanMenuTest` (2) in `commonTest`.
 - `androidApp/`: `MainActivity` creates the DB lazily and calls `App(database)`. Manifest uses `windowSoftInputMode=adjustResize`. minSdk 26, targetSdk 37.
 - `iosApp/`: Xcode project from template. Not verified.
 - `docs/decisions/`: ADR 0001-0014 accepted (see section 5).

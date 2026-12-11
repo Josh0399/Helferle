@@ -75,8 +75,8 @@ interface ShoppingRepository {
         now: Long,
     )
 
-    /** Moves all checked items of a list to the trash and returns their ids. */
-    suspend fun softDeleteCheckedItems(
+    /** Moves every active item of a list (checked or not) to the trash and returns their ids. */
+    suspend fun softDeleteAllItems(
         listId: String,
         now: Long,
     ): List<String>

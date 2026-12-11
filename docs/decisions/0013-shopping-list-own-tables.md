@@ -22,9 +22,11 @@ only when a second use forces it.
   - a `shop` table later
 - Several lists are supported from the start (schema version 3,
   migration `2.sqm`).
-- Checked items stay on the list. "Shopping done" soft-deletes all
-  checked items of one list in a single step and can be undone. It is a
-  bulk action, so it is UI-only and never exposed to the AI (ADR 0006).
+- Checked items stay on the list ("In cart"). "Shopping done" clears the
+  list: it soft-deletes all items of that list, checked or not, in a single
+  step, and can be undone. If unchecked items would go too, the UI asks
+  first. It is a bulk action, so it is UI-only and never exposed to the AI
+  (ADR 0006).
 - Deleting a list is a soft delete, and its items stay attached.
   "Delete forever" removes a trashed list together with its items.
 - `shopping_item.list_id` references `shopping_list`. That is fine,

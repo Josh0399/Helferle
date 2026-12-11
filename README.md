@@ -20,7 +20,7 @@ Early development. Phase 0 (project setup, formatting, CI) is done.
 The first module, todos, works on Android: add, edit, complete, due date
 and time, priority, trash with restore.
 Shopping lists work too: several lists, items with amount and unit,
-"Shopping done" clears the cart into the trash.
+"Shopping done" clears the list into the trash, with undo.
 The app opens on a chat-style start screen (a stub, no AI yet); a menu
 button in the bottom right opens the tools.
 

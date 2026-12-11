@@ -190,15 +190,15 @@ class RestoreShoppingItems(
 }
 
 /**
- * "Shopping done": moves every checked item of one list to the trash (soft delete) and returns
- * their ids for undo. A bulk action: user-triggered from the UI only, never exposed to the AI (ADR 0006).
+ * "Shopping done": clears one list by moving all its items, checked or not, to the trash (soft delete),
+ * and returns their ids for undo. The UI asks first when unchecked items would go too.
+ * A bulk action: user-triggered from the UI only, never exposed to the AI (ADR 0006).
  */
 class FinishShopping(
     private val repository: ShoppingRepository,
     private val time: TimeProvider,
 ) {
-    suspend operator fun invoke(listId: String): List<String> =
-        repository.softDeleteCheckedItems(listId, time.nowMillis())
+    suspend operator fun invoke(listId: String): List<String> = repository.softDeleteAllItems(listId, time.nowMillis())
 }
 
 /**
