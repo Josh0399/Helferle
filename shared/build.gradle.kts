@@ -70,6 +70,7 @@ kotlin {
             api(libs.sqldelight.runtime) // api: androidApp sees HelferleDatabase
             implementation(libs.sqldelight.coroutines)
             implementation(libs.kotlinx.coroutines.core)
+            implementation(libs.kotlinx.datetime)
         }
         iosMain.dependencies {
             implementation(libs.sqldelight.native.driver)

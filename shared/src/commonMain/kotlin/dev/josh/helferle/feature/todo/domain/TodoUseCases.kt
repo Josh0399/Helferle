@@ -2,11 +2,39 @@ package dev.josh.helferle.feature.todo.domain
 
 import dev.josh.helferle.core.model.IdGenerator
 import dev.josh.helferle.core.model.TimeProvider
+import kotlinx.coroutines.flow.Flow
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalTime
+
+/**
+ * All todo use cases in one place, wired from one repository.
+ * The UI and (later) the AI both go through this class, never the repository.
+ */
+class TodoUseCases(
+    repository: TodoRepository,
+    ids: IdGenerator,
+    time: TimeProvider,
+) {
+    val observeTodos = ObserveTodos(repository)
+    val observeTrash = ObserveTrash(repository)
+    val add = AddTodo(repository, ids, time)
+    val update = UpdateTodo(repository, time)
+    val setCompleted = SetTodoCompleted(repository, time)
+    val setDue = SetTodoDue(repository, time)
+    val delete = DeleteTodo(repository, time)
+    val restore = RestoreTodo(repository, time)
+}
 
 class ObserveTodos(
     private val repository: TodoRepository,
 ) {
-    operator fun invoke() = repository.observeActive()
+    operator fun invoke(): Flow<List<TodoItem>> = repository.observeActive()
+}
+
+class ObserveTrash(
+    private val repository: TodoRepository,
+) {
+    operator fun invoke(): Flow<List<TodoItem>> = repository.observeDeleted()
 }
 
 class AddTodo(
@@ -14,28 +42,22 @@ class AddTodo(
     private val ids: IdGenerator,
     private val time: TimeProvider,
 ) {
-    suspend operator fun invoke(
-        title: String,
-        notes: String? = null,
-        dueDate: String? = null,
-        dueTime: String? = null,
-        priority: Int = 0,
-    ): String {
-        val cleanTitle = title.trim()
-        require(cleanTitle.isNotEmpty()) { "Title must not be blank" }
-        val item =
-            TodoItem(
-                id = ids.newId(),
-                title = cleanTitle,
-                notes = notes?.trim()?.ifEmpty { null },
-                dueDate = dueDate,
-                dueTime = dueTime,
-                completed = false,
-                priority = priority,
-            )
-        repository.insert(item, time.nowMillis())
-        return item.id
+    /** Returns the id of the new todo. */
+    suspend operator fun invoke(draft: TodoDraft): String {
+        val id = ids.newId()
+        repository.insert(id, draft.validated(), time.nowMillis())
+        return id
     }
+}
+
+class UpdateTodo(
+    private val repository: TodoRepository,
+    private val time: TimeProvider,
+) {
+    suspend operator fun invoke(
+        id: String,
+        draft: TodoDraft,
+    ) = repository.update(id, draft.validated(), time.nowMillis())
 }
 
 class SetTodoCompleted(
@@ -48,6 +70,20 @@ class SetTodoCompleted(
     ) {
         val now = time.nowMillis()
         repository.setCompleted(id, if (completed) now else null, now)
+    }
+}
+
+class SetTodoDue(
+    private val repository: TodoRepository,
+    private val time: TimeProvider,
+) {
+    suspend operator fun invoke(
+        id: String,
+        dueDate: LocalDate?,
+        dueTime: LocalTime? = null,
+    ) {
+        requireTimeHasDate(dueDate, dueTime)
+        repository.setDue(id, dueDate, dueTime, time.nowMillis())
     }
 }
 
@@ -65,16 +101,15 @@ class RestoreTodo(
     suspend operator fun invoke(id: String) = repository.restore(id, time.nowMillis())
 }
 
-class SetTodoDue(
-    private val repository: TodoRepository,
-    private val time: TimeProvider,
-) {
-    suspend operator fun invoke(
-        id: String,
-        dueDate: String?,
-        dueTime: String? = null,
-    ) {
-        require(dueDate != null || dueTime == null) { "A due time needs a due date" }
-        repository.setDue(id, dueDate, dueTime, time.nowMillis())
-    }
+/** Trims text, turns blank notes into null and checks the rules every write must follow. */
+internal fun TodoDraft.validated(): TodoDraft {
+    val cleanTitle = title.trim()
+    require(cleanTitle.isNotEmpty()) { "Title must not be blank" }
+    requireTimeHasDate(dueDate, dueTime)
+    return copy(title = cleanTitle, notes = notes?.trim()?.ifEmpty { null })
 }
+
+private fun requireTimeHasDate(
+    dueDate: LocalDate?,
+    dueTime: LocalTime?,
+) = require(dueDate != null || dueTime == null) { "A due time needs a due date" }

@@ -23,10 +23,20 @@ CREATE TABLE todo (
 
 CREATE INDEX todo_due ON todo(due_date) WHERE deleted_at IS NULL;
 
+-- Open todos first (soonest due, then highest priority, then oldest),
+-- then completed todos (most recently completed first).
 selectActiveTodos:
 SELECT * FROM todo
 WHERE deleted_at IS NULL
-ORDER BY completed_at IS NOT NULL, due_date IS NULL, due_date, created_at;
+ORDER BY
+    completed_at IS NOT NULL,
+    completed_at DESC,
+    due_date IS NULL,
+    due_date,
+    due_time IS NULL,
+    due_time,
+    priority DESC,
+    created_at;
 
 selectDeletedTodos:
 SELECT * FROM todo WHERE deleted_at IS NOT NULL ORDER BY deleted_at DESC;

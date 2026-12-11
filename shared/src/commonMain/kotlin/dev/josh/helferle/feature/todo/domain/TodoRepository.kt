@@ -1,6 +1,8 @@
 package dev.josh.helferle.feature.todo.domain
 
 import kotlinx.coroutines.flow.Flow
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalTime
 
 interface TodoRepository {
     fun observeActive(): Flow<List<TodoItem>>
@@ -8,7 +10,14 @@ interface TodoRepository {
     fun observeDeleted(): Flow<List<TodoItem>>
 
     suspend fun insert(
-        item: TodoItem,
+        id: String,
+        draft: TodoDraft,
+        now: Long,
+    )
+
+    suspend fun update(
+        id: String,
+        draft: TodoDraft,
         now: Long,
     )
 
@@ -20,8 +29,8 @@ interface TodoRepository {
 
     suspend fun setDue(
         id: String,
-        dueDate: String?,
-        dueTime: String?,
+        dueDate: LocalDate?,
+        dueTime: LocalTime?,
         now: Long,
     )
 
