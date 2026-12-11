@@ -1,0 +1,119 @@
+-- Current schema. Changes to existing databases go in migrations/<version>.sqm.
+-- Own tables, not shared with todo (ADR 0013).
+CREATE TABLE shopping_list (
+    id TEXT NOT NULL PRIMARY KEY,
+    name TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    deleted_at INTEGER
+);
+
+CREATE TABLE shopping_item (
+    id TEXT NOT NULL PRIMARY KEY,
+    list_id TEXT NOT NULL REFERENCES shopping_list(id),
+    name TEXT NOT NULL,
+    quantity REAL NOT NULL DEFAULT 1,
+    unit TEXT NOT NULL DEFAULT 'pcs',
+    checked_at INTEGER,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    deleted_at INTEGER
+);
+
+CREATE INDEX shopping_item_list ON shopping_item(list_id);
+
+-- Lists ----------------------------------------------------------------------
+
+selectActiveLists:
+SELECT
+    l.id, l.name, l.created_at, l.updated_at, l.deleted_at,
+    (SELECT COUNT(*) FROM shopping_item i
+        WHERE i.list_id = l.id AND i.deleted_at IS NULL AND i.checked_at IS NULL) AS open_count,
+    (SELECT COUNT(*) FROM shopping_item i
+        WHERE i.list_id = l.id AND i.deleted_at IS NULL AND i.checked_at IS NOT NULL) AS checked_count
+FROM shopping_list l
+WHERE l.deleted_at IS NULL
+ORDER BY l.created_at;
+
+selectDeletedLists:
+SELECT
+    l.id, l.name, l.created_at, l.updated_at, l.deleted_at,
+    (SELECT COUNT(*) FROM shopping_item i
+        WHERE i.list_id = l.id AND i.deleted_at IS NULL AND i.checked_at IS NULL) AS open_count,
+    (SELECT COUNT(*) FROM shopping_item i
+        WHERE i.list_id = l.id AND i.deleted_at IS NULL AND i.checked_at IS NOT NULL) AS checked_count
+FROM shopping_list l
+WHERE l.deleted_at IS NOT NULL
+ORDER BY l.deleted_at DESC;
+
+selectListById:
+SELECT
+    l.id, l.name, l.created_at, l.updated_at, l.deleted_at,
+    (SELECT COUNT(*) FROM shopping_item i
+        WHERE i.list_id = l.id AND i.deleted_at IS NULL AND i.checked_at IS NULL) AS open_count,
+    (SELECT COUNT(*) FROM shopping_item i
+        WHERE i.list_id = l.id AND i.deleted_at IS NULL AND i.checked_at IS NOT NULL) AS checked_count
+FROM shopping_list l
+WHERE l.id = ?;
+
+insertList:
+INSERT INTO shopping_list (id, name, created_at, updated_at) VALUES (?, ?, ?, ?);
+
+renameList:
+UPDATE shopping_list SET name = ?, updated_at = ? WHERE id = ?;
+
+softDeleteList:
+UPDATE shopping_list SET deleted_at = ?, updated_at = ? WHERE id = ?;
+
+restoreList:
+UPDATE shopping_list SET deleted_at = NULL, updated_at = ? WHERE id = ?;
+
+-- Hard deletes only ever touch lists that are already in the trash.
+deleteItemsOfTrashedList:
+DELETE FROM shopping_item
+WHERE list_id = ? AND list_id IN (SELECT id FROM shopping_list WHERE deleted_at IS NOT NULL);
+
+deleteTrashedList:
+DELETE FROM shopping_list WHERE id = ? AND deleted_at IS NOT NULL;
+
+-- Items ----------------------------------------------------------------------
+
+-- Open items in the order they were added, then checked items (most recently checked first).
+selectActiveItems:
+SELECT * FROM shopping_item
+WHERE list_id = ? AND deleted_at IS NULL
+ORDER BY checked_at IS NOT NULL, checked_at DESC, created_at;
+
+selectDeletedItems:
+SELECT * FROM shopping_item
+WHERE list_id = ? AND deleted_at IS NOT NULL
+ORDER BY deleted_at DESC;
+
+insertItem:
+INSERT INTO shopping_item (id, list_id, name, quantity, unit, created_at, updated_at)
+VALUES (?, ?, ?, ?, ?, ?, ?);
+
+updateItem:
+UPDATE shopping_item SET name = ?, quantity = ?, unit = ?, updated_at = ? WHERE id = ?;
+
+setItemChecked:
+UPDATE shopping_item SET checked_at = ?, updated_at = ? WHERE id = ?;
+
+softDeleteItem:
+UPDATE shopping_item SET deleted_at = ?, updated_at = ? WHERE id = ?;
+
+restoreItems:
+UPDATE shopping_item SET deleted_at = NULL, updated_at = ? WHERE id IN ?;
+
+selectCheckedItemIds:
+SELECT id FROM shopping_item WHERE list_id = ? AND deleted_at IS NULL AND checked_at IS NOT NULL;
+
+softDeleteCheckedItems:
+UPDATE shopping_item SET deleted_at = ?, updated_at = ?
+WHERE list_id = ? AND deleted_at IS NULL AND checked_at IS NOT NULL;
+
+deleteTrashedItem:
+DELETE FROM shopping_item WHERE id = ? AND deleted_at IS NOT NULL;
+
+deleteAllTrashedItems:
+DELETE FROM shopping_item WHERE list_id = ? AND deleted_at IS NOT NULL;

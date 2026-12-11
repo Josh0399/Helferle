@@ -1,0 +1,249 @@
+package dev.josh.helferle.feature.shopping
+
+import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
+import dev.josh.helferle.core.database.HelferleDatabase
+import dev.josh.helferle.core.model.IdGenerator
+import dev.josh.helferle.core.model.TimeProvider
+import dev.josh.helferle.feature.shopping.data.SqlDelightShoppingRepository
+import dev.josh.helferle.feature.shopping.domain.ShoppingItemDraft
+import dev.josh.helferle.feature.shopping.domain.ShoppingUnit
+import dev.josh.helferle.feature.shopping.domain.ShoppingUseCases
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.runTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+class ShoppingUseCasesTest {
+    private var counter = 0
+    private var now = 1_000L
+    private val ids = IdGenerator { "id-${counter++}" }
+    private val time = TimeProvider { now++ }
+
+    private val shopping =
+        run {
+            val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
+            HelferleDatabase.Schema.create(driver)
+            ShoppingUseCases(SqlDelightShoppingRepository(HelferleDatabase(driver)), ids, time)
+        }
+
+    private suspend fun names(listId: String) = shopping.observeItems(listId).first().map { it.name }
+
+    private suspend fun trashNames(listId: String) = shopping.observeTrash(listId).first().map { it.name }
+
+    private suspend fun addItem(
+        listId: String,
+        name: String,
+    ) = shopping.addItem(listId, ShoppingItemDraft(name))
+
+    // Lists
+
+    @Test
+    fun addedListIsTrimmedAndCounted() =
+        runTest {
+            val list = shopping.addList("  Weekly  ")
+            addItem(list, "Milk")
+            val bread = addItem(list, "Bread")
+            shopping.setChecked(bread, true)
+
+            val saved = shopping.observeLists().first().single()
+            assertEquals("Weekly", saved.name)
+            assertEquals(1, saved.openCount)
+            assertEquals(1, saved.checkedCount)
+        }
+
+    @Test
+    fun blankListNameIsRejected() =
+        runTest {
+            assertFailsWith<IllegalArgumentException> { shopping.addList("   ") }
+            val list = shopping.addList("Weekly")
+            assertFailsWith<IllegalArgumentException> { shopping.renameList(list, " ") }
+        }
+
+    @Test
+    fun renameList() =
+        runTest {
+            val list = shopping.addList("Weekly")
+            shopping.renameList(list, "Discount market")
+            assertEquals("Discount market", shopping.observeList(list).first()?.name)
+        }
+
+    @Test
+    fun deletedListMovesToTrashAndRestoresWithItems() =
+        runTest {
+            val list = shopping.addList("Weekly")
+            addItem(list, "Milk")
+
+            shopping.deleteList(list)
+            assertTrue(shopping.observeLists().first().isEmpty())
+            assertEquals(listOf("Weekly"), shopping.observeDeletedLists().first().map { it.name })
+
+            shopping.restoreList(list)
+            assertEquals(listOf("Weekly"), shopping.observeLists().first().map { it.name })
+            assertEquals(listOf("Milk"), names(list))
+        }
+
+    @Test
+    fun deleteListForeverRemovesItsItemsAndIgnoresActiveLists() =
+        runTest {
+            val keep = shopping.addList("Keep")
+            val gone = shopping.addList("Gone")
+            addItem(keep, "Milk")
+            addItem(gone, "Bread")
+
+            shopping.deleteListForever(keep) // active: must do nothing
+            assertEquals(listOf("Milk"), names(keep))
+
+            shopping.deleteList(gone)
+            shopping.deleteListForever(gone)
+            assertTrue(shopping.observeDeletedLists().first().isEmpty())
+            assertTrue(names(gone).isEmpty())
+            assertNull(shopping.observeList(gone).first())
+        }
+
+    // Items
+
+    @Test
+    fun addedItemIsTrimmedWithDefaults() =
+        runTest {
+            val list = shopping.addList("Weekly")
+            addItem(list, "  Apples ")
+            val item = shopping.observeItems(list).first().single()
+            assertEquals("Apples", item.name)
+            assertEquals(1.0, item.quantity)
+            assertEquals(ShoppingUnit.PCS, item.unit)
+        }
+
+    @Test
+    fun invalidItemsAreRejected() =
+        runTest {
+            val list = shopping.addList("Weekly")
+            assertFailsWith<IllegalArgumentException> { addItem(list, " ") }
+            assertFailsWith<IllegalArgumentException> {
+                shopping.addItem(
+                    list,
+                    ShoppingItemDraft("Milk", quantity = 0.0),
+                )
+            }
+            assertFailsWith<IllegalArgumentException> {
+                shopping.addItem(
+                    list,
+                    ShoppingItemDraft("Milk", quantity = -1.0),
+                )
+            }
+        }
+
+    @Test
+    fun updateItemChangesQuantityAndUnit() =
+        runTest {
+            val list = shopping.addList("Weekly")
+            val id = addItem(list, "Flour")
+            shopping.updateItem(id, ShoppingItemDraft("Flour", quantity = 0.5, unit = ShoppingUnit.KG))
+            val item = shopping.observeItems(list).first().single()
+            assertEquals(0.5, item.quantity)
+            assertEquals(ShoppingUnit.KG, item.unit)
+        }
+
+    @Test
+    fun checkedItemsSortLastAndUncheckGoesBack() =
+        runTest {
+            val list = shopping.addList("Weekly")
+            val milk = addItem(list, "Milk")
+            addItem(list, "Bread")
+            addItem(list, "Eggs")
+
+            shopping.setChecked(milk, true)
+            assertEquals(listOf("Bread", "Eggs", "Milk"), names(list))
+
+            shopping.setChecked(milk, false)
+            assertEquals(listOf("Milk", "Bread", "Eggs"), names(list))
+        }
+
+    @Test
+    fun itemsStayInTheirOwnList() =
+        runTest {
+            val a = shopping.addList("A")
+            val b = shopping.addList("B")
+            addItem(a, "Milk")
+            addItem(b, "Nails")
+            assertEquals(listOf("Milk"), names(a))
+            assertEquals(listOf("Nails"), names(b))
+        }
+
+    @Test
+    fun deletedItemCanBeRestored() =
+        runTest {
+            val list = shopping.addList("Weekly")
+            val milk = addItem(list, "Milk")
+            shopping.deleteItem(milk)
+            assertEquals(listOf("Milk"), trashNames(list))
+            shopping.restoreItems(listOf(milk))
+            assertEquals(listOf("Milk"), names(list))
+            assertTrue(trashNames(list).isEmpty())
+        }
+
+    @Test
+    fun finishShoppingTrashesOnlyCheckedItemsOfThatListAndCanBeUndone() =
+        runTest {
+            val list = shopping.addList("Weekly")
+            val other = shopping.addList("Other")
+            val milk = addItem(list, "Milk")
+            val bread = addItem(list, "Bread")
+            addItem(list, "Eggs")
+            val nails = addItem(other, "Nails")
+            listOf(milk, bread, nails).forEach { shopping.setChecked(it, true) }
+
+            val trashed = shopping.finishShopping(list)
+
+            assertEquals(setOf(milk, bread), trashed.toSet())
+            assertEquals(listOf("Eggs"), names(list))
+            assertEquals(setOf("Milk", "Bread"), trashNames(list).toSet())
+            assertEquals(listOf("Nails"), names(other))
+
+            shopping.restoreItems(trashed)
+            assertEquals(setOf("Eggs", "Milk", "Bread"), names(list).toSet())
+        }
+
+    @Test
+    fun finishShoppingWithNothingCheckedDoesNothing() =
+        runTest {
+            val list = shopping.addList("Weekly")
+            addItem(list, "Milk")
+            assertTrue(shopping.finishShopping(list).isEmpty())
+            shopping.restoreItems(emptyList()) // must not fail
+            assertEquals(listOf("Milk"), names(list))
+        }
+
+    @Test
+    fun deleteItemForeverIgnoresActiveItems() =
+        runTest {
+            val list = shopping.addList("Weekly")
+            val milk = addItem(list, "Milk")
+            shopping.deleteItemForever(milk)
+            assertEquals(listOf("Milk"), names(list))
+
+            shopping.deleteItem(milk)
+            shopping.deleteItemForever(milk)
+            assertTrue(trashNames(list).isEmpty())
+        }
+
+    @Test
+    fun emptyTrashOnlyTouchesOneList() =
+        runTest {
+            val a = shopping.addList("A")
+            val b = shopping.addList("B")
+            val milk = addItem(a, "Milk")
+            val nails = addItem(b, "Nails")
+            addItem(a, "Bread")
+            shopping.deleteItem(milk)
+            shopping.deleteItem(nails)
+
+            shopping.emptyTrash(a)
+
+            assertTrue(trashNames(a).isEmpty())
+            assertEquals(listOf("Bread"), names(a))
+            assertEquals(listOf("Nails"), trashNames(b))
+        }
+}

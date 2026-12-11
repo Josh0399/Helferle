@@ -1,0 +1,46 @@
+package dev.josh.helferle.feature.shopping
+
+import dev.josh.helferle.feature.shopping.domain.ShoppingUnit
+import dev.josh.helferle.feature.shopping.domain.formatQuantity
+import dev.josh.helferle.feature.shopping.domain.parseQuantity
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+
+class QuantityTest {
+    @Test
+    fun wholeNumbersHaveNoDecimals() {
+        assertEquals("1 pcs", formatQuantity(1.0, ShoppingUnit.PCS))
+        assertEquals("500 g", formatQuantity(500.0, ShoppingUnit.G))
+    }
+
+    @Test
+    fun decimalsDropTrailingZeros() {
+        assertEquals("0.5 kg", formatQuantity(0.5, ShoppingUnit.KG))
+        assertEquals("2.25 l", formatQuantity(2.25, ShoppingUnit.L))
+        assertEquals("0.333 l", formatQuantity(1.0 / 3, ShoppingUnit.L))
+        assertEquals("1.05 kg", formatQuantity(1.05, ShoppingUnit.KG))
+    }
+
+    @Test
+    fun parseAcceptsDotAndComma() {
+        assertEquals(0.5, parseQuantity("0,5"))
+        assertEquals(2.0, parseQuantity(" 2 "))
+        assertEquals(1.5, parseQuantity("1.5"))
+    }
+
+    @Test
+    fun parseRejectsNonPositiveAndGarbage() {
+        assertNull(parseQuantity("0"))
+        assertNull(parseQuantity("-1"))
+        assertNull(parseQuantity("abc"))
+        assertNull(parseQuantity(""))
+        assertNull(parseQuantity("NaN"))
+    }
+
+    @Test
+    fun unknownUnitCodeFallsBackToPieces() {
+        assertEquals(ShoppingUnit.KG, ShoppingUnit.fromCode("kg"))
+        assertEquals(ShoppingUnit.PCS, ShoppingUnit.fromCode("bushel"))
+    }
+}

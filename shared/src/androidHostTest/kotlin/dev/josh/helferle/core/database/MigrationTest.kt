@@ -2,6 +2,8 @@ package dev.josh.helferle.core.database
 
 import app.cash.sqldelight.db.QueryResult
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
+import dev.josh.helferle.feature.shopping.data.SqlDelightShoppingRepository
+import dev.josh.helferle.feature.shopping.domain.ShoppingItemDraft
 import dev.josh.helferle.feature.todo.data.SqlDelightTodoRepository
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
@@ -68,7 +70,6 @@ class MigrationTest {
 
             HelferleDatabase.Schema.migrate(driver, oldVersion = 1, newVersion = 2)
 
-            assertEquals(2L, HelferleDatabase.Schema.version)
             assertEquals(listOf("todo"), tableNames())
 
             val repository = SqlDelightTodoRepository(HelferleDatabase(driver))
@@ -77,6 +78,40 @@ class MigrationTest {
             assertEquals("Before Friday", active.notes)
             assertEquals(LocalDate(2026, 12, 31), active.dueDate)
             assertEquals(listOf("b"), repository.observeDeleted().first().map { it.id })
+        }
+
+    @Test
+    fun version2To3AddsShoppingTablesAndKeepsTodos() =
+        runTest {
+            createVersion1()
+            execute("INSERT INTO todo (id, title, created_at, updated_at) VALUES ('a', 'Pay rent', 1, 1)")
+            HelferleDatabase.Schema.migrate(driver, oldVersion = 1, newVersion = 2)
+
+            HelferleDatabase.Schema.migrate(driver, oldVersion = 2, newVersion = 3)
+
+            assertEquals(3L, HelferleDatabase.Schema.version)
+            assertEquals(listOf("shopping_item", "shopping_list", "todo"), tableNames())
+            val database = HelferleDatabase(driver)
+            assertEquals(
+                "Pay rent",
+                SqlDelightTodoRepository(database)
+                    .observeActive()
+                    .first()
+                    .single()
+                    .title,
+            )
+
+            val shopping = SqlDelightShoppingRepository(database)
+            shopping.insertList("l", "Weekly", now = 1)
+            shopping.insertItem("i", "l", ShoppingItemDraft("Milk"), now = 2)
+            assertEquals(
+                1,
+                shopping
+                    .observeLists()
+                    .first()
+                    .single()
+                    .openCount,
+            )
         }
 
     @Test
