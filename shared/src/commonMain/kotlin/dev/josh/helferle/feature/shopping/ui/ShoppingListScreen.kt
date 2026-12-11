@@ -345,11 +345,20 @@ private fun ClearListDialog(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val unchecked = if (uncheckedCount == 1) "1 item is" else "$uncheckedCount items are"
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Clear the list?") },
-        text = { Text("$unchecked not checked yet. Shopping done moves all items to the trash. You can undo this.") },
+        text = {
+            Text(
+                if (uncheckedCount ==
+                    1
+                ) {
+                    "1 item is still unchecked."
+                } else {
+                    "$uncheckedCount items are still unchecked."
+                },
+            )
+        },
         confirmButton = { TextButton(onClick = onConfirm) { Text("Clear list") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
