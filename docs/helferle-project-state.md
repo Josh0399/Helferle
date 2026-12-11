@@ -1,11 +1,11 @@
 # Helferle project state (updated 2026-12-11)
 
-Source: git history, docs/decisions, build files, CI and code on branch `claude-cli-first-try`.
+Source: git history, docs/decisions, build files, CI and code on `master` (d3e0c6c, PR #6 merged).
 Builds, tests and the Android app were run locally (emulator, API 37). iOS was not built (no Mac); only its Kotlin metadata compiles.
 
 ## 1. Status
 - **master (done):** KMP + Compose template, Spotless/ktlint, GitHub Actions CI, ADR 0001-0003, package `dev.josh.helferle`. PR #4 (core database, first todo version) and PR #5 (CLAUDE.md, this doc) are merged.
-- **claude-cli-first-try (pushed, PR not opened yet):**
+- **PR #6 (merged, todo overhaul):**
   - iOS entry point fixed (`MainViewController` passes the database to `App`).
   - Todo feature overhauled: add, edit, complete, due date and time, priority, swipe to trash with undo, trash with restore, delete forever and empty trash (both confirmed), collapsible completed section.
   - First schema migration (v1 -> v2): unused `todo_list` table and `list_id` column removed.
@@ -13,7 +13,7 @@ Builds, tests and the Android app were run locally (emulator, API 37). iOS was n
   - ADRs 0004-0012 written.
 - **Not started:** calendar, shopping, cookbook, food, workout, AI chat, sync, encryption (postponed on purpose, ADR 0007).
 
-## 2. Repo layout (branch claude-cli-first-try)
+## 2. Repo layout (master)
 - `shared/` KMP module, holds almost all code. Targets: androidTarget, iosArm64, iosSimulatorArm64 (framework `Shared`, static).
   - `commonMain/kotlin/dev/josh/helferle/App.kt`: composition root. Builds `TodoUseCases` and `TodoViewModel` by hand (ADR 0012), renders `TodoScreen`.
   - `core/database/DriverFactory.kt`: `DriverFactory`, `createDatabase()`, `DATABASE_NAME = "helferle.db"`.
@@ -28,7 +28,8 @@ Builds, tests and the Android app were run locally (emulator, API 37). iOS was n
   - Tests: `androidHostTest/.../feature/todo/TodoUseCasesTest.kt` (13 tests, in-memory SQLite), `androidHostTest/.../core/database/MigrationTest.kt` (2 tests), `commonTest/.../feature/todo/ui/DueLabelTest.kt` (5 tests).
 - `androidApp/`: `MainActivity` creates the DB lazily and calls `App(database)`. minSdk 26, targetSdk 37.
 - `iosApp/`: Xcode project from template. Not verified.
-- `docs/decisions/`: ADR 0001-0012, see section 5.
+- `docs/decisions/`: ADR 0001-0012 accepted, 0013 proposed (see section 5).
+- `docs/roadmap.md`: phases. `docs/ideas/`: feature ideas not yet scheduled.
 - `.github/workflows/ci.yml`: JDK 17, runs `spotlessCheck`, `:shared:testAndroidHostTest`, `:androidApp:assembleDebug` on push to master/main and on PRs.
 
 ## 3. Environment and versions (from `gradle/libs.versions.toml`)
@@ -50,6 +51,7 @@ Builds, tests and the Android app were run locally (emulator, API 37). iOS was n
 
 ## 5. Decisions (ADRs in `docs/decisions/`)
 0001 KMP + Compose, Android first. 0002 Local-first, one SQLite file. 0003 Sync-ready schema. 0004 Feature packages in the shared module. 0005 UI and AI use the same use cases. 0006 AI optional and off by default (soft delete, confirmation, no AI bulk deletes). 0007 Encryption postponed. 0008 Sync file-based first. 0009 Time handling (UTC epoch ms for moments, `LocalDate`/`LocalTime` as ISO text for calendar values, kotlinx-datetime). 0010 Testing and CI. 0011 SQLDelight for persistence. 0012 Manual dependency wiring. All accepted.
+0013 Shopping list tables separate from todo (proposed, see `docs/decisions/0013-shopping-list-own-tables.md`).
 
 ## 6. Open questions
 - Review ADRs 0004-0012: details beyond the original topic list were filled in (see their text).
@@ -60,7 +62,7 @@ Builds, tests and the Android app were run locally (emulator, API 37). iOS was n
 - Koin: stays manual until wiring gets repetitive (ADR 0012).
 
 ## 7. Suggested next steps
-1. Open a PR for `claude-cli-first-try`, check CI, review and merge.
+1. Shopping list, basic phase (next, see `docs/roadmap.md` and `docs/ideas/shopping-list.md`). Decide ADR 0013 first.
 2. Check iOS on a Mac when one is available.
-3. Calendar module (planned next), then the AI shell.
+3. Calendar module, then the AI shell.
 4. Optional todo polish: localization via compose resources, app theme, ViewModel tests.
