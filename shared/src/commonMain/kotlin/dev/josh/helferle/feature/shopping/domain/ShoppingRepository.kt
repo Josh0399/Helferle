@@ -52,6 +52,13 @@ interface ShoppingRepository {
         now: Long,
     )
 
+    /** Adds [delta] to the quantity. Does nothing if the result would be 0 or less. */
+    suspend fun changeQuantity(
+        id: String,
+        delta: Double,
+        now: Long,
+    )
+
     suspend fun setChecked(
         id: String,
         checkedAt: Long?,

@@ -3,6 +3,7 @@ package dev.josh.helferle.feature.shopping.ui
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -52,11 +53,15 @@ import dev.josh.helferle.core.ui.TrashEntry
 import dev.josh.helferle.core.ui.TrashSheet
 import dev.josh.helferle.feature.shopping.domain.ShoppingList
 import helferle.shared.generated.resources.Res
+import helferle.shared.generated.resources.ic_delete
 import helferle.shared.generated.resources.ic_edit
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.painterResource
 
-/** All shopping lists. Tap a list to open it, swipe it left to move it (with its items) to the trash. */
+/**
+ * All shopping lists. Tap a list to open it. The trash icon (or a swipe to the left) moves a list,
+ * with its items, to the trash; the snackbar offers undo.
+ */
 @Composable
 fun ShoppingListsScreen(
     viewModel: ShoppingListsViewModel,
@@ -86,7 +91,8 @@ fun ShoppingListsScreen(
         snackbarHostState = snackbarHostState,
         onBack = onBack,
         onOpenList = onOpenList,
-        onAdd = viewModel::add,
+        // A new list opens right away, so items can be added without an extra tap.
+        onAdd = { name -> viewModel.add(name, onCreated = onOpenList) },
         onRename = viewModel::rename,
         onDelete = deleteWithUndo,
         onRestore = viewModel::restore,
@@ -197,8 +203,19 @@ private fun ListRow(
             colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surface),
             supportingContent = { Text(countLabel(list)) },
             trailingContent = {
-                IconButton(onClick = onRename) {
-                    Icon(painter = painterResource(Res.drawable.ic_edit), contentDescription = "Rename ${list.name}")
+                Row {
+                    IconButton(onClick = onRename) {
+                        Icon(
+                            painter = painterResource(Res.drawable.ic_edit),
+                            contentDescription = "Rename ${list.name}",
+                        )
+                    }
+                    IconButton(onClick = onDelete) {
+                        Icon(
+                            painter = painterResource(Res.drawable.ic_delete),
+                            contentDescription = "Delete ${list.name}",
+                        )
+                    }
                 }
             },
         ) {

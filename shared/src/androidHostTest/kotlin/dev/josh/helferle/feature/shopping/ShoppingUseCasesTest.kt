@@ -147,6 +147,31 @@ class ShoppingUseCasesTest {
         }
 
     @Test
+    fun plusAndMinusChangeTheAmountButNeverToZero() =
+        runTest {
+            val list = shopping.addList("Weekly")
+            val eggs = addItem(list, "Eggs")
+
+            suspend fun amount() =
+                shopping
+                    .observeItems(list)
+                    .first()
+                    .single()
+                    .quantity
+
+            shopping.changeQuantity(eggs, 1.0)
+            shopping.changeQuantity(eggs, 1.0)
+            assertEquals(3.0, amount())
+
+            shopping.changeQuantity(eggs, -1.0)
+            assertEquals(2.0, amount())
+
+            shopping.changeQuantity(eggs, -1.0)
+            shopping.changeQuantity(eggs, -1.0) // would be 0: ignored
+            assertEquals(1.0, amount())
+        }
+
+    @Test
     fun checkedItemsSortLastAndUncheckGoesBack() =
         runTest {
             val list = shopping.addList("Weekly")

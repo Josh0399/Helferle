@@ -96,6 +96,12 @@ VALUES (?, ?, ?, ?, ?, ?, ?);
 updateItem:
 UPDATE shopping_item SET name = ?, quantity = ?, unit = ?, updated_at = ? WHERE id = ?;
 
+-- Relative change (for the +/- buttons), so quick taps never work on a stale value.
+-- The result must stay above 0.
+changeItemQuantity:
+UPDATE shopping_item SET quantity = quantity + :delta, updated_at = :updated_at
+WHERE id = :id AND quantity + :delta > 0;
+
 setItemChecked:
 UPDATE shopping_item SET checked_at = ?, updated_at = ? WHERE id = ?;
 

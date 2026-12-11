@@ -107,6 +107,14 @@ class SqlDelightShoppingRepository(
         )
     }
 
+    override suspend fun changeQuantity(
+        id: String,
+        delta: Double,
+        now: Long,
+    ) = write {
+        queries.changeItemQuantity(delta = delta, updated_at = now, id = id)
+    }
+
     override suspend fun setChecked(
         id: String,
         checkedAt: Long?,

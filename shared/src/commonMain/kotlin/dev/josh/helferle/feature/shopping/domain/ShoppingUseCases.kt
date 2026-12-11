@@ -28,6 +28,7 @@ class ShoppingUseCases(
     val observeTrash = ObserveShoppingTrash(repository)
     val addItem = AddShoppingItem(repository, ids, time)
     val updateItem = UpdateShoppingItem(repository, time)
+    val changeQuantity = ChangeShoppingItemQuantity(repository, time)
     val setChecked = SetShoppingItemChecked(repository, time)
     val deleteItem = DeleteShoppingItem(repository, time)
     val restoreItems = RestoreShoppingItems(repository, time)
@@ -142,6 +143,20 @@ class UpdateShoppingItem(
         id: String,
         draft: ShoppingItemDraft,
     ) = repository.updateItem(id, draft.validated(), time.nowMillis())
+}
+
+/** The +/- buttons: changes the amount by [delta]. The amount never drops to 0 or below. */
+class ChangeShoppingItemQuantity(
+    private val repository: ShoppingRepository,
+    private val time: TimeProvider,
+) {
+    suspend operator fun invoke(
+        id: String,
+        delta: Double,
+    ) {
+        require(delta.isFinite()) { "Delta must be a number" }
+        repository.changeQuantity(id, delta, time.nowMillis())
+    }
 }
 
 class SetShoppingItemChecked(

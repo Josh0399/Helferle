@@ -3,9 +3,11 @@ package dev.josh.helferle.feature.shopping.ui
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
@@ -14,6 +16,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
@@ -32,8 +35,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -49,8 +54,12 @@ import dev.josh.helferle.core.ui.TrashEntry
 import dev.josh.helferle.core.ui.TrashSheet
 import dev.josh.helferle.feature.shopping.domain.ShoppingItem
 import dev.josh.helferle.feature.shopping.domain.ShoppingItemDraft
+import dev.josh.helferle.feature.shopping.domain.ShoppingUnit
+import dev.josh.helferle.feature.shopping.domain.formatAmount
 import dev.josh.helferle.feature.shopping.domain.formatQuantity
 import helferle.shared.generated.resources.Res
+import helferle.shared.generated.resources.ic_add
+import helferle.shared.generated.resources.ic_remove
 import helferle.shared.generated.resources.ic_shopping_cart
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.painterResource
@@ -84,6 +93,7 @@ fun ShoppingListScreen(
         onAdd = viewModel::add,
         onUpdate = viewModel::update,
         onCheckedChange = viewModel::setChecked,
+        onChangeQuantity = viewModel::changeQuantity,
         onDelete = { item ->
             viewModel.delete(item.id)
             trashWithUndo(listOf(item.id), "Moved to trash")
@@ -108,6 +118,7 @@ private fun ShoppingListContent(
     onAdd: (String) -> Unit,
     onUpdate: (id: String, draft: ShoppingItemDraft) -> Unit,
     onCheckedChange: (id: String, checked: Boolean) -> Unit,
+    onChangeQuantity: (id: String, delta: Double) -> Unit,
     onDelete: (ShoppingItem) -> Unit,
     onFinishShopping: () -> Unit,
     onRestore: (String) -> Unit,
@@ -169,7 +180,7 @@ private fun ShoppingListContent(
                             // Room at the bottom so the "Shopping done" button never covers the last row.
                             contentPadding = PaddingValues(bottom = 96.dp),
                         ) {
-                            shoppingItems(state.open, onCheckedChange, onDelete) { editor = it }
+                            shoppingItems(state.open, onCheckedChange, onChangeQuantity, onDelete) { editor = it }
                             if (state.checked.isNotEmpty()) {
                                 item(key = "cart-header") {
                                     CollapsibleHeader(
@@ -178,7 +189,12 @@ private fun ShoppingListContent(
                                         onToggle = { showCart = !showCart },
                                     )
                                 }
-                                if (showCart) shoppingItems(state.checked, onCheckedChange, onDelete) { editor = it }
+                                if (showCart) {
+                                    shoppingItems(state.checked, onCheckedChange, onChangeQuantity, onDelete) {
+                                        editor =
+                                            it
+                                    }
+                                }
                             }
                         }
                     }
@@ -217,6 +233,7 @@ private fun ShoppingListContent(
 private fun LazyListScope.shoppingItems(
     items: List<ShoppingItem>,
     onCheckedChange: (String, Boolean) -> Unit,
+    onChangeQuantity: (String, Double) -> Unit,
     onDelete: (ShoppingItem) -> Unit,
     onEdit: (ShoppingItem) -> Unit,
 ) {
@@ -224,6 +241,7 @@ private fun LazyListScope.shoppingItems(
         ItemRow(
             item = item,
             onCheckedChange = { onCheckedChange(item.id, it) },
+            onChangeQuantity = { onChangeQuantity(item.id, it) },
             onClick = { onEdit(item) },
             onDelete = { onDelete(item) },
             modifier = Modifier.animateItem(),
@@ -235,6 +253,7 @@ private fun LazyListScope.shoppingItems(
 private fun ItemRow(
     item: ShoppingItem,
     onCheckedChange: (Boolean) -> Unit,
+    onChangeQuantity: (delta: Double) -> Unit,
     onClick: () -> Unit,
     onDelete: () -> Unit,
     modifier: Modifier = Modifier,
@@ -247,11 +266,11 @@ private fun ItemRow(
             colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surface),
             leadingContent = { Checkbox(checked = item.checked, onCheckedChange = onCheckedChange) },
             trailingContent = {
-                Text(
-                    text = formatQuantity(item.quantity, item.unit),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                if (item.checked) {
+                    AmountText(item)
+                } else {
+                    AmountStepper(item, onChangeQuantity)
+                }
             },
         ) {
             Text(
@@ -263,6 +282,45 @@ private fun ItemRow(
             )
         }
     }
+}
+
+/** "- 2 +" on open items: one tap per step, no editor needed. Minus stops at 1. */
+@Composable
+private fun AmountStepper(
+    item: ShoppingItem,
+    onChangeQuantity: (delta: Double) -> Unit,
+) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        IconButton(onClick = { onChangeQuantity(-1.0) }, enabled = item.quantity > 1) {
+            Icon(painter = painterResource(Res.drawable.ic_remove), contentDescription = "Less ${item.name}")
+        }
+        AmountText(item, modifier = Modifier.widthIn(min = 24.dp))
+        IconButton(onClick = { onChangeQuantity(1.0) }) {
+            Icon(painter = painterResource(Res.drawable.ic_add), contentDescription = "More ${item.name}")
+        }
+    }
+}
+
+/** Pieces are the default, so they show as a bare number ("2"); other units keep their code ("0.5 kg"). */
+@Composable
+private fun AmountText(
+    item: ShoppingItem,
+    modifier: Modifier = Modifier,
+) {
+    Text(
+        text =
+            if (item.unit ==
+                ShoppingUnit.PCS
+            ) {
+                formatAmount(item.quantity)
+            } else {
+                formatQuantity(item.quantity, item.unit)
+            },
+        style = MaterialTheme.typography.labelLarge,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        textAlign = TextAlign.Center,
+        modifier = modifier,
+    )
 }
 
 private fun itemCount(count: Int) = if (count == 1) "1 item" else "$count items"

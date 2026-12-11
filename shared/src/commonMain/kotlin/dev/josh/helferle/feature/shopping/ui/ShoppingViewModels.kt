@@ -30,8 +30,12 @@ class ShoppingListsViewModel(
             ShoppingListsUiState(lists = lists, trash = trash, loading = false)
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), ShoppingListsUiState())
 
-    fun add(name: String) {
-        if (name.isNotBlank()) perform { shopping.addList(name) }
+    /** Creates a list and hands its id to [onCreated], so the UI can open it right away. */
+    fun add(
+        name: String,
+        onCreated: (String) -> Unit,
+    ) {
+        if (name.isNotBlank()) perform { onCreated(shopping.addList(name)) }
     }
 
     fun rename(
@@ -85,6 +89,12 @@ class ShoppingListViewModel(
         id: String,
         draft: ShoppingItemDraft,
     ) = perform { shopping.updateItem(id, draft) }
+
+    /** +1 / -1 from the row buttons. */
+    fun changeQuantity(
+        id: String,
+        delta: Double,
+    ) = perform { shopping.changeQuantity(id, delta) }
 
     fun setChecked(
         id: String,
