@@ -5,17 +5,18 @@ import dev.josh.helferle.core.database.HelferleDatabase
 import dev.josh.helferle.core.model.IdGenerator
 import dev.josh.helferle.core.model.TimeProvider
 import dev.josh.helferle.feature.todo.data.SqlDelightTodoRepository
-import dev.josh.helferle.feature.todo.domain.AddTodo
-import dev.josh.helferle.feature.todo.domain.DeleteTodo
-import dev.josh.helferle.feature.todo.domain.ObserveTodos
-import dev.josh.helferle.feature.todo.domain.RestoreTodo
-import dev.josh.helferle.feature.todo.domain.SetTodoCompleted
-import dev.josh.helferle.feature.todo.domain.SetTodoDue
+import dev.josh.helferle.feature.todo.domain.TodoDraft
+import dev.josh.helferle.feature.todo.domain.TodoPriority
+import dev.josh.helferle.feature.todo.domain.TodoUseCases
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalTime
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class TodoUseCasesTest {
@@ -24,26 +25,25 @@ class TodoUseCasesTest {
     private val ids = IdGenerator { "id-${counter++}" }
     private val time = TimeProvider { now++ }
 
-    private val repository =
+    private val todos =
         run {
             val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
             HelferleDatabase.Schema.create(driver)
-            SqlDelightTodoRepository(HelferleDatabase(driver))
+            TodoUseCases(SqlDelightTodoRepository(HelferleDatabase(driver)), ids, time)
         }
 
-    private val add = AddTodo(repository, ids, time)
-    private val complete = SetTodoCompleted(repository, time)
-    private val delete = DeleteTodo(repository, time)
-    private val restore = RestoreTodo(repository, time)
-    private val observe = ObserveTodos(repository)
+    private suspend fun add(title: String) = todos.add(TodoDraft(title))
 
-    private val setDue = SetTodoDue(repository, time)
+    private suspend fun titles() = todos.observeTodos().first().map { it.title }
 
     @Test
-    fun addedTodoAppearsInList() =
+    fun addedTodoIsTrimmedAndAppearsInList() =
         runTest {
-            add("  Buy milk  ")
-            assertEquals(listOf("Buy milk"), observe().first().map { it.title })
+            todos.add(TodoDraft(title = "  Buy milk  ", notes = "   "))
+            val item = todos.observeTodos().first().single()
+            assertEquals("Buy milk", item.title)
+            assertNull(item.notes)
+            assertEquals(item.createdAt, item.updatedAt)
         }
 
     @Test
@@ -57,50 +57,140 @@ class TodoUseCasesTest {
         runTest {
             val first = add("First")
             add("Second")
-            complete(first, true)
-            val items = observe().first()
+            todos.setCompleted(first, true)
+            val items = todos.observeTodos().first()
             assertEquals(listOf("Second", "First"), items.map { it.title })
-            assertTrue(items.last().completed)
+            assertNotNull(items.last().completedAt)
+        }
+
+    @Test
+    fun uncompletingClearsCompletedAt() =
+        runTest {
+            val id = add("Toggle me")
+            todos.setCompleted(id, true)
+            todos.setCompleted(id, false)
+            assertNull(
+                todos
+                    .observeTodos()
+                    .first()
+                    .single()
+                    .completedAt,
+            )
         }
 
     @Test
     fun deletedTodoMovesToTrashAndCanBeRestored() =
         runTest {
             val id = add("Temporary")
-            delete(id)
-            assertTrue(observe().first().isEmpty())
-            assertEquals(listOf(id), repository.observeDeleted().first().map { it.id })
-            restore(id)
-            assertEquals(listOf(id), observe().first().map { it.id })
+            todos.delete(id)
+            assertTrue(todos.observeTodos().first().isEmpty())
+            val trashed = todos.observeTrash().first().single()
+            assertEquals(id, trashed.id)
+            assertNotNull(trashed.deletedAt)
+            todos.restore(id)
+            assertEquals(listOf(id), todos.observeTodos().first().map { it.id })
+            assertTrue(todos.observeTrash().first().isEmpty())
+        }
+
+    @Test
+    fun deleteForeverRemovesTrashedTodo() =
+        runTest {
+            val id = add("Gone soon")
+            todos.delete(id)
+            todos.deleteForever(id)
+            assertTrue(todos.observeTrash().first().isEmpty())
+            assertTrue(todos.observeTodos().first().isEmpty())
+        }
+
+    @Test
+    fun deleteForeverIgnoresActiveTodo() =
+        runTest {
+            val id = add("Still needed")
+            todos.deleteForever(id)
+            assertEquals(listOf("Still needed"), titles())
+        }
+
+    @Test
+    fun emptyTrashOnlyRemovesTrashedTodos() =
+        runTest {
+            add("Keep")
+            todos.delete(add("Trash 1"))
+            todos.delete(add("Trash 2"))
+            todos.emptyTrash()
+            assertTrue(todos.observeTrash().first().isEmpty())
+            assertEquals(listOf("Keep"), titles())
+        }
+
+    @Test
+    fun updateChangesAllFieldsAndTouchesUpdatedAt() =
+        runTest {
+            val id = add("Draft")
+            val draft =
+                TodoDraft(
+                    title = " Final ",
+                    notes = "Some notes",
+                    dueDate = LocalDate(2026, 12, 31),
+                    dueTime = LocalTime(9, 30),
+                    priority = TodoPriority.HIGH,
+                )
+            todos.update(id, draft)
+
+            val item = todos.observeTodos().first().single()
+            assertEquals(draft.copy(title = "Final"), item.toDraft())
+            assertTrue(item.updatedAt > item.createdAt)
+        }
+
+    @Test
+    fun updateWithBlankTitleIsRejected() =
+        runTest {
+            val id = add("Keep me")
+            assertFailsWith<IllegalArgumentException> { todos.update(id, TodoDraft("  ")) }
+            assertEquals(listOf("Keep me"), titles())
         }
 
     @Test
     fun dueDateCanBeSetAndCleared() =
         runTest {
             val id = add("Pay rent")
-            setDue(id, "2026-12-31", "09:00")
-            assertEquals("2026-12-31", observe().first().single().dueDate)
-            setDue(id, null)
-            assertEquals(null, observe().first().single().dueDate)
+            todos.setDue(id, LocalDate(2026, 12, 31), LocalTime(9, 0))
+            val item = todos.observeTodos().first().single()
+            assertEquals(LocalDate(2026, 12, 31), item.dueDate)
+            assertEquals(LocalTime(9, 0), item.dueTime)
+            todos.setDue(id, null)
+            assertNull(
+                todos
+                    .observeTodos()
+                    .first()
+                    .single()
+                    .dueDate,
+            )
         }
 
     @Test
     fun dueTimeWithoutDateIsRejected() =
         runTest {
             val id = add("Call back")
-            assertFailsWith<IllegalArgumentException> { setDue(id, null, "09:00") }
+            assertFailsWith<IllegalArgumentException> { todos.setDue(id, null, LocalTime(9, 0)) }
+            assertFailsWith<IllegalArgumentException> {
+                todos.add(TodoDraft("No date", dueTime = LocalTime(9, 0)))
+            }
         }
 
     @Test
-    fun dueDatesSortBeforeTodosWithoutDueDate() =
+    fun openTodosSortByDueDateThenPriority() =
         runTest {
-            val first = add("First")
-            val second = add("Second")
+            val noDue = add("No due date")
+            todos.update(noDue, TodoDraft("No due date", priority = TodoPriority.HIGH))
+            val later = add("Later")
+            val sooner = add("Sooner")
+            val soonerUrgent = add("Sooner, urgent")
+            todos.setDue(later, LocalDate(2027, 1, 15))
+            todos.setDue(sooner, LocalDate(2026, 12, 20))
+            todos.update(
+                soonerUrgent,
+                TodoDraft("Sooner, urgent", dueDate = LocalDate(2026, 12, 20), priority = TodoPriority.HIGH),
+            )
 
-            setDue(second, "2026-12-31", "09:00")
-            setDue(first, "2027-12-31", "09:00")
-
-            val items = observe().first()
-            assertEquals(listOf("Second", "First"), items.map { it.title })
+            assertEquals(listOf("Sooner, urgent", "Sooner", "Later", "No due date"), titles())
         }
 }

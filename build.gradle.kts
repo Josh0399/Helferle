@@ -7,7 +7,7 @@ plugins {
     alias(libs.plugins.composeCompiler) apply false
     alias(libs.plugins.kotlinMultiplatform) apply false
     alias(libs.plugins.sqldelight) apply false
-    id("com.diffplug.spotless") version "8.12.0"
+    alias(libs.plugins.spotless)
 }
 
 spotless {

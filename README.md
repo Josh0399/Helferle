@@ -16,12 +16,14 @@ optional AI chat on top.
 
 ## Status
 
-Early development (Phase 0 done: project setup, formatting, CI).
+Early development. Phase 0 (project setup, formatting, CI) is done.
+The first module, todos, works on Android: add, edit, complete, due date
+and time, priority, trash with restore.
 
 ## Tech stack
 
 Kotlin Multiplatform, Compose Multiplatform (Android first, iOS later),
-SQLite (SQLDelight, planned), GitHub Actions.
+SQLite via SQLDelight, kotlinx-datetime, GitHub Actions.
 
 ## Build and run
 

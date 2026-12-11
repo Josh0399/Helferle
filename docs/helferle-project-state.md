@@ -1,71 +1,66 @@
-# Helferle project state (rebuilt 2026-12-11 from repo josh0399/helferle)
+# Helferle project state (updated 2026-12-11)
 
-Source: git history, docs/decisions, build files, CI, code on `master` and `origin/feature/core-database`. Nothing was compiled or run. Items marked (inferred) come from reading code only.
+Source: git history, docs/decisions, build files, CI and code on branch `claude-cli-first-try`.
+Builds, tests and the Android app were run locally (emulator, API 37). iOS was not built (no Mac); only its Kotlin metadata compiles.
 
 ## 1. Status
-- **master (done):** KMP + Compose template, Spotless/ktlint, GitHub Actions CI, ADR 0001-0003. README says "Phase 0 done". Package renamed to `dev.josh.helferle` (PR #3).
-- **feature/core-database (open PR #4, not merged):** first real feature. SQLDelight setup, Todo data layer, use cases, presenter, Compose screen, unit tests. Latest PR CI run: success (Android checks only).
-- **In progress:** Todo basics on the feature branch. Add, complete, soft delete, due date, and the repo-level trash query are in. Edit and trash UI are not.
-- **Not started:** calendar, shopping, cookbook, food, workout, AI chat, sync, encryption (postponed on purpose).
+- **master (done):** KMP + Compose template, Spotless/ktlint, GitHub Actions CI, ADR 0001-0003, package `dev.josh.helferle`. PR #4 (core database, first todo version) and PR #5 (CLAUDE.md, this doc) are merged.
+- **claude-cli-first-try (pushed, PR not opened yet):**
+  - iOS entry point fixed (`MainViewController` passes the database to `App`).
+  - Todo feature overhauled: add, edit, complete, due date and time, priority, swipe to trash with undo, trash with restore, delete forever and empty trash (both confirmed), collapsible completed section.
+  - First schema migration (v1 -> v2): unused `todo_list` table and `list_id` column removed.
+  - Cleanup: template code and placeholder tests removed, unused imports fixed, Spotless in the version catalog, DB work on `Dispatchers.IO`.
+  - ADRs 0004-0012 written.
+- **Not started:** calendar, shopping, cookbook, food, workout, AI chat, sync, encryption (postponed on purpose, ADR 0007).
 
-## 2. Repo layout (branch feature/core-database)
+## 2. Repo layout (branch claude-cli-first-try)
 - `shared/` KMP module, holds almost all code. Targets: androidTarget, iosArm64, iosSimulatorArm64 (framework `Shared`, static).
-  - `commonMain/kotlin/dev/josh/helferle/App.kt`: `App(database: HelferleDatabase)`, wires Todo presenter and renders `TodoScreen`. Manual wiring, no DI.
-  - `core/database/DriverFactory.kt`: `DriverFactory` fun interface, `createDatabase()`, `DATABASE_NAME = "helferle.db"`.
-  - `core/model/IdsAndTime.kt`: `IdGenerator`, `TimeProvider` (fun interfaces), `RandomIdGenerator` (UUID), `SystemTimeProvider` (epoch ms).
-  - `commonMain/sqldelight/dev/josh/helferle/feature/todo/data/Todo.sq`: tables `todo_list` (unused so far) and `todo`; queries: selectActiveTodos, selectDeletedTodos, insertTodo, updateTodo (no repo method yet), setCompleted, softDeleteTodo, restoreTodo, setDue.
-  - `feature/todo/domain/`: `TodoItem` (data class, no timestamps), `TodoRepository` (interface), `TodoUseCases.kt` (ObserveTodos, AddTodo, SetTodoCompleted, DeleteTodo, RestoreTodo, SetTodoDue).
-  - `feature/todo/data/SqlDelightTodoRepository.kt`: implements repo on SQLDelight, `Dispatchers.Default`.
-  - `feature/todo/ui/TodoPresenter.kt`: StateFlow of todos, add/setCompleted/delete. No due date or edit or trash in presenter.
-  - `feature/todo/ui/TodoScreen.kt`: heading "My Todos", input + Add, list with checkbox, due text. About 190 lines.
-  - `androidMain/.../AndroidDriverFactory.kt`, `iosMain/.../IosDriverFactory.kt` (NativeSqliteDriver), `iosMain/.../MainViewController.kt`.
-  - Tests: `androidHostTest/.../feature/todo/TodoUseCasesTest.kt` (7 tests, in-memory JDBC SQLite, covers add, blank reject, sort, trash+restore, due set/clear, due time without date rejected, due sort). Template placeholders still present: `SharedLogicAndroidHostTest`, `SharedCommonTest`, `SharedLogicIOSTest` (assert 1+2==3).
-- `androidApp/`: `MainActivity` creates DB lazily with `AndroidDriverFactory(applicationContext)`, calls `App(database)`. minSdk 26, targetSdk 37, versionCode 1.
-- `iosApp/`: Xcode project from template (ContentView, iOSApp.swift, Config.xcconfig). Not verified.
-- `docs/decisions/0001-0003`: see section 5.
-- `.github/workflows/ci.yml`: JDK 17 Temurin, runs `spotlessCheck`, `:shared:testAndroidHostTest`, `:androidApp:assembleDebug`. Triggers: push to master/main, and PRs.
+  - `commonMain/kotlin/dev/josh/helferle/App.kt`: composition root. Builds `TodoUseCases` and `TodoViewModel` by hand (ADR 0012), renders `TodoScreen`.
+  - `core/database/DriverFactory.kt`: `DriverFactory`, `createDatabase()`, `DATABASE_NAME = "helferle.db"`.
+  - `core/model/IdsAndTime.kt`: `IdGenerator`, `TimeProvider`, `RandomIdGenerator` (UUID), `SystemTimeProvider` (epoch ms).
+  - `commonMain/sqldelight/.../feature/todo/data/Todo.sq`: table `todo` (current schema) and all todo queries.
+  - `commonMain/sqldelight/migrations/1.sqm`: migration v1 -> v2 (table rebuild, drops `todo_list`). Schema version is now 2.
+  - `feature/todo/domain/`: `TodoItem` (typed: `LocalDate`, `LocalTime`, `TodoPriority`, timestamps), `TodoDraft`, `TodoRepository`, `TodoUseCases.kt` (bundle class `TodoUseCases` plus ObserveTodos, ObserveTrash, AddTodo, UpdateTodo, SetTodoCompleted, SetTodoDue, DeleteTodo, RestoreTodo, DeleteTodoForever, EmptyTrash). Validation lives here.
+  - `feature/todo/data/SqlDelightTodoRepository.kt`: maps rows to `TodoItem`, dates as ISO text, `Dispatchers.IO`.
+  - `feature/todo/ui/`: `TodoViewModel` (androidx ViewModel, `StateFlow<TodoUiState>`), `TodoScreen` (stateful wrapper + stateless `TodoContent`), `TodoRow` (swipe to trash), `TodoEditorSheet` (date/time pickers, priority), `TrashSheet`, `DueLabel` (pure label logic).
+  - `commonMain/composeResources/drawable/ic_*.xml`: Material icons as vector drawables (no icon library).
+  - `androidMain/.../AndroidDriverFactory.kt`, `iosMain/.../IosDriverFactory.kt`, `iosMain/.../MainViewController.kt`.
+  - Tests: `androidHostTest/.../feature/todo/TodoUseCasesTest.kt` (13 tests, in-memory SQLite), `androidHostTest/.../core/database/MigrationTest.kt` (2 tests), `commonTest/.../feature/todo/ui/DueLabelTest.kt` (5 tests).
+- `androidApp/`: `MainActivity` creates the DB lazily and calls `App(database)`. minSdk 26, targetSdk 37.
+- `iosApp/`: Xcode project from template. Not verified.
+- `docs/decisions/`: ADR 0001-0012, see section 5.
+- `.github/workflows/ci.yml`: JDK 17, runs `spotlessCheck`, `:shared:testAndroidHostTest`, `:androidApp:assembleDebug` on push to master/main and on PRs.
 
-## 3. Environment and versions (from build files)
-- Gradle wrapper 9.9.3. Root plugins include Spotless 8.12.0 (ktlint).
-- Versions in `gradle/libs.versions.toml`: AGP 9.3.1 on master, 9.5.3 on branch; Kotlin 2.5.0; Compose Multiplatform 1.13.0; Material3 1.13.0; compileSdk 37 (minor 1); minSdk 26; SQLDelight 2.4.1 (branch); kotlinx-coroutines 1.11.0 (branch). Not verified against Maven. Check before changing.
-- Uses KMP library plugin `com.android.kotlin.multiplatform.library`, and `withHostTest`. Test task name is `:shared:testAndroidHostTest`.
-- `gradle.properties`: configuration cache and build cache on.
-- JVM target 11 in modules; CI runs JDK 17. README says JDK 17.
-- Windows dev machine (Josh). `gradlew.bat` present. Local path `D:\Josh\dev\helferle`.
+## 3. Environment and versions (from `gradle/libs.versions.toml`)
+- Gradle wrapper 9.9.3. AGP 9.5.3, Kotlin 2.5.0, Compose Multiplatform 1.13.0, Material3 1.13.0 (androidx material3 1.5.0 underneath), SQLDelight 2.4.1, kotlinx-coroutines 1.11.0, kotlinx-datetime 0.8.0 (checked on Maven Central 2026-12-11), Spotless 8.12.0, androidx lifecycle 2.11.1. compileSdk 37 (minor 1), minSdk 26.
+- KMP library plugin `com.android.kotlin.multiplatform.library` with `withHostTest`; test task `:shared:testAndroidHostTest`.
+- JVM target 11 in modules; CI and README use JDK 17.
+- Windows dev machine, Android Studio, emulator AVD `Medium_Phone_API_37.0`. Local path `D:\Josh\dev\helferle`.
 
-## 4. Gotchas (inferred unless noted)
-- **iOS entry point is likely broken on the branch:** `MainViewController.kt` still calls `App()` with no argument, but `App` now needs a `HelferleDatabase`. Android CI will not catch this. Fix before iOS work.
-- Branch removed the `@Preview` in MainActivity. Fine, but `App` has no preview now.
-- `mapTodo` ignores `deletedAt` and `listId`. Fine for now, but a trash item and a live item map to the same `TodoItem`.
-- `TodoItem` has no `createdAt`/`updatedAt`/`deletedAt`. The ADR 0003 sync rules are only partly in code (IDs, timestamps in SQL, not in domain model).
-- `SetTodoDue` rejects a due time without a date. Good, and tested.
-- `dueDatesSortBeforeTodosWithoutDueDate` test relies on string sort of `YYYY-MM-DD`. OK for that format.
-- `todo_list` table exists with no code. Lists are not a feature yet. Consider removing until needed (YAGNI).
-- Template placeholder tests (`1+2==3`) still in place. Harmless, can be deleted.
-- ADR says SQLDelight 2.3.2, branch uses 2.4.1. Update the ADR or the toml.
+## 4. Gotchas
+- **SwipeToDismissBox:** do not use `rememberSwipeToDismissBoxState()` in a `LazyColumn` with undo. It is saveable, so a restored item gets its "dismissed" state back and is deleted again. `TodoRow` uses a plain `remember` and a stable `onDismiss` (the box re-runs `onDismiss` when the lambda instance changes).
+- **Material3 1.5 deprecations:** `ListItem` takes the headline as trailing `content`; `rememberModalBottomSheetState` is replaced by `rememberBottomSheetState(initialValue = Hidden, enabledValues = ...)`.
+- **Migrations:** Android 8 SQLite cannot `DROP COLUMN`; rebuild the table (ADR 0011). Every migration needs a test with data.
+- **Sync vs. delete forever:** hard delete removes the tombstone. Must change before sync (ADR 0008).
+- **ktlint does not report unused imports** in this setup; check them by hand or in Android Studio.
+- **Android DB uses a rollback journal, not WAL.** To inspect it: `adb exec-out run-as dev.josh.helferle cat databases/helferle.db` via `cmd /c` with `>` (PowerShell 5.1 corrupts binary pipes). The emulator has no `sqlite3`.
+- iOS is not in CI; iOS-only code can break unnoticed (ADR 0010).
+- "Today" for due labels is computed when the todo list emits; it does not refresh at midnight while the app stays open.
+- UI strings are hardcoded English; no localization yet.
 
-## 5. Decisions (ADRs)
-- Written in `docs/decisions/`: 0001 KMP + Compose, Android first (accepted). 0002 Local-first, one SQLite file (accepted). 0003 Sync-ready schema: UUID ids, created/updated/deleted_at, UTC epoch ms, soft delete (accepted).
-- Missing (listed in project memory, not in repo): 0004 feature packages in shared module, 0005 UI and AI use same use cases, 0006 AI optional, 0007 encryption postponed, 0008 sync file-based first, 0009 time handling, 0010 testing and CI.
-- Decided in code but without ADR: SQLDelight for persistence, manual DI (no Koin yet), features in `shared`, `Dispatchers.Default` in repo, `TodoPresenter` gets a `CoroutineScope`.
+## 5. Decisions (ADRs in `docs/decisions/`)
+0001 KMP + Compose, Android first. 0002 Local-first, one SQLite file. 0003 Sync-ready schema. 0004 Feature packages in the shared module. 0005 UI and AI use the same use cases. 0006 AI optional and off by default (soft delete, confirmation, no AI bulk deletes). 0007 Encryption postponed. 0008 Sync file-based first. 0009 Time handling (UTC epoch ms for moments, `LocalDate`/`LocalTime` as ISO text for calendar values, kotlinx-datetime). 0010 Testing and CI. 0011 SQLDelight for persistence. 0012 Manual dependency wiring. All accepted.
 
 ## 6. Open questions
-- Merge PR #4 to master when iOS entry point is fixed or accepted as known issue?
-- Trash UI: separate screen or a filter on the list?
-- Edit flow: add `updateTodo` repo method and use case, or wait?
-- Due date input: date picker and time picker in Compose, or text? Which library if any (kotlinx-datetime planned, not in toml).
-- Keep `todo_list` table for later or drop it?
-- Is Koin still wanted, or manual wiring until a second module forces it?
-- Schema migrations: v1 unreleased, so free to change. Rule starts after first real data.
+- Review ADRs 0004-0012: details beyond the original topic list were filled in (see their text).
+- Delete forever: keep a minimal tombstone now, or only when sync starts?
+- Todo lists: dropped for now. Bring back when a real need appears.
+- Audit log (CLAUDE.md principle 4) is not implemented yet. When and how?
+- Theme: app uses the default Material theme. Own colors/typography, dynamic color on Android 12+?
+- Koin: stays manual until wiring gets repetitive (ADR 0012).
 
-## 7. Suggested next steps (from README plus code)
-1. Merge or fix PR #4. Fix `MainViewController` to pass the database, or accept and note.
-2. Todo basics: edit (add repo method for `updateTodo`, use case, UI dialog), trash view (UI on `observeDeleted`, restore), due date and time UI (use `SetTodoDue`).
-3. Replace template tests with real ones or delete them.
-4. Write ADRs 0004-0010 from the list above.
-5. Calendar module (planned next). Then AI shell.
-
-## 8. Confirmed vs inferred
-- Confirmed by reading files: all of sections 1-3, ADR list, CI steps, PR state (#4 open, CI success on last run), test list.
-- Inferred: iOS break, version currency of the toml, mapTodo gaps, ADR/SQLDelight mismatch wording.
-- Not checked: whether the build runs. No Gradle run was done in this session.
+## 7. Suggested next steps
+1. Open a PR for `claude-cli-first-try`, check CI, review and merge.
+2. Check iOS on a Mac when one is available.
+3. Calendar module (planned next), then the AI shell.
+4. Optional todo polish: localization via compose resources, app theme, ViewModel tests.
