@@ -71,6 +71,7 @@ kotlin {
             implementation(libs.sqldelight.coroutines)
             implementation(libs.kotlinx.coroutines.core)
             implementation(libs.kotlinx.datetime)
+            implementation(libs.navigationevent.compose) // back button handling, same version Compose UI 1.13 uses
         }
         iosMain.dependencies {
             implementation(libs.sqldelight.native.driver)

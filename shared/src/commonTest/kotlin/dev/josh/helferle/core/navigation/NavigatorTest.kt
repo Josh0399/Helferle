@@ -1,0 +1,48 @@
+package dev.josh.helferle.core.navigation
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+class NavigatorTest {
+    @Test
+    fun routesSurviveEncodeAndDecode() {
+        listOf(Route.Start, Route.Todo).forEach { route ->
+            assertEquals(route, Route.decode(route.encode()))
+        }
+    }
+
+    @Test
+    fun unknownRouteFallsBackToStart() {
+        assertEquals(Route.Start, Route.decode("something-old"))
+    }
+
+    @Test
+    fun navigateAndBack() {
+        val navigator = Navigator(listOf(Route.Start))
+        assertFalse(navigator.canGoBack)
+
+        navigator.navigate(Route.Todo)
+        navigator.navigate(Route.Todo) // same screen twice is ignored
+        assertEquals(Route.Todo, navigator.current)
+        assertEquals(listOf("start", "todo"), navigator.encode())
+
+        navigator.back()
+        assertEquals(Route.Start, navigator.current)
+        navigator.back() // the start screen is never popped
+        assertEquals(Route.Start, navigator.current)
+        assertEquals(listOf("start"), navigator.encode())
+        assertFalse(navigator.canGoBack)
+    }
+
+    @Test
+    fun canGoBackOnToolScreen() {
+        assertTrue(Navigator(listOf(Route.Start, Route.Todo)).canGoBack)
+    }
+
+    @Test
+    fun emptyRestoreStartsAtStart() {
+        assertEquals(Route.Start, Navigator(emptyList()).current)
+    }
+}
