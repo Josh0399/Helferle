@@ -1,14 +1,13 @@
 package dev.josh.helferle.core.model
 
 import kotlin.time.Clock
-import kotlin.time.ExperimentalTime
-import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.Uuid
 
 fun interface IdGenerator {
     fun newId(): String
 }
 
+/** Current time as UTC epoch milliseconds (ADR 0003). An interface, so tests can fake the clock. */
 fun interface TimeProvider {
     fun nowMillis(): Long
 }

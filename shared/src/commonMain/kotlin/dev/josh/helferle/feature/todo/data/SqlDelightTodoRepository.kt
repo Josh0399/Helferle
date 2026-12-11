@@ -9,6 +9,7 @@ import dev.josh.helferle.feature.todo.domain.TodoPriority
 import dev.josh.helferle.feature.todo.domain.TodoRepository
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withContext
 import kotlinx.datetime.LocalDate
@@ -17,7 +18,8 @@ import kotlinx.datetime.LocalTime
 /** Dates and times are stored as ISO strings ("2026-12-31", "09:00"), so they sort correctly as text. */
 class SqlDelightTodoRepository(
     database: HelferleDatabase,
-    private val dispatcher: CoroutineDispatcher = Dispatchers.Default,
+    // IO, not Default: SQLite calls block their thread, and Default is sized for CPU work only.
+    private val dispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) : TodoRepository {
     private val queries = database.todoQueries
 
