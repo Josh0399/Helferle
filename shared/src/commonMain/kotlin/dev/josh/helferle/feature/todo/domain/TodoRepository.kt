@@ -22,7 +22,8 @@ interface TodoRepository {
         id: String,
         dueDate: String?,
         dueTime: String?,
-        now: Long)
+        now: Long,
+    )
 
     suspend fun softDelete(
         id: String,

@@ -6,20 +6,18 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.tooling.preview.Preview
+import dev.josh.helferle.core.database.AndroidDriverFactory
+import dev.josh.helferle.core.database.createDatabase
 
 class MainActivity : ComponentActivity() {
+    private val database by lazy { createDatabase(AndroidDriverFactory(applicationContext)) }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
 
         setContent {
-            App()
+            App(database)
         }
     }
-}
-
-@Preview
-@Composable
-fun AppAndroidPreview() {
-    App()
 }

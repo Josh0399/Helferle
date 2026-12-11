@@ -24,11 +24,12 @@ class TodoUseCasesTest {
     private val ids = IdGenerator { "id-${counter++}" }
     private val time = TimeProvider { now++ }
 
-    private val repository = run {
-        val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
-        HelferleDatabase.Schema.create(driver)
-        SqlDelightTodoRepository(HelferleDatabase(driver))
-    }
+    private val repository =
+        run {
+            val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
+            HelferleDatabase.Schema.create(driver)
+            SqlDelightTodoRepository(HelferleDatabase(driver))
+        }
 
     private val add = AddTodo(repository, ids, time)
     private val complete = SetTodoCompleted(repository, time)
@@ -38,62 +39,68 @@ class TodoUseCasesTest {
 
     private val setDue = SetTodoDue(repository, time)
 
+    @Test
+    fun addedTodoAppearsInList() =
+        runTest {
+            add("  Buy milk  ")
+            assertEquals(listOf("Buy milk"), observe().first().map { it.title })
+        }
 
     @Test
-    fun addedTodoAppearsInList() = runTest {
-        add("  Buy milk  ")
-        assertEquals(listOf("Buy milk"), observe().first().map { it.title })
-    }
+    fun blankTitleIsRejected() =
+        runTest {
+            assertFailsWith<IllegalArgumentException> { add("   ") }
+        }
 
     @Test
-    fun blankTitleIsRejected() = runTest {
-        assertFailsWith<IllegalArgumentException> { add("   ") }
-    }
+    fun completedTodosSortLast() =
+        runTest {
+            val first = add("First")
+            add("Second")
+            complete(first, true)
+            val items = observe().first()
+            assertEquals(listOf("Second", "First"), items.map { it.title })
+            assertTrue(items.last().completed)
+        }
 
     @Test
-    fun completedTodosSortLast() = runTest {
-        val first = add("First")
-        add("Second")
-        complete(first, true)
-        val items = observe().first()
-        assertEquals(listOf("Second", "First"), items.map { it.title })
-        assertTrue(items.last().completed)
-    }
+    fun deletedTodoMovesToTrashAndCanBeRestored() =
+        runTest {
+            val id = add("Temporary")
+            delete(id)
+            assertTrue(observe().first().isEmpty())
+            assertEquals(listOf(id), repository.observeDeleted().first().map { it.id })
+            restore(id)
+            assertEquals(listOf(id), observe().first().map { it.id })
+        }
 
     @Test
-    fun deletedTodoMovesToTrashAndCanBeRestored() = runTest {
-        val id = add("Temporary")
-        delete(id)
-        assertTrue(observe().first().isEmpty())
-        assertEquals(listOf(id), repository.observeDeleted().first().map { it.id })
-        restore(id)
-        assertEquals(listOf(id), observe().first().map { it.id })
-    }
-    @Test
-    fun dueDateCanBeSetAndCleared() = runTest {
-        val id = add("Pay rent")
-        setDue(id, "2026-12-31", "09:00")
-        assertEquals("2026-12-31", observe().first().single().dueDate)
-        setDue(id, null)
-        assertEquals(null, observe().first().single().dueDate)
-    }
+    fun dueDateCanBeSetAndCleared() =
+        runTest {
+            val id = add("Pay rent")
+            setDue(id, "2026-12-31", "09:00")
+            assertEquals("2026-12-31", observe().first().single().dueDate)
+            setDue(id, null)
+            assertEquals(null, observe().first().single().dueDate)
+        }
 
     @Test
-    fun dueTimeWithoutDateIsRejected() = runTest {
-        val id = add("Call back")
-        assertFailsWith<IllegalArgumentException> { setDue(id, null, "09:00") }
-    }
+    fun dueTimeWithoutDateIsRejected() =
+        runTest {
+            val id = add("Call back")
+            assertFailsWith<IllegalArgumentException> { setDue(id, null, "09:00") }
+        }
 
     @Test
-    fun dueDatesSortBeforeTodosWithoutDueDate()= runTest{
-        val first = add("First")
-        val second = add("Second")
+    fun dueDatesSortBeforeTodosWithoutDueDate() =
+        runTest {
+            val first = add("First")
+            val second = add("Second")
 
-        setDue(second, "2026-12-31", "09:00")
-        setDue(first, "2027-12-31", "09:00")
+            setDue(second, "2026-12-31", "09:00")
+            setDue(first, "2027-12-31", "09:00")
 
-        val items = observe().first()
-        assertEquals(listOf("Second", "First"), items.map { it.title })
-
-    }
+            val items = observe().first()
+            assertEquals(listOf("Second", "First"), items.map { it.title })
+        }
 }
