@@ -3,7 +3,7 @@
 Order of phases. Each phase is one small, shippable step. Sizes are not estimated yet.
 
 1. **Todo (done).** Add, edit, complete, due date and time, priority, trash with restore. Merged in PR #6.
-2. **Start screen and menu shell (next).** An AI-style text prompt as the start screen, and the first navigation menu.
+2. **Start screen and menu shell (done, branch `feature/start-screen-menu`).** An AI-style text prompt as the start screen, and the first navigation menu.
    - Start screen: a chat-style text input. For now it only answers "hi". No real AI, no network, no provider. A stub behind the planned `LlmProvider` interface is an idea for later.
    - Menu: a floating button at the bottom right. Icon: plus (`Icons.Default.Add`, the existing `ic_add.xml` drawable). It fits an expandable menu because it signals "add or open more" and is the usual trigger for a floating action menu.
    - On tap, the button opens several smaller buttons arranged around it in a fan (radial menu), one per tool: Todo now, Shopping and Calendar later, and so on. Tapping a tool opens that tool's screen.
@@ -14,7 +14,7 @@ Order of phases. Each phase is one small, shippable step. Sizes are not estimate
      - Shared Compose UI in `commonMain`, with a unit test for the reply logic.
      - Wiring is manual (ADR 0012), no Koin yet.
    - Principles: the start screen will call the same use cases as the UI later (ADR 0005). AI stays optional and off by default (ADR 0006). The stub makes no network calls and no data leaves the device.
-3. **Shopping list, basic.** Same style as todo, own tables (ADR 0013, proposed). Idea: `docs/ideas/shopping-list.md`. Added to the menu from phase 2.
+3. **Shopping list, basic (next).** Same style as todo, own tables (ADR 0013, proposed). Idea: `docs/ideas/shopping-list.md`. Added to the menu from phase 2.
 4. **Calendar.** Added to the menu from phase 2.
 5. **AI shell.** Replaces the start screen stub with the real optional chat that uses the same use cases as the UI (ADR 0005, 0006). Off by default.
 6. **Later shopping extensions.**
