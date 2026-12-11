@@ -1,6 +1,6 @@
 # Idea: Shopping list
 
-Status: idea, not scheduled. Phase 1 is next on the roadmap (see `docs/roadmap.md`).
+Status: idea, not scheduled. Phase 1 comes after the start screen and menu shell on the roadmap (see `docs/roadmap.md`).
 Source: Josh's idea, condensed (2026-12-11).
 
 ## Phase 1: basic shopping list

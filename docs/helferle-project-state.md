@@ -62,7 +62,8 @@ Builds, tests and the Android app were run locally (emulator, API 37). iOS was n
 - Koin: stays manual until wiring gets repetitive (ADR 0012).
 
 ## 7. Suggested next steps
-1. Shopping list, basic phase (next, see `docs/roadmap.md` and `docs/ideas/shopping-list.md`). Decide ADR 0013 first.
-2. Check iOS on a Mac when one is available.
-3. Calendar module, then the AI shell.
-4. Optional todo polish: localization via compose resources, app theme, ViewModel tests.
+1. Start screen and menu shell (next, see `docs/roadmap.md`): AI-style text prompt that answers "hi", and a bottom-right button that opens a fan menu of tools.
+2. Shopping list, basic phase (after the menu shell, see `docs/ideas/shopping-list.md`). Decide ADR 0013 first.
+3. Check iOS on a Mac when one is available.
+4. Calendar module, then the AI shell.
+5. Optional todo polish: localization via compose resources, app theme, ViewModel tests.
