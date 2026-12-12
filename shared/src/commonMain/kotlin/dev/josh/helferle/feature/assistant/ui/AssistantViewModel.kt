@@ -9,6 +9,7 @@ import dev.josh.helferle.feature.assistant.domain.LlmProvider
 import dev.josh.helferle.feature.assistant.domain.LlmResult
 import dev.josh.helferle.feature.assistant.domain.LlmRole
 import dev.josh.helferle.feature.assistant.domain.stubReply
+import dev.josh.helferle.feature.assistant.domain.trimHistory
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -49,6 +50,7 @@ class AssistantViewModel(
             _state.value.messages
                 .filter { it.inHistory }
                 .map { LlmMessage(if (it.fromUser) LlmRole.USER else LlmRole.ASSISTANT, it.text) }
+                .let { trimHistory(it) }
         viewModelScope.launch {
             when (val result = llm.reply(history)) {
                 is LlmResult.Success -> add(result.text, fromUser = false, inHistory = true)
