@@ -1,6 +1,6 @@
 # 0015 AI provider and API key stored on the device
 
-Status: proposed
+Status: accepted
 Date: 2026-12-12
 
 ## Context
@@ -9,17 +9,23 @@ Claude and test with a separate test account. The key must not end up in the
 repo (CLAUDE.md, ADR 0006), and nothing leaves the device unless the user
 chooses it.
 
-## Proposed decision
+## Decision
 - First provider: Anthropic Claude, behind an `LlmProvider` interface, so other
   providers can be added later without touching use cases.
+- Plain HTTP with Ktor in `commonMain`, so Android and iOS share one
+  implementation. The official Java SDK would have covered Android only.
+- Model `claude-haiku-5-5` (cheapest), one constant in `ClaudeProvider`.
 - The user enters the API key in the app settings. It is stored on the device
-  only (Android: encrypted storage if practical; otherwise plain app-private
-  storage, noted as a known gap, since encryption is postponed, ADR 0007).
-- No key is ever in source, `local.properties`, CI secrets or the repo.
-- AI stays off until the user turns it on and enters a key (ADR 0006).
-- Before the first request, the app shows what is sent and to which provider.
+  only, outside the database: Android app-private `SharedPreferences`, excluded
+  from backup and device transfer; iOS `NSUserDefaults`.
+- No key is ever in source, `local.properties`, CI secrets or the repo. Tests
+  use a fake provider or Ktor's `MockEngine`.
+- AI stays off until the user turns it on (ADR 0006). Turning it on shows what
+  is sent and to which provider.
+- Only messages typed while AI is on are sent, at most the newest 10.
 
-## Open
-- Which storage API to use on Android and whether it needs a library (verify before choosing).
-- Billing: whether the test account uses the API plan or another plan (verify with the provider's docs).
-- Whether to make a stub provider for tests, so CI never needs a key.
+## Consequences
+- Request and response types are maintained by hand.
+- The key is stored in plain text, a known gap while encryption is postponed
+  (ADR 0007). Move it to the Keychain before an iOS release.
+- API use is billed in the Claude Console, separately from a claude.ai plan.
