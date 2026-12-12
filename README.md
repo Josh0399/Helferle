@@ -19,6 +19,8 @@ optional AI chat on top.
 Early development. Phase 0 (project setup, formatting, CI) is done.
 The first module, todos, works on Android: add, edit, complete, due date
 and time, priority, trash with restore.
+The app opens on a chat-style start screen (a stub, no AI yet); a menu
+button in the bottom right opens the tools.
 
 ## Tech stack
 

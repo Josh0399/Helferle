@@ -45,6 +45,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.josh.helferle.core.ui.BackButton
 import dev.josh.helferle.feature.todo.domain.TodoDraft
 import dev.josh.helferle.feature.todo.domain.TodoItem
 import helferle.shared.generated.resources.Res
@@ -56,7 +57,10 @@ import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.painterResource
 
 @Composable
-fun TodoScreen(viewModel: TodoViewModel) {
+fun TodoScreen(
+    viewModel: TodoViewModel,
+    onBack: () -> Unit,
+) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -79,6 +83,7 @@ fun TodoScreen(viewModel: TodoViewModel) {
     TodoContent(
         state = state,
         snackbarHostState = snackbarHostState,
+        onBack = onBack,
         onAdd = viewModel::add,
         onUpdate = viewModel::update,
         onCompletedChange = viewModel::setCompleted,
@@ -94,6 +99,7 @@ fun TodoScreen(viewModel: TodoViewModel) {
 private fun TodoContent(
     state: TodoUiState,
     snackbarHostState: SnackbarHostState,
+    onBack: () -> Unit,
     onAdd: (String) -> Unit,
     onUpdate: (id: String, draft: TodoDraft) -> Unit,
     onCompletedChange: (id: String, completed: Boolean) -> Unit,
@@ -112,6 +118,7 @@ private fun TodoContent(
         topBar = {
             LargeTopAppBar(
                 title = { Text("Todos") },
+                navigationIcon = { BackButton(onBack) },
                 actions = { TrashButton(count = state.trash.size, onClick = { showTrash = true }) },
                 scrollBehavior = scrollBehavior,
             )
