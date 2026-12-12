@@ -6,16 +6,18 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import dev.josh.helferle.core.database.AndroidDriverFactory
 import dev.josh.helferle.core.database.createDatabase
+import dev.josh.helferle.feature.assistant.data.AndroidAiSettings
 
 class MainActivity : ComponentActivity() {
     private val database by lazy { createDatabase(AndroidDriverFactory(applicationContext)) }
+    private val aiSettings by lazy { AndroidAiSettings(applicationContext) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
 
         setContent {
-            App(database)
+            App(database, aiSettings)
         }
     }
 }

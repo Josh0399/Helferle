@@ -1,0 +1,91 @@
+package dev.josh.helferle.feature.assistant
+
+import dev.josh.helferle.feature.assistant.data.ClaudeProvider
+import dev.josh.helferle.feature.assistant.data.failureKind
+import dev.josh.helferle.feature.assistant.domain.LlmFailure
+import dev.josh.helferle.feature.assistant.domain.LlmMessage
+import dev.josh.helferle.feature.assistant.domain.LlmResult
+import dev.josh.helferle.feature.assistant.domain.LlmRole
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.respond
+import io.ktor.client.engine.mock.toByteArray
+import io.ktor.client.request.HttpRequestData
+import io.ktor.http.HttpStatusCode
+import kotlinx.coroutines.test.runTest
+import kotlin.test.Test
+import kotlin.test.assertContains
+import kotlin.test.assertEquals
+
+private const val OK_BODY =
+    """{"content":[{"type":"thinking","thinking":""},{"type":"text","text":"Hello"}],"stop_reason":"end_turn"}"""
+
+class ClaudeProviderTest {
+    private val history = listOf(LlmMessage(LlmRole.USER, "hi"))
+    private var sent: HttpRequestData? = null
+
+    private fun provider(
+        body: String,
+        status: HttpStatusCode = HttpStatusCode.OK,
+        key: String? = "test-key",
+    ) = ClaudeProvider(
+        apiKey = { key },
+        client =
+            HttpClient(
+                MockEngine { request ->
+                    sent = request
+                    respond(body, status)
+                },
+            ),
+    )
+
+    @Test
+    fun sendsKeyVersionModelAndMessages() =
+        runTest {
+            val result = provider(OK_BODY).reply(history)
+
+            assertEquals(LlmResult.Success("Hello"), result)
+            val request = sent!!
+            assertEquals("test-key", request.headers["x-api-key"])
+            assertEquals("2026-10-21", request.headers["anthropic-version"])
+            val body = request.body.toByteArray().decodeToString()
+            assertContains(body, """"model":"claude-haiku-5-5"""")
+            assertContains(body, """{"role":"user","content":"hi"}""")
+        }
+
+    @Test
+    fun withoutKeyNothingIsSent() =
+        runTest {
+            val result = provider(OK_BODY, key = null).reply(history)
+
+            assertEquals(LlmResult.Failure(LlmFailure.NO_KEY), result)
+            assertEquals(null, sent)
+        }
+
+    @Test
+    fun refusalIsReportedAsRefused() =
+        runTest {
+            val result = provider("""{"content":[],"stop_reason":"refusal"}""").reply(history)
+
+            assertEquals(LlmResult.Failure(LlmFailure.REFUSED), result)
+        }
+
+    @Test
+    fun errorAnswerKeepsTheApiMessage() =
+        runTest {
+            val body = """{"type":"error","error":{"type":"authentication_error","message":"invalid x-api-key"}}"""
+            val result = provider(body, HttpStatusCode.Unauthorized).reply(history)
+
+            assertEquals(LlmResult.Failure(LlmFailure.UNAUTHORIZED, "invalid x-api-key"), result)
+        }
+
+    @Test
+    fun mapsStatusCodes() {
+        assertEquals(LlmFailure.UNAUTHORIZED, failureKind(401))
+        assertEquals(LlmFailure.UNAUTHORIZED, failureKind(403))
+        assertEquals(LlmFailure.RATE_LIMITED, failureKind(429))
+        assertEquals(LlmFailure.OVERLOADED, failureKind(500))
+        assertEquals(LlmFailure.OVERLOADED, failureKind(529))
+        assertEquals(LlmFailure.OTHER, failureKind(400))
+    }
+}
