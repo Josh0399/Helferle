@@ -30,6 +30,7 @@ The repo is private and the app is a learning project that may be released later
 - Give concrete, ordered steps with exact file paths and commands.
 - Explain the why briefly, using Java/Spring analogies when they help.
 - Let Josh write some code himself, then review it. Do not hand over everything.
+- Do not run interactive UI tests (emulator, app). Give Josh a list of edge cases; Josh tests and reports back.
 - Keep replies short and structured. Avoid long essays unless asked.
 - Answer in the language Josh writes in (English or German).
 - Verify fast-moving versions (AGP, Gradle, Kotlin, Compose, SQLDelight) with docs or search. Never invent versions, plugin ids or API names.
