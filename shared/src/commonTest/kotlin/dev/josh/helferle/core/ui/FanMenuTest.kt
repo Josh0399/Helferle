@@ -5,12 +5,12 @@ import kotlin.test.assertEquals
 
 class FanMenuTest {
     @Test
-    fun singleButtonSitsOnTheDiagonal() {
-        assertEquals(135.0, fanAngleDegrees(0, 1))
+    fun singleButtonSitsInTheMiddle() {
+        assertEquals(120.0, fanAngleDegrees(0, 1))
     }
 
     @Test
-    fun buttonsSpreadFromUpToLeft() {
-        assertEquals(listOf(90.0, 135.0, 180.0), (0..2).map { fanAngleDegrees(it, 3) })
+    fun buttonsSpreadFromUpToUpperLeft() {
+        assertEquals(listOf(90.0, 120.0, 150.0), (0..2).map { fanAngleDegrees(it, 3) })
     }
 }

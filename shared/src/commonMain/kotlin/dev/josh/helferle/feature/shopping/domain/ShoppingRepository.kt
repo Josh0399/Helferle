@@ -1,0 +1,87 @@
+package dev.josh.helferle.feature.shopping.domain
+
+import kotlinx.coroutines.flow.Flow
+
+/** Storage for shopping lists and items. Only the use cases call this (ADR 0005). */
+interface ShoppingRepository {
+    fun observeLists(): Flow<List<ShoppingList>>
+
+    fun observeDeletedLists(): Flow<List<ShoppingList>>
+
+    fun observeList(id: String): Flow<ShoppingList?>
+
+    suspend fun insertList(
+        id: String,
+        name: String,
+        now: Long,
+    )
+
+    suspend fun renameList(
+        id: String,
+        name: String,
+        now: Long,
+    )
+
+    suspend fun softDeleteList(
+        id: String,
+        now: Long,
+    )
+
+    suspend fun restoreList(
+        id: String,
+        now: Long,
+    )
+
+    /** Removes a trashed list and all its items. Does nothing for an active list. */
+    suspend fun deleteListForever(id: String)
+
+    fun observeItems(listId: String): Flow<List<ShoppingItem>>
+
+    fun observeDeletedItems(listId: String): Flow<List<ShoppingItem>>
+
+    suspend fun insertItem(
+        id: String,
+        listId: String,
+        draft: ShoppingItemDraft,
+        now: Long,
+    )
+
+    suspend fun updateItem(
+        id: String,
+        draft: ShoppingItemDraft,
+        now: Long,
+    )
+
+    /** Adds [delta] to the quantity. Does nothing if the result would be 0 or less. */
+    suspend fun changeQuantity(
+        id: String,
+        delta: Double,
+        now: Long,
+    )
+
+    suspend fun setChecked(
+        id: String,
+        checkedAt: Long?,
+        now: Long,
+    )
+
+    suspend fun softDeleteItem(
+        id: String,
+        now: Long,
+    )
+
+    suspend fun restoreItems(
+        ids: Collection<String>,
+        now: Long,
+    )
+
+    /** Moves every active item of a list (checked or not) to the trash and returns their ids. */
+    suspend fun softDeleteAllItems(
+        listId: String,
+        now: Long,
+    ): List<String>
+
+    suspend fun deleteItemForever(id: String)
+
+    suspend fun emptyTrash(listId: String)
+}

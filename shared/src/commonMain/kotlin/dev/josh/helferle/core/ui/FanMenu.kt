@@ -48,7 +48,7 @@ class FanMenuItem(
 
 /**
  * A plus button in the bottom right corner. Tapping it fans out one small button per tool
- * on a quarter circle (from straight up to straight left). Tapping outside closes the fan.
+ * on an arc above and to the left of it. Tapping outside closes the fan.
  *
  * Place it on top of the screen content (last child of a full-size Box).
  */
@@ -122,11 +122,14 @@ fun FanMenu(
     }
 }
 
-/** Spreads [count] buttons evenly from 90° (up) to 180° (left). A single button sits on the diagonal. */
+/**
+ * Spreads [count] buttons evenly from 90° (straight up) to 150° (up and to the left). The arc stops short of
+ * 180°, so no button lands on the input row next to the menu button. A single button sits in the middle.
+ */
 internal fun fanAngleDegrees(
     index: Int,
     count: Int,
-): Double = if (count <= 1) 135.0 else 90.0 + 90.0 * index / (count - 1)
+): Double = if (count <= 1) 120.0 else 90.0 + 60.0 * index / (count - 1)
 
 @Composable
 private fun FanMenuButton(
@@ -134,7 +137,7 @@ private fun FanMenuButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    // The box is centered on the small button; the label hangs below it without moving that center.
+    // The box is centered on the small button; the label sits above it without moving that center.
     Box(modifier = modifier, contentAlignment = Alignment.Center) {
         SmallFloatingActionButton(onClick = onClick) {
             Icon(painter = item.icon, contentDescription = item.label)
@@ -142,7 +145,7 @@ private fun FanMenuButton(
         Surface(
             shape = MaterialTheme.shapes.small,
             color = MaterialTheme.colorScheme.surfaceContainerHighest,
-            modifier = Modifier.offset(y = 38.dp),
+            modifier = Modifier.offset(y = (-38).dp),
         ) {
             Text(
                 text = item.label,

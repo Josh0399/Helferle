@@ -1,6 +1,6 @@
 # Idea: Shopping list
 
-Status: idea, not scheduled. Phase 1 comes after the start screen and menu shell on the roadmap (see `docs/roadmap.md`).
+Status: phase 1 built (branch `feature/shopping-lists`, roadmap phase 3). The end vision below is not scheduled yet.
 Source: Josh's idea, condensed (2026-12-11).
 
 ## Phase 1: basic shopping list
@@ -17,7 +17,7 @@ Source: Josh's idea, condensed (2026-12-11).
 ## Design question: share tables with todo?
 Josh asked whether lists can use the same tables as todo.
 
-**Recommendation: no. Shopping list gets its own tables, and only generic pieces move to `core`.** Details and decision text: `docs/decisions/0013-shopping-list-own-tables.md` (proposed).
+**Decision: no. Shopping list gets its own tables, and only generic pieces move to `core`.** See `docs/decisions/0013-shopping-list-own-tables.md` (accepted).
 
 Trade-offs in short:
 
@@ -37,9 +37,11 @@ Rule of thumb from ADR 0004: features own their tables. The "rule of three" from
 - Cost: unknown until a source is chosen. Must be free (principle 7).
 - Safer first step: manual price entry per item and per shop. No network.
 
-## Open questions for Josh
-1. Phase 1: do items have quantity and unit, or only a name?
-2. Should checked items be removed automatically after a shopping trip, or kept until you clear them?
-3. Is one list enough for phase 1, or do you want several lists right away?
-4. Shop and location: phase 1, or later with the shop features?
-5. Price data: manual entry first, and automatic fetch later? Which shops or sources would you use?
+## Answered for phase 1 (Josh, 2026-12-11)
+1. Items have a name, a number and a unit (default `pcs`; also g, kg, ml, l, pack).
+2. Checked items stay on the list. "Shopping done" clears the list: all items go to the trash (soft delete, with undo). If some are still unchecked, a dialog asks first.
+3. Several lists right away.
+
+## Still open
+- Shop and location: with the later shop features?
+- Price data: manual entry first, automatic fetch later? Which shops or sources?

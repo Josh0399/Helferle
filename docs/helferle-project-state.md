@@ -11,29 +11,35 @@ Builds, tests and the Android app were run locally (emulator, API 37). iOS was n
   - First schema migration (v1 -> v2): unused `todo_list` table and `list_id` column removed.
   - Cleanup: template code and placeholder tests removed, unused imports fixed, Spotless in the version catalog, DB work on `Dispatchers.IO`.
   - ADRs 0004-0012 written.
-- **Not started:** calendar, shopping, cookbook, food, workout, AI chat, sync, encryption (postponed on purpose, ADR 0007).
+- **Branch `feature/start-screen-menu` (roadmap phase 2, pushed, PR pending):** chat-style start screen (stub answers "hi"), fan menu (bottom-right plus button), hand-written navigation with system back (ADR 0014), keyboard fix (`adjustResize`).
+- **Branch `feature/shopping-lists` (roadmap phase 3, stacked on phase 2):** several shopping lists, items with amount and unit, check off, +/- amount buttons, "Shopping done" clears the whole list (asks if items are unchecked; soft delete with undo), new list opens right away, trash for items and lists, schema v3 (migration `2.sqm`). Swipe/trash/list UI parts moved to `core/ui`. ADR 0013 accepted.
+- **Not started:** calendar, cookbook, food, workout, AI chat, sync, encryption (postponed on purpose, ADR 0007).
 
 ## 2. Repo layout (master)
 - `shared/` KMP module, holds almost all code. Targets: androidTarget, iosArm64, iosSimulatorArm64 (framework `Shared`, static).
-  - `commonMain/kotlin/dev/josh/helferle/App.kt`: composition root. Builds `TodoUseCases` and `TodoViewModel` by hand (ADR 0012), renders `TodoScreen`.
+  - `commonMain/kotlin/dev/josh/helferle/App.kt`: composition root and router. Builds use cases and ViewModels by hand (ADR 0012); `when (navigator.current)` picks the screen (ADR 0014).
+  - `core/navigation/`: `Route` (sealed, string encode/decode), `Navigator` (saveable back stack, `NavigationBackHandler`).
+  - `core/ui/`: `FanMenu`, `BackButton`, `SwipeToTrashBox`, `TrashSheet` + `ConfirmDeleteDialog`, `ListParts` (QuickAddField, TrashButton, CollapsibleHeader, EmptyState).
+  - `feature/assistant/`: `stubReply` (pure), `AssistantViewModel` (in-memory chat), `StartScreen`.
+  - `feature/shopping/`: domain (`ShoppingList`, `ShoppingItem`, `ShoppingUnit`, `formatQuantity`/`parseQuantity`, `ShoppingUseCases`), data (`Shopping.sq`, `SqlDelightShoppingRepository`), ui (lists screen, list screen, item editor sheet, ViewModels).
   - `core/database/DriverFactory.kt`: `DriverFactory`, `createDatabase()`, `DATABASE_NAME = "helferle.db"`.
   - `core/model/IdsAndTime.kt`: `IdGenerator`, `TimeProvider`, `RandomIdGenerator` (UUID), `SystemTimeProvider` (epoch ms).
   - `commonMain/sqldelight/.../feature/todo/data/Todo.sq`: table `todo` (current schema) and all todo queries.
-  - `commonMain/sqldelight/migrations/1.sqm`: migration v1 -> v2 (table rebuild, drops `todo_list`). Schema version is now 2.
+  - `commonMain/sqldelight/migrations/1.sqm`: v1 -> v2 (table rebuild, drops `todo_list`). `2.sqm`: v2 -> v3 (shopping tables). Schema version is now 3.
   - `feature/todo/domain/`: `TodoItem` (typed: `LocalDate`, `LocalTime`, `TodoPriority`, timestamps), `TodoDraft`, `TodoRepository`, `TodoUseCases.kt` (bundle class `TodoUseCases` plus ObserveTodos, ObserveTrash, AddTodo, UpdateTodo, SetTodoCompleted, SetTodoDue, DeleteTodo, RestoreTodo, DeleteTodoForever, EmptyTrash). Validation lives here.
   - `feature/todo/data/SqlDelightTodoRepository.kt`: maps rows to `TodoItem`, dates as ISO text, `Dispatchers.IO`.
-  - `feature/todo/ui/`: `TodoViewModel` (androidx ViewModel, `StateFlow<TodoUiState>`), `TodoScreen` (stateful wrapper + stateless `TodoContent`), `TodoRow` (swipe to trash), `TodoEditorSheet` (date/time pickers, priority), `TrashSheet`, `DueLabel` (pure label logic).
+  - `feature/todo/ui/`: `TodoViewModel` (androidx ViewModel, `StateFlow<TodoUiState>`), `TodoScreen` (stateful wrapper + stateless `TodoContent`), `TodoRow`, `TodoEditorSheet` (date/time pickers, priority), `DueLabel` (pure label logic).
   - `commonMain/composeResources/drawable/ic_*.xml`: Material icons as vector drawables (no icon library).
   - `androidMain/.../AndroidDriverFactory.kt`, `iosMain/.../IosDriverFactory.kt`, `iosMain/.../MainViewController.kt`.
-  - Tests: `androidHostTest/.../feature/todo/TodoUseCasesTest.kt` (13 tests, in-memory SQLite), `androidHostTest/.../core/database/MigrationTest.kt` (2 tests), `commonTest/.../feature/todo/ui/DueLabelTest.kt` (5 tests).
-- `androidApp/`: `MainActivity` creates the DB lazily and calls `App(database)`. minSdk 26, targetSdk 37.
+  - Tests (52): `TodoUseCasesTest` (13), `ShoppingUseCasesTest` (16), `MigrationTest` (3) in `androidHostTest` (in-memory SQLite); `DueLabelTest` (5), `QuantityTest` (5), `NavigatorTest` (5), `StubReplyTest` (3), `FanMenuTest` (2) in `commonTest`.
+- `androidApp/`: `MainActivity` creates the DB lazily and calls `App(database)`. Manifest uses `windowSoftInputMode=adjustResize`. minSdk 26, targetSdk 37.
 - `iosApp/`: Xcode project from template. Not verified.
-- `docs/decisions/`: ADR 0001-0012 accepted, 0013 proposed (see section 5).
+- `docs/decisions/`: ADR 0001-0014 accepted (see section 5).
 - `docs/roadmap.md`: phases. `docs/ideas/`: feature ideas not yet scheduled.
 - `.github/workflows/ci.yml`: JDK 17, runs `spotlessCheck`, `:shared:testAndroidHostTest`, `:androidApp:assembleDebug` on push to master/main and on PRs.
 
 ## 3. Environment and versions (from `gradle/libs.versions.toml`)
-- Gradle wrapper 9.9.3. AGP 9.5.3, Kotlin 2.5.0, Compose Multiplatform 1.13.0, Material3 1.13.0 (androidx material3 1.5.0 underneath), SQLDelight 2.4.1, kotlinx-coroutines 1.11.0, kotlinx-datetime 0.8.0 (checked on Maven Central 2026-12-11), Spotless 8.12.0, androidx lifecycle 2.11.1. compileSdk 37 (minor 1), minSdk 26.
+- Gradle wrapper 9.9.3. AGP 9.5.3, Kotlin 2.5.0, Compose Multiplatform 1.13.0, Material3 1.13.0 (androidx material3 1.5.0 underneath), SQLDelight 2.4.1, kotlinx-coroutines 1.11.0, kotlinx-datetime 0.8.0 (checked on Maven Central 2026-12-11), navigationevent-compose 1.1.0 (`org.jetbrains.androidx.navigationevent`, the version Compose UI 1.13.0 depends on), Spotless 8.12.0, androidx lifecycle 2.11.1. compileSdk 37 (minor 1), minSdk 26.
 - KMP library plugin `com.android.kotlin.multiplatform.library` with `withHostTest`; test task `:shared:testAndroidHostTest`.
 - JVM target 11 in modules; CI and README use JDK 17.
 - Windows dev machine, Android Studio, emulator AVD `Medium_Phone_API_37.0`. Local path `D:\Josh\dev\helferle`.
@@ -45,13 +51,16 @@ Builds, tests and the Android app were run locally (emulator, API 37). iOS was n
 - **Sync vs. delete forever:** hard delete removes the tombstone. Must change before sync (ADR 0008).
 - **ktlint does not report unused imports** in this setup; check them by hand or in Android Studio.
 - **Android DB uses a rollback journal, not WAL.** To inspect it: `adb exec-out run-as dev.josh.helferle cat databases/helferle.db` via `cmd /c` with `>` (PowerShell 5.1 corrupts binary pipes). The emulator has no `sqlite3`.
+- **Back button:** `BackHandler` from `ui-backhandler` is deprecated in Compose 1.13; use `NavigationBackHandler` + `rememberNavigationEventState(NavigationEventInfo.None)`.
+- **Keyboard:** without `adjustResize` in the manifest, Android pans the window and `imePadding()` adds the keyboard height a second time.
+- **Commit messages from PowerShell 5.1:** `Set-Content -Encoding utf8` writes a BOM into `git commit -F` files. Use `git commit -m` or `[IO.File]::WriteAllText`.
+- **Emulator started with `-no-snapshot-save`** throws away data changes on exit; test todos/lists vanish next boot.
 - iOS is not in CI; iOS-only code can break unnoticed (ADR 0010).
 - "Today" for due labels is computed when the todo list emits; it does not refresh at midnight while the app stays open.
 - UI strings are hardcoded English; no localization yet.
 
 ## 5. Decisions (ADRs in `docs/decisions/`)
-0001 KMP + Compose, Android first. 0002 Local-first, one SQLite file. 0003 Sync-ready schema. 0004 Feature packages in the shared module. 0005 UI and AI use the same use cases. 0006 AI optional and off by default (soft delete, confirmation, no AI bulk deletes). 0007 Encryption postponed. 0008 Sync file-based first. 0009 Time handling (UTC epoch ms for moments, `LocalDate`/`LocalTime` as ISO text for calendar values, kotlinx-datetime). 0010 Testing and CI. 0011 SQLDelight for persistence. 0012 Manual dependency wiring. All accepted.
-0013 Shopping list tables separate from todo (proposed, see `docs/decisions/0013-shopping-list-own-tables.md`).
+0001 KMP + Compose, Android first. 0002 Local-first, one SQLite file. 0003 Sync-ready schema. 0004 Feature packages in the shared module. 0005 UI and AI use the same use cases. 0006 AI optional and off by default (soft delete, confirmation, no AI bulk deletes). 0007 Encryption postponed. 0008 Sync file-based first. 0009 Time handling (UTC epoch ms for moments, `LocalDate`/`LocalTime` as ISO text for calendar values, kotlinx-datetime). 0010 Testing and CI. 0011 SQLDelight for persistence. 0012 Manual dependency wiring. 0013 Shopping list uses its own tables. 0014 Hand-written navigation. All accepted.
 
 ## 6. Open questions
 - Review ADRs 0004-0012: details beyond the original topic list were filled in (see their text).
@@ -59,11 +68,12 @@ Builds, tests and the Android app were run locally (emulator, API 37). iOS was n
 - Todo lists: dropped for now. Bring back when a real need appears.
 - Audit log (CLAUDE.md principle 4) is not implemented yet. When and how?
 - Theme: app uses the default Material theme. Own colors/typography, dynamic color on Android 12+?
-- Koin: stays manual until wiring gets repetitive (ADR 0012).
+- Koin: stays manual until wiring gets repetitive (ADR 0012). `App.kt` now wires three features; revisit with calendar.
+- Red root `build.gradle.kts` in Android Studio: Gradle builds fine; need the hover text to find the cause.
 
 ## 7. Suggested next steps
-1. Start screen and menu shell (next, see `docs/roadmap.md`): AI-style text prompt that answers "hi", and a bottom-right button that opens a fan menu of tools.
-2. Shopping list, basic phase (after the menu shell, see `docs/ideas/shopping-list.md`). Decide ADR 0013 first.
+1. Review and merge PRs for `feature/start-screen-menu` and then `feature/shopping-lists` (stacked).
+2. Calendar module (roadmap phase 4), added to the fan menu.
 3. Check iOS on a Mac when one is available.
-4. Calendar module, then the AI shell.
+4. AI shell (roadmap phase 5).
 5. Optional todo polish: localization via compose resources, app theme, ViewModel tests.

@@ -14,8 +14,8 @@ Order of phases. Each phase is one small, shippable step. Sizes are not estimate
      - Shared Compose UI in `commonMain`, with a unit test for the reply logic.
      - Wiring is manual (ADR 0012), no Koin yet.
    - Principles: the start screen will call the same use cases as the UI later (ADR 0005). AI stays optional and off by default (ADR 0006). The stub makes no network calls and no data leaves the device.
-3. **Shopping list, basic (next).** Same style as todo, own tables (ADR 0013, proposed). Idea: `docs/ideas/shopping-list.md`. Added to the menu from phase 2.
-4. **Calendar.** Added to the menu from phase 2.
+3. **Shopping list, basic (done, branch `feature/shopping-lists`).** Same style as todo, own tables (ADR 0013). Several lists, items with amount and unit, "Shopping done" clears the list into the trash (asks first if items are unchecked). Idea: `docs/ideas/shopping-list.md`. Added to the menu from phase 2.
+4. **Calendar (next).** Added to the menu from phase 2.
 5. **AI shell.** Replaces the start screen stub with the real optional chat that uses the same use cases as the UI (ADR 0005, 0006). Off by default.
 6. **Later shopping extensions.**
    - Meal planner link: list fills from planned meals.

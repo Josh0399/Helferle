@@ -1,0 +1,200 @@
+package dev.josh.helferle.feature.shopping.data
+
+import app.cash.sqldelight.coroutines.asFlow
+import app.cash.sqldelight.coroutines.mapToList
+import app.cash.sqldelight.coroutines.mapToOneOrNull
+import dev.josh.helferle.core.database.HelferleDatabase
+import dev.josh.helferle.feature.shopping.domain.ShoppingItem
+import dev.josh.helferle.feature.shopping.domain.ShoppingItemDraft
+import dev.josh.helferle.feature.shopping.domain.ShoppingList
+import dev.josh.helferle.feature.shopping.domain.ShoppingRepository
+import dev.josh.helferle.feature.shopping.domain.ShoppingUnit
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.withContext
+
+class SqlDelightShoppingRepository(
+    database: HelferleDatabase,
+    // IO, not Default: SQLite calls block their thread, and Default is sized for CPU work only.
+    private val dispatcher: CoroutineDispatcher = Dispatchers.IO,
+) : ShoppingRepository {
+    private val queries = database.shoppingQueries
+
+    override fun observeLists(): Flow<List<ShoppingList>> =
+        queries.selectActiveLists(::mapList).asFlow().mapToList(dispatcher)
+
+    override fun observeDeletedLists(): Flow<List<ShoppingList>> =
+        queries.selectDeletedLists(::mapList).asFlow().mapToList(dispatcher)
+
+    override fun observeList(id: String): Flow<ShoppingList?> =
+        queries.selectListById(id, ::mapList).asFlow().mapToOneOrNull(dispatcher)
+
+    override suspend fun insertList(
+        id: String,
+        name: String,
+        now: Long,
+    ) = write {
+        queries.insertList(id = id, name = name, created_at = now, updated_at = now)
+    }
+
+    override suspend fun renameList(
+        id: String,
+        name: String,
+        now: Long,
+    ) = write {
+        queries.renameList(name = name, updated_at = now, id = id)
+    }
+
+    override suspend fun softDeleteList(
+        id: String,
+        now: Long,
+    ) = write {
+        queries.softDeleteList(deleted_at = now, updated_at = now, id = id)
+    }
+
+    override suspend fun restoreList(
+        id: String,
+        now: Long,
+    ) = write {
+        queries.restoreList(updated_at = now, id = id)
+    }
+
+    override suspend fun deleteListForever(id: String) =
+        write {
+            // One transaction: items and list go together, or neither does.
+            queries.transaction {
+                queries.deleteItemsOfTrashedList(id)
+                queries.deleteTrashedList(id)
+            }
+        }
+
+    override fun observeItems(listId: String): Flow<List<ShoppingItem>> =
+        queries.selectActiveItems(listId, ::mapItem).asFlow().mapToList(dispatcher)
+
+    override fun observeDeletedItems(listId: String): Flow<List<ShoppingItem>> =
+        queries.selectDeletedItems(listId, ::mapItem).asFlow().mapToList(dispatcher)
+
+    override suspend fun insertItem(
+        id: String,
+        listId: String,
+        draft: ShoppingItemDraft,
+        now: Long,
+    ) = write {
+        queries.insertItem(
+            id = id,
+            list_id = listId,
+            name = draft.name,
+            quantity = draft.quantity,
+            unit = draft.unit.code,
+            created_at = now,
+            updated_at = now,
+        )
+    }
+
+    override suspend fun updateItem(
+        id: String,
+        draft: ShoppingItemDraft,
+        now: Long,
+    ) = write {
+        queries.updateItem(
+            name = draft.name,
+            quantity = draft.quantity,
+            unit = draft.unit.code,
+            updated_at = now,
+            id = id,
+        )
+    }
+
+    override suspend fun changeQuantity(
+        id: String,
+        delta: Double,
+        now: Long,
+    ) = write {
+        queries.changeItemQuantity(delta = delta, updated_at = now, id = id)
+    }
+
+    override suspend fun setChecked(
+        id: String,
+        checkedAt: Long?,
+        now: Long,
+    ) = write {
+        queries.setItemChecked(checked_at = checkedAt, updated_at = now, id = id)
+    }
+
+    override suspend fun softDeleteItem(
+        id: String,
+        now: Long,
+    ) = write {
+        queries.softDeleteItem(deleted_at = now, updated_at = now, id = id)
+    }
+
+    override suspend fun restoreItems(
+        ids: Collection<String>,
+        now: Long,
+    ) = write {
+        queries.restoreItems(updated_at = now, id = ids)
+    }
+
+    override suspend fun softDeleteAllItems(
+        listId: String,
+        now: Long,
+    ): List<String> =
+        withContext(dispatcher) {
+            queries.transactionWithResult {
+                val ids = queries.selectActiveItemIds(listId).executeAsList()
+                queries.softDeleteActiveItems(deleted_at = now, updated_at = now, list_id = listId)
+                ids
+            }
+        }
+
+    override suspend fun deleteItemForever(id: String) = write { queries.deleteTrashedItem(id) }
+
+    override suspend fun emptyTrash(listId: String) = write { queries.deleteAllTrashedItems(listId) }
+
+    /** Runs a write off the main thread. Unit return keeps the generated query results out of the API. */
+    private suspend fun write(block: () -> Unit) = withContext(dispatcher) { block() }
+}
+
+private fun mapList(
+    id: String,
+    name: String,
+    createdAt: Long,
+    updatedAt: Long,
+    deletedAt: Long?,
+    openCount: Long,
+    checkedCount: Long,
+): ShoppingList =
+    ShoppingList(
+        id = id,
+        name = name,
+        openCount = openCount.toInt(),
+        checkedCount = checkedCount.toInt(),
+        createdAt = createdAt,
+        updatedAt = updatedAt,
+        deletedAt = deletedAt,
+    )
+
+private fun mapItem(
+    id: String,
+    listId: String,
+    name: String,
+    quantity: Double,
+    unit: String,
+    checkedAt: Long?,
+    createdAt: Long,
+    updatedAt: Long,
+    deletedAt: Long?,
+): ShoppingItem =
+    ShoppingItem(
+        id = id,
+        listId = listId,
+        name = name,
+        quantity = quantity,
+        unit = ShoppingUnit.fromCode(unit),
+        checkedAt = checkedAt,
+        createdAt = createdAt,
+        updatedAt = updatedAt,
+        deletedAt = deletedAt,
+    )

@@ -1,4 +1,4 @@
-package dev.josh.helferle.feature.todo.ui
+package dev.josh.helferle.core.ui
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -26,30 +26,44 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import dev.josh.helferle.feature.todo.domain.TodoItem
 import helferle.shared.generated.resources.Res
 import helferle.shared.generated.resources.ic_delete_forever
 import helferle.shared.generated.resources.ic_restore
 import org.jetbrains.compose.resources.painterResource
 
+/** One row in a [TrashSheet]: just what the sheet needs to show, whatever the feature. */
+data class TrashEntry(
+    val id: String,
+    val title: String,
+)
+
 /** A permanent delete waiting for the user's confirmation. */
 private sealed interface PendingDelete {
     data class One(
-        val todo: TodoItem,
+        val entry: TrashEntry,
     ) : PendingDelete
 
     data object All : PendingDelete
 }
 
-/** Lists soft-deleted todos: restore them, or delete them for good after a confirmation. */
+/**
+ * Lists soft-deleted entries: restore them, or delete them for good after a confirmation.
+ * Pass [onEmptyTrash] = null to hide the "Empty trash" button.
+ *
+ * @param noun plural name of the entries, used in the "Empty trash" dialog ("todos", "items").
+ * @param deleteForeverNote extra sentence for the single delete dialog, for example what else is removed.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TrashSheet(
-    trash: List<TodoItem>,
+    entries: List<TrashEntry>,
+    noun: String,
     onRestore: (String) -> Unit,
     onDeleteForever: (String) -> Unit,
-    onEmptyTrash: () -> Unit,
+    onEmptyTrash: (() -> Unit)?,
     onDismiss: () -> Unit,
+    title: String = "Trash",
+    deleteForeverNote: String? = null,
 ) {
     var pending by remember { mutableStateOf<PendingDelete?>(null) }
 
@@ -60,17 +74,17 @@ fun TrashSheet(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = "Trash",
+                    text = title,
                     style = MaterialTheme.typography.titleLarge,
                     modifier = Modifier.weight(1f).padding(vertical = 8.dp),
                 )
-                if (trash.isNotEmpty()) {
+                if (onEmptyTrash != null && entries.isNotEmpty()) {
                     TextButton(onClick = { pending = PendingDelete.All }) {
                         Text("Empty trash", color = MaterialTheme.colorScheme.error)
                     }
                 }
             }
-            if (trash.isEmpty()) {
+            if (entries.isEmpty()) {
                 Text(
                     text = "The trash is empty.",
                     style = MaterialTheme.typography.bodyMedium,
@@ -79,11 +93,11 @@ fun TrashSheet(
                 )
             } else {
                 LazyColumn {
-                    items(trash, key = { it.id }) { todo ->
+                    items(entries, key = { it.id }) { entry ->
                         TrashRow(
-                            todo = todo,
-                            onRestore = { onRestore(todo.id) },
-                            onDeleteForever = { pending = PendingDelete.One(todo) },
+                            entry = entry,
+                            onRestore = { onRestore(entry.id) },
+                            onDeleteForever = { pending = PendingDelete.One(entry) },
                         )
                     }
                 }
@@ -92,12 +106,27 @@ fun TrashSheet(
     }
 
     pending?.let { request ->
+        val (dialogTitle, text) =
+            when (request) {
+                is PendingDelete.One -> {
+                    "Delete forever?" to
+                        listOfNotNull(
+                            "\"${request.entry.title}\" will be gone for good.",
+                            deleteForeverNote,
+                        ).joinToString(" ")
+                }
+
+                PendingDelete.All -> {
+                    "Empty trash?" to "All $noun in the trash will be gone for good."
+                }
+            }
         ConfirmDeleteDialog(
-            request = request,
+            title = dialogTitle,
+            text = text,
             onConfirm = {
                 when (request) {
-                    is PendingDelete.One -> onDeleteForever(request.todo.id)
-                    PendingDelete.All -> onEmptyTrash()
+                    is PendingDelete.One -> onDeleteForever(request.entry.id)
+                    PendingDelete.All -> onEmptyTrash?.invoke()
                 }
                 pending = null
             },
@@ -108,7 +137,7 @@ fun TrashSheet(
 
 @Composable
 private fun TrashRow(
-    todo: TodoItem,
+    entry: TrashEntry,
     onRestore: () -> Unit,
     onDeleteForever: () -> Unit,
 ) {
@@ -120,41 +149,39 @@ private fun TrashRow(
                 IconButton(onClick = onRestore) {
                     Icon(
                         painter = painterResource(Res.drawable.ic_restore),
-                        contentDescription = "Restore ${todo.title}",
+                        contentDescription = "Restore ${entry.title}",
                     )
                 }
                 IconButton(onClick = onDeleteForever) {
                     Icon(
                         painter = painterResource(Res.drawable.ic_delete_forever),
-                        contentDescription = "Delete ${todo.title} forever",
+                        contentDescription = "Delete ${entry.title} forever",
                         tint = MaterialTheme.colorScheme.error,
                     )
                 }
             }
         },
     ) {
-        Text(todo.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(entry.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
+/** Confirmation for anything that cannot be undone (ADR 0006). */
 @Composable
-private fun ConfirmDeleteDialog(
-    request: PendingDelete,
+fun ConfirmDeleteDialog(
+    title: String,
+    text: String,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
+    confirmLabel: String = "Delete",
 ) {
-    val (title, text) =
-        when (request) {
-            is PendingDelete.One -> "Delete forever?" to "\"${request.todo.title}\" will be gone for good."
-            PendingDelete.All -> "Empty trash?" to "All todos in the trash will be gone for good."
-        }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = { Text("$text This cannot be undone.") },
         confirmButton = {
             TextButton(onClick = onConfirm) {
-                Text("Delete", color = MaterialTheme.colorScheme.error)
+                Text(confirmLabel, color = MaterialTheme.colorScheme.error)
             }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
