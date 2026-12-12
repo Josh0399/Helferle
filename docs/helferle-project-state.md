@@ -35,7 +35,7 @@ Builds, tests and the Android app were run locally (emulator, API 37). iOS was n
 - `androidApp/`: `MainActivity` creates the DB lazily and calls `App(database)`. Manifest uses `windowSoftInputMode=adjustResize`. minSdk 26, targetSdk 37.
 - `iosApp/`: Xcode project from template. Not verified.
 - `docs/decisions/`: ADR 0001-0014 accepted (see section 5).
-- `docs/roadmap.md`: phases. `docs/ideas/`: feature ideas not yet scheduled.
+- `docs/roadmap.md`: phases (AI interface is next, then calendar). `docs/ideas/`: feature ideas not yet scheduled (`agent-layer.md` is the AI brainstorm).
 - `.github/workflows/ci.yml`: JDK 17, runs `spotlessCheck`, `:shared:testAndroidHostTest`, `:androidApp:assembleDebug` on push to master/main and on PRs.
 
 ## 3. Environment and versions (from `gradle/libs.versions.toml`)
@@ -60,7 +60,7 @@ Builds, tests and the Android app were run locally (emulator, API 37). iOS was n
 - UI strings are hardcoded English; no localization yet.
 
 ## 5. Decisions (ADRs in `docs/decisions/`)
-0001 KMP + Compose, Android first. 0002 Local-first, one SQLite file. 0003 Sync-ready schema. 0004 Feature packages in the shared module. 0005 UI and AI use the same use cases. 0006 AI optional and off by default (soft delete, confirmation, no AI bulk deletes). 0007 Encryption postponed. 0008 Sync file-based first. 0009 Time handling (UTC epoch ms for moments, `LocalDate`/`LocalTime` as ISO text for calendar values, kotlinx-datetime). 0010 Testing and CI. 0011 SQLDelight for persistence. 0012 Manual dependency wiring. 0013 Shopping list uses its own tables. 0014 Hand-written navigation. All accepted.
+0001 KMP + Compose, Android first. 0002 Local-first, one SQLite file. 0003 Sync-ready schema. 0004 Feature packages in the shared module. 0005 UI and AI use the same use cases. 0006 AI optional and off by default (soft delete, confirmation, no AI bulk deletes). 0007 Encryption postponed. 0008 Sync file-based first. 0009 Time handling (UTC epoch ms for moments, `LocalDate`/`LocalTime` as ISO text for calendar values, kotlinx-datetime). 0010 Testing and CI. 0011 SQLDelight for persistence. 0012 Manual dependency wiring. 0013 Shopping list uses its own tables. 0014 Hand-written navigation. All accepted. 0015 AI provider and API key on device, and 0016 agent tools and fixed workflows: proposed (12 Dec 2026).
 
 ## 6. Open questions
 - Review ADRs 0004-0012: details beyond the original topic list were filled in (see their text).
@@ -72,8 +72,7 @@ Builds, tests and the Android app were run locally (emulator, API 37). iOS was n
 - Red root `build.gradle.kts` in Android Studio: Gradle builds fine; need the hover text to find the cause.
 
 ## 7. Suggested next steps
-1. Review and merge PRs for `feature/start-screen-menu` and then `feature/shopping-lists` (stacked).
-2. Calendar module (roadmap phase 4), added to the fan menu.
+1. AI interface (roadmap phase 4): connect Claude first (proposed ADR 0015), then the chat with typed tools (proposed ADR 0016). Brainstorm: `docs/ideas/agent-layer.md`.
+2. Calendar module (roadmap phase 5), added to the fan menu.
 3. Check iOS on a Mac when one is available.
-4. AI shell (roadmap phase 5).
-5. Optional todo polish: localization via compose resources, app theme, ViewModel tests.
+4. Optional todo polish: localization via compose resources, app theme, ViewModel tests.
