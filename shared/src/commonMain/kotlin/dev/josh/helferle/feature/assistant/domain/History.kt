@@ -10,13 +10,7 @@ const val MAX_HISTORY_MESSAGES = 10
 fun trimHistory(
     history: List<LlmMessage>,
     maxMessages: Int = MAX_HISTORY_MESSAGES,
-): List<LlmMessage> {
-    if (history.size < maxMessages) {
-        return history
-    }
-    val result = history.subList(history.size - maxMessages, history.size).toMutableList()
-    if (result[0].role == LlmRole.ASSISTANT) {
-        result.removeAt(0)
-    }
-    return result
-}
+): List<LlmMessage> =
+    history
+        .takeLast(maxMessages)
+        .dropWhile { it.role == LlmRole.ASSISTANT }
