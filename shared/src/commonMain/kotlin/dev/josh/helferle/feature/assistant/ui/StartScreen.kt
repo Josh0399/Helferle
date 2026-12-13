@@ -19,6 +19,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -42,6 +44,7 @@ import dev.josh.helferle.core.ui.FanMenu
 import dev.josh.helferle.core.ui.FanMenuItem
 import helferle.shared.generated.resources.Res
 import helferle.shared.generated.resources.ic_send
+import helferle.shared.generated.resources.ic_settings
 import org.jetbrains.compose.resources.painterResource
 
 /** Start screen: a chat-style prompt (stub for now) and the tool menu in the bottom right corner. */
@@ -49,10 +52,11 @@ import org.jetbrains.compose.resources.painterResource
 fun StartScreen(
     viewModel: AssistantViewModel,
     menuItems: List<FanMenuItem>,
+    onOpenSettings: () -> Unit,
 ) {
-    val messages by viewModel.messages.collectAsStateWithLifecycle()
+    val state by viewModel.state.collectAsStateWithLifecycle()
     Box(modifier = Modifier.fillMaxSize()) {
-        StartContent(messages = messages, onSend = viewModel::send)
+        StartContent(state = state, onSend = viewModel::send, onOpenSettings = onOpenSettings)
         FanMenu(items = menuItems)
     }
 }
@@ -60,10 +64,23 @@ fun StartScreen(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun StartContent(
-    messages: List<ChatMessage>,
+    state: ChatState,
     onSend: (String) -> Unit,
+    onOpenSettings: () -> Unit,
 ) {
-    Scaffold(topBar = { TopAppBar(title = { Text("Helferle") }) }) { innerPadding ->
+    val messages = state.messages
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("Helferle") },
+                actions = {
+                    IconButton(onClick = onOpenSettings) {
+                        Icon(painter = painterResource(Res.drawable.ic_settings), contentDescription = "Settings")
+                    }
+                },
+            )
+        },
+    ) { innerPadding ->
         Column(
             modifier =
                 Modifier
@@ -77,8 +94,12 @@ private fun StartContent(
             } else {
                 MessageList(messages = messages, modifier = Modifier.weight(1f))
             }
+            if (state.waiting) {
+                LinearProgressIndicator(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp))
+            }
             ChatInput(
                 onSend = onSend,
+                canSend = !state.waiting,
                 // Leaves room on the right for the menu button, which sits on the same line.
                 modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 88.dp, top = 8.dp, bottom = 16.dp),
             )
@@ -133,6 +154,7 @@ private fun MessageBubble(message: ChatMessage) {
 @Composable
 private fun ChatInput(
     onSend: (String) -> Unit,
+    canSend: Boolean,
     modifier: Modifier = Modifier,
 ) {
     var text by rememberSaveable { mutableStateOf("") }
@@ -156,10 +178,10 @@ private fun ChatInput(
                     capitalization = KeyboardCapitalization.Sentences,
                     imeAction = ImeAction.Send,
                 ),
-            keyboardActions = KeyboardActions(onSend = { if (text.isNotBlank()) send() }),
+            keyboardActions = KeyboardActions(onSend = { if (canSend && text.isNotBlank()) send() }),
             modifier = Modifier.weight(1f),
         )
-        FilledIconButton(onClick = send, enabled = text.isNotBlank()) {
+        FilledIconButton(onClick = send, enabled = canSend && text.isNotBlank()) {
             Icon(painter = painterResource(Res.drawable.ic_send), contentDescription = "Send")
         }
     }

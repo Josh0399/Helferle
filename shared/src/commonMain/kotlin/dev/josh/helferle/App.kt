@@ -11,8 +11,11 @@ import dev.josh.helferle.core.navigation.Navigator
 import dev.josh.helferle.core.navigation.Route
 import dev.josh.helferle.core.navigation.rememberNavigator
 import dev.josh.helferle.core.ui.FanMenuItem
+import dev.josh.helferle.feature.assistant.data.ClaudeProvider
+import dev.josh.helferle.feature.assistant.domain.AiSettings
 import dev.josh.helferle.feature.assistant.ui.AssistantViewModel
 import dev.josh.helferle.feature.assistant.ui.StartScreen
+import dev.josh.helferle.feature.settings.ui.AiSettingsScreen
 import dev.josh.helferle.feature.shopping.data.SqlDelightShoppingRepository
 import dev.josh.helferle.feature.shopping.domain.ShoppingUseCases
 import dev.josh.helferle.feature.shopping.ui.ShoppingListScreen
@@ -36,9 +39,13 @@ import kotlin.time.Clock
  * Navigation is a hand-written back stack (ADR 0014): the current route picks the screen.
  */
 @Composable
-fun App(database: HelferleDatabase) {
+fun App(
+    database: HelferleDatabase,
+    aiSettings: AiSettings,
+) {
     MaterialTheme {
         val navigator = rememberNavigator()
+        val llm = remember(aiSettings) { ClaudeProvider(apiKey = { aiSettings.apiKey }) }
         val shopping =
             remember(
                 database,
@@ -46,9 +53,14 @@ fun App(database: HelferleDatabase) {
         when (val route = navigator.current) {
             Route.Start -> {
                 StartScreen(
-                    viewModel = viewModel { AssistantViewModel() },
+                    viewModel = viewModel { AssistantViewModel(llm, aiSettings) },
                     menuItems = toolMenu(navigator),
+                    onOpenSettings = { navigator.navigate(Route.Settings) },
                 )
+            }
+
+            Route.Settings -> {
+                AiSettingsScreen(settings = aiSettings, onBack = navigator::back)
             }
 
             Route.Todo -> {

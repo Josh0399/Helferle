@@ -1,4 +1,4 @@
-# Helferle project state (updated 2026-12-11)
+# Helferle project state (updated 2026-12-12)
 
 Source: git history, docs/decisions, build files, CI and code on `master` (d3e0c6c, PR #6 merged).
 Builds, tests and the Android app were run locally (emulator, API 37). iOS was not built (no Mac); only its Kotlin metadata compiles.
@@ -13,7 +13,8 @@ Builds, tests and the Android app were run locally (emulator, API 37). iOS was n
   - ADRs 0004-0012 written.
 - **Branch `feature/start-screen-menu` (roadmap phase 2, pushed, PR pending):** chat-style start screen (stub answers "hi"), fan menu (bottom-right plus button), hand-written navigation with system back (ADR 0014), keyboard fix (`adjustResize`).
 - **Branch `feature/shopping-lists` (roadmap phase 3, stacked on phase 2):** several shopping lists, items with amount and unit, check off, +/- amount buttons, "Shopping done" clears the whole list (asks if items are unchecked; soft delete with undo), new list opens right away, trash for items and lists, schema v3 (migration `2.sqm`). Swipe/trash/list UI parts moved to `core/ui`. ADR 0013 accepted.
-- **Not started:** calendar, cookbook, food, workout, AI chat, sync, encryption (postponed on purpose, ADR 0007).
+- **Branch `feature/ai-connect` (roadmap phase 4a, manual testing pending):** `LlmProvider` with `ClaudeProvider` (Ktor 3.6.2, Haiku 5.5), AI settings screen (switch and API key, off by default), history limited to 10 messages (ADR 0015). iOS code not compiled.
+- **Not started:** calendar, cookbook, food, workout, AI tools (phase 4b), sync, encryption (postponed on purpose, ADR 0007).
 
 ## 2. Repo layout (master)
 - `shared/` KMP module, holds almost all code. Targets: androidTarget, iosArm64, iosSimulatorArm64 (framework `Shared`, static).
@@ -60,7 +61,7 @@ Builds, tests and the Android app were run locally (emulator, API 37). iOS was n
 - UI strings are hardcoded English; no localization yet.
 
 ## 5. Decisions (ADRs in `docs/decisions/`)
-0001 KMP + Compose, Android first. 0002 Local-first, one SQLite file. 0003 Sync-ready schema. 0004 Feature packages in the shared module. 0005 UI and AI use the same use cases. 0006 AI optional and off by default (soft delete, confirmation, no AI bulk deletes). 0007 Encryption postponed. 0008 Sync file-based first. 0009 Time handling (UTC epoch ms for moments, `LocalDate`/`LocalTime` as ISO text for calendar values, kotlinx-datetime). 0010 Testing and CI. 0011 SQLDelight for persistence. 0012 Manual dependency wiring. 0013 Shopping list uses its own tables. 0014 Hand-written navigation. All accepted. 0015 AI provider and API key on device, and 0016 agent tools and fixed workflows: proposed (12 Dec 2026).
+0001 KMP + Compose, Android first. 0002 Local-first, one SQLite file. 0003 Sync-ready schema. 0004 Feature packages in the shared module. 0005 UI and AI use the same use cases. 0006 AI optional and off by default (soft delete, confirmation, no AI bulk deletes). 0007 Encryption postponed. 0008 Sync file-based first. 0009 Time handling (UTC epoch ms for moments, `LocalDate`/`LocalTime` as ISO text for calendar values, kotlinx-datetime). 0010 Testing and CI. 0011 SQLDelight for persistence. 0012 Manual dependency wiring. 0013 Shopping list uses its own tables. 0014 Hand-written navigation. All accepted. 0015 AI provider and API key on device: accepted. 0016 agent tools and fixed workflows: proposed.
 
 ## 6. Open questions
 - Review ADRs 0004-0012: details beyond the original topic list were filled in (see their text).
@@ -71,8 +72,10 @@ Builds, tests and the Android app were run locally (emulator, API 37). iOS was n
 - Koin: stays manual until wiring gets repetitive (ADR 0012). `App.kt` now wires three features; revisit with calendar.
 - Red root `build.gradle.kts` in Android Studio: Gradle builds fine; need the hover text to find the cause.
 
+- Android backup is on for the database, so todos and lists can reach Google's cloud backup. Keep or exclude?
+
 ## 7. Suggested next steps
-1. AI interface (roadmap phase 4): connect Claude first (proposed ADR 0015), then the chat with typed tools (proposed ADR 0016). Brainstorm: `docs/ideas/agent-layer.md`.
+1. Test and merge `feature/ai-connect`, then phase 4b: chat with typed tools (proposed ADR 0016). Brainstorm: `docs/ideas/agent-layer.md`.
 2. Calendar module (roadmap phase 5), added to the fan menu.
 3. Check iOS on a Mac when one is available.
 4. Optional todo polish: localization via compose resources, app theme, ViewModel tests.

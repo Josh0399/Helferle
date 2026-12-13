@@ -9,6 +9,8 @@ sealed interface Route {
 
     data object Todo : Route
 
+    data object Settings : Route
+
     data object ShoppingLists : Route
 
     data class ShoppingList(
@@ -19,6 +21,7 @@ sealed interface Route {
         when (this) {
             Start -> "start"
             Todo -> "todo"
+            Settings -> "settings"
             ShoppingLists -> "shopping"
             is ShoppingList -> "$SHOPPING_LIST_PREFIX$listId"
         }
@@ -31,6 +34,10 @@ sealed interface Route {
             when {
                 value == "todo" -> {
                     Todo
+                }
+
+                value == "settings" -> {
+                    Settings
                 }
 
                 value == "shopping" -> {

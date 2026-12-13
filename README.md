@@ -21,8 +21,9 @@ The first module, todos, works on Android: add, edit, complete, due date
 and time, priority, trash with restore.
 Shopping lists work too: several lists, items with amount and unit,
 "Shopping done" clears the list into the trash, with undo.
-The app opens on a chat-style start screen (a stub, no AI yet); a menu
-button in the bottom right opens the tools.
+The app opens on a chat-style start screen; a menu button in the bottom
+right opens the tools. The chat can talk to Claude if you turn AI on. It
+cannot read or change your data yet.
 
 ## Tech stack
 
@@ -40,6 +41,12 @@ Requirements: Android Studio (current stable), JDK 17.
 
 Run the `androidApp` configuration from Android Studio to start the app on
 a device or emulator.
+
+## AI chat (optional)
+
+Create an API key in the Claude Console (billed per use), then open the gear
+icon in the app, turn on AI chat and paste the key there. Never put the key
+in the repository.
 
 ## Code style
 
