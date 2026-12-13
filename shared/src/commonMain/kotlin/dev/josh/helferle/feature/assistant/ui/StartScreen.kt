@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.josh.helferle.core.ui.FanMenu
 import dev.josh.helferle.core.ui.FanMenuItem
+import dev.josh.helferle.feature.assistant.domain.ChatMessage
 import helferle.shared.generated.resources.Res
 import helferle.shared.generated.resources.ic_send
 import helferle.shared.generated.resources.ic_settings

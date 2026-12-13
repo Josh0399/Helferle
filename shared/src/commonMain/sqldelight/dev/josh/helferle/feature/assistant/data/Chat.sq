@@ -1,0 +1,53 @@
+-- Current schema. Changes to existing databases go in migrations/<version>.sqm.
+CREATE TABLE chat (
+    id TEXT NOT NULL PRIMARY KEY,
+    title TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    deleted_at INTEGER
+);
+
+CREATE TABLE chat_message (
+    id TEXT NOT NULL PRIMARY KEY,
+    chat_id TEXT NOT NULL REFERENCES chat(id),
+    position INTEGER NOT NULL,
+    from_user INTEGER NOT NULL,
+    text TEXT NOT NULL,
+    origin TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    deleted_at INTEGER
+);
+
+CREATE INDEX chat_message_chat ON chat_message(chat_id);
+
+-- Most recently used chat first.
+selectActiveChats:
+SELECT id, title, updated_at FROM chat
+WHERE deleted_at IS NULL
+ORDER BY updated_at DESC;
+
+selectMessages:
+SELECT id, from_user, text, origin FROM chat_message
+WHERE chat_id = ? AND deleted_at IS NULL
+ORDER BY position;
+
+insertChat:
+INSERT INTO chat (id, title, created_at, updated_at) VALUES (?, ?, ?, ?);
+
+-- The position is computed here, because two messages can share the same millisecond.
+insertMessage:
+INSERT INTO chat_message (id, chat_id, position, from_user, text, origin, created_at, updated_at)
+VALUES (
+    :id,
+    :chat_id,
+    (SELECT COALESCE(MAX(position), -1) + 1 FROM chat_message WHERE chat_id = :chat_id),
+    :from_user,
+    :text,
+    :origin,
+    :created_at,
+    :updated_at
+);
+
+touchChat:
+UPDATE chat SET updated_at = ? WHERE id = ?;

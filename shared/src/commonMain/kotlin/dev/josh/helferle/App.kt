@@ -12,7 +12,9 @@ import dev.josh.helferle.core.navigation.Route
 import dev.josh.helferle.core.navigation.rememberNavigator
 import dev.josh.helferle.core.ui.FanMenuItem
 import dev.josh.helferle.feature.assistant.data.ClaudeProvider
+import dev.josh.helferle.feature.assistant.data.SqlDelightChatRepository
 import dev.josh.helferle.feature.assistant.domain.AiSettings
+import dev.josh.helferle.feature.assistant.domain.ChatUseCases
 import dev.josh.helferle.feature.assistant.ui.AssistantViewModel
 import dev.josh.helferle.feature.assistant.ui.StartScreen
 import dev.josh.helferle.feature.settings.ui.AiSettingsScreen
@@ -46,6 +48,10 @@ fun App(
     MaterialTheme {
         val navigator = rememberNavigator()
         val llm = remember(aiSettings) { ClaudeProvider(apiKey = { aiSettings.apiKey }) }
+        val chats =
+            remember(
+                database,
+            ) { ChatUseCases(SqlDelightChatRepository(database), RandomIdGenerator, SystemTimeProvider) }
         val shopping =
             remember(
                 database,
@@ -53,7 +59,7 @@ fun App(
         when (val route = navigator.current) {
             Route.Start -> {
                 StartScreen(
-                    viewModel = viewModel { AssistantViewModel(llm, aiSettings) },
+                    viewModel = viewModel { AssistantViewModel(llm, aiSettings, chats) },
                     menuItems = toolMenu(navigator),
                     onOpenSettings = { navigator.navigate(Route.Settings) },
                 )

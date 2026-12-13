@@ -2,6 +2,9 @@ package dev.josh.helferle.core.database
 
 import app.cash.sqldelight.db.QueryResult
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
+import dev.josh.helferle.feature.assistant.data.SqlDelightChatRepository
+import dev.josh.helferle.feature.assistant.domain.ChatMessage
+import dev.josh.helferle.feature.assistant.domain.MessageOrigin
 import dev.josh.helferle.feature.shopping.data.SqlDelightShoppingRepository
 import dev.josh.helferle.feature.shopping.domain.ShoppingItemDraft
 import dev.josh.helferle.feature.todo.data.SqlDelightTodoRepository
@@ -89,7 +92,6 @@ class MigrationTest {
 
             HelferleDatabase.Schema.migrate(driver, oldVersion = 2, newVersion = 3)
 
-            assertEquals(3L, HelferleDatabase.Schema.version)
             assertEquals(listOf("shopping_item", "shopping_list", "todo"), tableNames())
             val database = HelferleDatabase(driver)
             assertEquals(
@@ -112,6 +114,36 @@ class MigrationTest {
                     .single()
                     .openCount,
             )
+        }
+
+    @Test
+    fun version3To4AddsChatTables() =
+        runTest {
+            createVersion1()
+            execute("INSERT INTO todo (id, title, created_at, updated_at) VALUES ('a', 'Pay rent', 1, 1)")
+            HelferleDatabase.Schema.migrate(driver, oldVersion = 1, newVersion = 3)
+
+            HelferleDatabase.Schema.migrate(driver, oldVersion = 3, newVersion = 4)
+
+            assertEquals(4L, HelferleDatabase.Schema.version)
+            assertEquals(
+                listOf("chat", "chat_message", "shopping_item", "shopping_list", "todo"),
+                tableNames(),
+            )
+            val database = HelferleDatabase(driver)
+            assertEquals(
+                "Pay rent",
+                SqlDelightTodoRepository(database)
+                    .observeActive()
+                    .first()
+                    .single()
+                    .title,
+            )
+
+            val chats = SqlDelightChatRepository(database)
+            chats.insertChat("c", "Dinner", now = 1)
+            chats.insertMessage("c", ChatMessage("m", "Dinner?", true, MessageOrigin.AI), now = 2)
+            assertEquals("Dinner?", chats.loadMessages("c").single().text)
         }
 
     @Test

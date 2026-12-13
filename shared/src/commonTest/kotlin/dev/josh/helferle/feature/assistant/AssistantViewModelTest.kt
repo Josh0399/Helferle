@@ -1,13 +1,23 @@
 package dev.josh.helferle.feature.assistant
 
+import dev.josh.helferle.core.model.RandomIdGenerator
+import dev.josh.helferle.core.model.TimeProvider
 import dev.josh.helferle.feature.assistant.domain.AiSettings
+import dev.josh.helferle.feature.assistant.domain.ChatMessage
+import dev.josh.helferle.feature.assistant.domain.ChatRepository
+import dev.josh.helferle.feature.assistant.domain.ChatSummary
+import dev.josh.helferle.feature.assistant.domain.ChatUseCases
+import dev.josh.helferle.feature.assistant.domain.FALLBACK_REPLY
 import dev.josh.helferle.feature.assistant.domain.LlmFailure
 import dev.josh.helferle.feature.assistant.domain.LlmMessage
 import dev.josh.helferle.feature.assistant.domain.LlmProvider
 import dev.josh.helferle.feature.assistant.domain.LlmResult
+import dev.josh.helferle.feature.assistant.domain.MessageOrigin
 import dev.josh.helferle.feature.assistant.ui.AssistantViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
@@ -32,9 +42,58 @@ private class FakeProvider(
     }
 }
 
+private class FakeChats : ChatRepository {
+    val messages = mutableMapOf<String, MutableList<ChatMessage>>()
+
+    override fun observeChats(): Flow<List<ChatSummary>> = emptyFlow()
+
+    override suspend fun loadMessages(chatId: String): List<ChatMessage> = messages[chatId].orEmpty().toList()
+
+    override suspend fun insertChat(
+        id: String,
+        title: String,
+        now: Long,
+    ) {
+        messages[id] = mutableListOf()
+    }
+
+    override suspend fun insertMessage(
+        chatId: String,
+        message: ChatMessage,
+        now: Long,
+    ) {
+        messages.getValue(chatId) += message
+    }
+}
+
 @OptIn(ExperimentalCoroutinesApi::class)
 class AssistantViewModelTest {
     private val provider = FakeProvider()
+    private val stored = FakeChats()
+
+    private fun viewModel(settings: AiSettings) =
+        AssistantViewModel(provider, settings, ChatUseCases(stored, RandomIdGenerator, TimeProvider { 0 }))
+
+    @Test
+    fun newChatStartsASecondChatAndTheFirstCanBeReopened() {
+        val viewModel = viewModel(FakeSettings(enabled = false))
+        viewModel.send("first")
+        val firstChat = stored.messages.keys.single()
+
+        viewModel.newChat()
+        assertEquals(emptyList(), viewModel.state.value.messages)
+        viewModel.send("second")
+        assertEquals(2, stored.messages.size)
+
+        viewModel.openChat(firstChat)
+        viewModel.send("more")
+
+        assertEquals(2, stored.messages.size)
+        assertEquals(
+            listOf("first", FALLBACK_REPLY, "more", FALLBACK_REPLY),
+            stored.messages.getValue(firstChat).map { it.text },
+        )
+    }
 
     @BeforeTest
     fun setUp() = Dispatchers.setMain(UnconfinedTestDispatcher())
@@ -44,10 +103,15 @@ class AssistantViewModelTest {
 
     @Test
     fun aiOffAnswersLocallyAndCallsNothing() {
-        val viewModel = AssistantViewModel(provider, FakeSettings(enabled = false))
+        val viewModel = viewModel(FakeSettings(enabled = false))
 
         viewModel.send("hi")
 
+        assertEquals(
+            listOf(MessageOrigin.LOCAL, MessageOrigin.LOCAL),
+            viewModel.state.value.messages
+                .map { it.origin },
+        )
         assertEquals(
             listOf("hi", "hi"),
             viewModel.state.value.messages
@@ -58,20 +122,19 @@ class AssistantViewModelTest {
 
     @Test
     fun blankInputIsIgnoredAndTextIsTrimmed() {
-        val viewModel = AssistantViewModel(provider, FakeSettings(enabled = false))
+        val viewModel = viewModel(FakeSettings(enabled = false))
 
         viewModel.send(" hi ")
         viewModel.send("   ")
 
         val messages = viewModel.state.value.messages
         assertEquals(listOf("hi" to true, "hi" to false), messages.map { it.text to it.fromUser })
-        assertEquals(listOf(0, 1), messages.map { it.id })
     }
 
     @Test
     fun messagesTypedWhileAiWasOffAreNeverSent() {
         val settings = FakeSettings(enabled = false)
-        val viewModel = AssistantViewModel(provider, settings)
+        val viewModel = viewModel(settings)
         viewModel.send("private note")
 
         settings.enabled = true
@@ -88,7 +151,7 @@ class AssistantViewModelTest {
 
     @Test
     fun errorTextIsShownButNotSentBack() {
-        val viewModel = AssistantViewModel(provider, FakeSettings(enabled = true))
+        val viewModel = viewModel(FakeSettings(enabled = true))
         provider.result = LlmResult.Failure(LlmFailure.NETWORK)
         viewModel.send("first")
 
