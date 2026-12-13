@@ -5,6 +5,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.josh.helferle.core.ai.AgentToolbox
+import dev.josh.helferle.core.backup.BackupSettings
 import dev.josh.helferle.core.database.HelferleDatabase
 import dev.josh.helferle.core.model.RandomIdGenerator
 import dev.josh.helferle.core.model.SystemTimeProvider
@@ -52,6 +53,8 @@ import kotlin.time.Clock
 fun App(
     database: HelferleDatabase,
     aiSettings: AiSettings,
+    /** Null where the app cannot control backups (iOS). */
+    backupSettings: BackupSettings? = null,
 ) {
     MaterialTheme {
         val navigator = rememberNavigator()
@@ -115,7 +118,7 @@ fun App(
             }
 
             Route.Settings -> {
-                AiSettingsScreen(settings = aiSettings, onBack = navigator::back)
+                AiSettingsScreen(settings = aiSettings, backup = backupSettings, onBack = navigator::back)
             }
 
             Route.Todo -> {

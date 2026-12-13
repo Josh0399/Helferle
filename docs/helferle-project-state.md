@@ -18,6 +18,7 @@ Builds, tests and the Android app were run locally (emulator, API 37). iOS was n
 - **Branch `feature/delete-chats` (merged, PR #14):** swipe a chat in History to delete it, with Undo (soft delete, no trash screen). First step of phase 4b.
 - **Branch `feature/agent-core` (merged, PR #15):** the AI reads and changes todos through tools (ADR 0016): contract in `core/ai`, `AgentRunner`, `feature/todo/ai`, proposal and done cards, settings for access and auto mode, schema v5 (`4.sqm`).
 - **Branch `feature/agent-shopping` (manual testing pending):** shopping memory (ADR 0018) and AI tools for shopping lists.
+- **Branch `feature/backup-setting` (manual testing pending):** cloud backup is a setting, off by default (ADR 0019).
 - **Not started:** calendar, cookbook, food, workout, sync, encryption (postponed on purpose, ADR 0007).
 
 ## 2. Repo layout (master)
@@ -40,7 +41,7 @@ Builds, tests and the Android app were run locally (emulator, API 37). iOS was n
   - Tests (83 in total, partly listed here): `TodoUseCasesTest` (13), `ShoppingUseCasesTest` (16), `MigrationTest` (3) in `androidHostTest` (in-memory SQLite); `DueLabelTest` (5), `QuantityTest` (5), `NavigatorTest` (5), `FanMenuTest` (2) in `commonTest`.
 - `androidApp/`: `MainActivity` creates the DB lazily and calls `App(database)`. Manifest uses `windowSoftInputMode=adjustResize`. minSdk 26, targetSdk 37.
 - `iosApp/`: Xcode project from template. Not verified.
-- `docs/decisions/`: ADR 0001-0018 accepted (see section 5).
+- `docs/decisions/`: ADR 0001-0019 accepted (see section 5).
 - `docs/roadmap.md`: phases (AI interface is next, then calendar). `docs/ideas/`: feature ideas not yet scheduled (`agent-layer.md` is the AI brainstorm).
 - `.github/workflows/ci.yml`: JDK 17, runs `spotlessCheck`, `:shared:testAndroidHostTest`, `:androidApp:assembleDebug` on push to master/main and on PRs.
 
@@ -66,7 +67,7 @@ Builds, tests and the Android app were run locally (emulator, API 37). iOS was n
 - UI strings are hardcoded English; no localization yet.
 
 ## 5. Decisions (ADRs in `docs/decisions/`)
-0001 KMP + Compose, Android first. 0002 Local-first, one SQLite file. 0003 Sync-ready schema. 0004 Feature packages in the shared module. 0005 UI and AI use the same use cases. 0006 AI optional and off by default (soft delete and confirmation; auto mode deletes without asking, no AI hard deletes). 0007 Encryption postponed. 0008 Sync file-based first. 0009 Time handling (UTC epoch ms for moments, `LocalDate`/`LocalTime` as ISO text for calendar values, kotlinx-datetime). 0010 Testing and CI. 0011 SQLDelight for persistence. 0012 Manual dependency wiring. 0013 Shopping list uses its own tables. 0014 Hand-written navigation. All accepted. 0015 AI provider and API key on device: accepted. 0016 agent tools, bounded loop and confirmation cards: accepted. 0017 chat history stored on the device: accepted. 0018 the shopping trash is the memory: accepted.
+0001 KMP + Compose, Android first. 0002 Local-first, one SQLite file. 0003 Sync-ready schema. 0004 Feature packages in the shared module. 0005 UI and AI use the same use cases. 0006 AI optional and off by default (soft delete and confirmation; auto mode deletes without asking, no AI hard deletes). 0007 Encryption postponed. 0008 Sync file-based first. 0009 Time handling (UTC epoch ms for moments, `LocalDate`/`LocalTime` as ISO text for calendar values, kotlinx-datetime). 0010 Testing and CI. 0011 SQLDelight for persistence. 0012 Manual dependency wiring. 0013 Shopping list uses its own tables. 0014 Hand-written navigation. All accepted. 0015 AI provider and API key on device: accepted. 0016 agent tools, bounded loop and confirmation cards: accepted. 0017 chat history stored on the device: accepted. 0018 the shopping trash is the memory: accepted. 0019 cloud backup is opt-in: accepted.
 
 ## 6. Open questions
 - Review ADRs 0004-0012: details beyond the original topic list were filled in (see their text).
@@ -79,10 +80,9 @@ Builds, tests and the Android app were run locally (emulator, API 37). iOS was n
 - Koin: stays manual until wiring gets repetitive (ADR 0012). `App.kt` now wires three features; revisit with calendar.
 - Red root `build.gradle.kts` in Android Studio: Gradle builds fine; need the hover text to find the cause.
 
-- Android backup is on for the database, so todos, lists and chats can reach Google's cloud backup. Keep or exclude?
 
 ## 7. Suggested next steps
-1. Test and merge `feature/agent-shopping`, then the cloud backup setting.
+1. Test and merge `feature/agent-shopping`, then `feature/backup-setting`.
 2. Calendar module (roadmap phase 5), added to the fan menu.
 3. Check iOS on a Mac when one is available.
 4. Optional todo polish: localization via compose resources, app theme, ViewModel tests.

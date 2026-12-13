@@ -15,6 +15,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -33,6 +34,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import dev.josh.helferle.core.backup.BackupSettings
 import dev.josh.helferle.core.ui.BackButton
 import dev.josh.helferle.feature.assistant.domain.AiSettings
 import dev.josh.helferle.feature.assistant.domain.MAX_ACTIONS_RANGE
@@ -51,11 +53,17 @@ private const val ACCESS_NOTICE =
         "What it reads to answer you, such as titles, notes, due dates and items, is sent to " +
         "Anthropic (Claude)."
 
-/** Switch AI on or off and manage the API key. */
+private const val BACKUP_NOTICE =
+    "Lets Android save your todos, lists and chats to your Google account, so a new phone can " +
+        "restore them. Your API key is never included. Turning it off does not delete an existing " +
+        "backup."
+
+/** AI access and limits, the API key, and cloud backup. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AiSettingsScreen(
     settings: AiSettings,
+    backup: BackupSettings?,
     onBack: () -> Unit,
 ) {
     var enabled by remember { mutableStateOf(settings.enabled) }
@@ -66,6 +74,7 @@ fun AiSettingsScreen(
     var askForAccess by remember { mutableStateOf(false) }
     var maxActions by remember { mutableStateOf(settings.maxActions) }
     var maxToolRounds by remember { mutableStateOf(settings.maxToolRounds) }
+    var cloudBackup by remember { mutableStateOf(backup?.cloudBackup == true) }
     // Deliberately not saveable: a typed key must not end up in the saved instance state.
     val keyState = remember { TextFieldState() }
 
@@ -165,6 +174,19 @@ fun AiSettingsScreen(
                 Button(onClick = { setKey(keyState.text.toString().trim()) }, enabled = keyState.text.isNotBlank()) {
                     Text("Save key")
                 }
+            }
+            if (backup != null) {
+                HorizontalDivider()
+                SettingSwitch(
+                    title = "Cloud backup",
+                    checked = cloudBackup,
+                    enabled = true,
+                    onChange = {
+                        backup.cloudBackup = it
+                        cloudBackup = it
+                    },
+                )
+                Text(BACKUP_NOTICE, style = MaterialTheme.typography.bodyMedium)
             }
         }
     }

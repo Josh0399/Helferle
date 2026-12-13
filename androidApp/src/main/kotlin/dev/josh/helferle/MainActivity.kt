@@ -4,6 +4,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import dev.josh.helferle.core.backup.AndroidBackupSettings
 import dev.josh.helferle.core.database.AndroidDriverFactory
 import dev.josh.helferle.core.database.createDatabase
 import dev.josh.helferle.feature.assistant.data.AndroidAiSettings
@@ -12,12 +13,14 @@ class MainActivity : ComponentActivity() {
     private val database by lazy { createDatabase(AndroidDriverFactory(applicationContext)) }
     private val aiSettings by lazy { AndroidAiSettings(applicationContext) }
 
+    private val backupSettings by lazy { AndroidBackupSettings(applicationContext) }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
 
         setContent {
-            App(database, aiSettings)
+            App(database, aiSettings, backupSettings)
         }
     }
 }
