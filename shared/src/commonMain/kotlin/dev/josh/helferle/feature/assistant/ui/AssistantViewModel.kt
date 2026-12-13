@@ -2,12 +2,17 @@ package dev.josh.helferle.feature.assistant.ui
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import dev.josh.helferle.core.model.IdGenerator
+import dev.josh.helferle.core.model.RandomIdGenerator
 import dev.josh.helferle.feature.assistant.domain.AiSettings
+import dev.josh.helferle.feature.assistant.domain.ChatMessage
+import dev.josh.helferle.feature.assistant.domain.ChatUseCases
 import dev.josh.helferle.feature.assistant.domain.LlmFailure
 import dev.josh.helferle.feature.assistant.domain.LlmMessage
 import dev.josh.helferle.feature.assistant.domain.LlmProvider
 import dev.josh.helferle.feature.assistant.domain.LlmResult
 import dev.josh.helferle.feature.assistant.domain.LlmRole
+import dev.josh.helferle.feature.assistant.domain.MessageOrigin
 import dev.josh.helferle.feature.assistant.domain.stubReply
 import dev.josh.helferle.feature.assistant.domain.trimHistory
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -15,58 +20,84 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-
-data class ChatMessage(
-    val id: Int,
-    val text: String,
-    val fromUser: Boolean,
-    /** False for messages that must never be sent to the model: local replies, errors, chat while AI is off. */
-    val inHistory: Boolean = false,
-)
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 data class ChatState(
     val messages: List<ChatMessage> = emptyList(),
     val waiting: Boolean = false,
 )
 
-/** Chat history lives only in memory for now. It is gone when the app process ends. */
+/** Shows one chat at a time. Every message is saved as soon as it is added. */
 class AssistantViewModel(
     private val llm: LlmProvider,
     private val settings: AiSettings,
+    private val chats: ChatUseCases,
+    private val ids: IdGenerator = RandomIdGenerator,
 ) : ViewModel() {
+    /** The chat on screen as it is stored. A null id means nothing is saved yet. */
+    private class Conversation(
+        var chatId: String? = null,
+    ) {
+        /** Saves one message at a time, in order, so the first one creates the chat only once. */
+        val saving = Mutex()
+    }
+
+    private var conversation = Conversation()
     private val _state = MutableStateFlow(ChatState())
     val state: StateFlow<ChatState> = _state.asStateFlow()
 
     fun send(text: String) {
         if (text.isBlank() || _state.value.waiting) return
         val aiOn = settings.enabled
-        add(text.trim(), fromUser = true, inHistory = aiOn)
+        val origin = if (aiOn) MessageOrigin.AI else MessageOrigin.LOCAL
+        add(text.trim(), fromUser = true, origin = origin)
         if (!aiOn) {
-            add(stubReply(text), fromUser = false, inHistory = false)
+            add(stubReply(text), fromUser = false, origin = origin)
             return
         }
         _state.update { it.copy(waiting = true) }
         val history =
             _state.value.messages
-                .filter { it.inHistory }
+                .filter { it.origin == MessageOrigin.AI }
                 .map { LlmMessage(if (it.fromUser) LlmRole.USER else LlmRole.ASSISTANT, it.text) }
                 .let { trimHistory(it) }
         viewModelScope.launch {
             when (val result = llm.reply(history)) {
-                is LlmResult.Success -> add(result.text, fromUser = false, inHistory = true)
-                is LlmResult.Failure -> add(failureText(result), fromUser = false, inHistory = false)
+                is LlmResult.Success -> add(result.text, fromUser = false, origin = MessageOrigin.AI)
+                is LlmResult.Failure -> add(failureText(result), fromUser = false, origin = MessageOrigin.ERROR)
             }
             _state.update { it.copy(waiting = false) }
+        }
+    }
+
+    /** Leaves the current chat in the history. Ignored while an answer is loading. */
+    fun newChat() {
+        if (_state.value.waiting) return
+        conversation = Conversation()
+        _state.value = ChatState()
+    }
+
+    /** Shows a saved chat, so it can be continued. Ignored while an answer is loading. */
+    fun openChat(chatId: String) {
+        if (_state.value.waiting) return
+        viewModelScope.launch {
+            val messages = chats.loadMessages(chatId)
+            conversation = Conversation(chatId)
+            _state.value = ChatState(messages)
         }
     }
 
     private fun add(
         text: String,
         fromUser: Boolean,
-        inHistory: Boolean,
+        origin: MessageOrigin,
     ) {
-        _state.update {
-            it.copy(messages = it.messages + ChatMessage(it.messages.size, text, fromUser, inHistory))
+        val message = ChatMessage(ids.newId(), text, fromUser, origin)
+        _state.update { it.copy(messages = it.messages + message) }
+        val target = conversation
+        viewModelScope.launch {
+            target.saving.withLock { target.chatId = chats.addMessage(target.chatId, message) }
         }
     }
 

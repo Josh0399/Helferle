@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -42,9 +43,14 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.josh.helferle.core.ui.FanMenu
 import dev.josh.helferle.core.ui.FanMenuItem
+import dev.josh.helferle.feature.assistant.domain.ChatMessage
+import dev.josh.helferle.feature.assistant.domain.MessageOrigin
 import helferle.shared.generated.resources.Res
+import helferle.shared.generated.resources.ic_history
+import helferle.shared.generated.resources.ic_new_chat
 import helferle.shared.generated.resources.ic_send
 import helferle.shared.generated.resources.ic_settings
+import helferle.shared.generated.resources.ic_sparkle_off
 import org.jetbrains.compose.resources.painterResource
 
 /** Start screen: a chat-style prompt (stub for now) and the tool menu in the bottom right corner. */
@@ -52,11 +58,18 @@ import org.jetbrains.compose.resources.painterResource
 fun StartScreen(
     viewModel: AssistantViewModel,
     menuItems: List<FanMenuItem>,
+    onOpenHistory: () -> Unit,
     onOpenSettings: () -> Unit,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     Box(modifier = Modifier.fillMaxSize()) {
-        StartContent(state = state, onSend = viewModel::send, onOpenSettings = onOpenSettings)
+        StartContent(
+            state = state,
+            onSend = viewModel::send,
+            onNewChat = viewModel::newChat,
+            onOpenHistory = onOpenHistory,
+            onOpenSettings = onOpenSettings,
+        )
         FanMenu(items = menuItems)
     }
 }
@@ -66,6 +79,8 @@ fun StartScreen(
 private fun StartContent(
     state: ChatState,
     onSend: (String) -> Unit,
+    onNewChat: () -> Unit,
+    onOpenHistory: () -> Unit,
     onOpenSettings: () -> Unit,
 ) {
     val messages = state.messages
@@ -74,6 +89,13 @@ private fun StartContent(
             TopAppBar(
                 title = { Text("Helferle") },
                 actions = {
+                    // Both are disabled while waiting, so a late answer cannot land in another chat.
+                    IconButton(onClick = onNewChat, enabled = !state.waiting && messages.isNotEmpty()) {
+                        Icon(painter = painterResource(Res.drawable.ic_new_chat), contentDescription = "New chat")
+                    }
+                    IconButton(onClick = onOpenHistory, enabled = !state.waiting) {
+                        Icon(painter = painterResource(Res.drawable.ic_history), contentDescription = "Chat history")
+                    }
                     IconButton(onClick = onOpenSettings) {
                         Icon(painter = painterResource(Res.drawable.ic_settings), contentDescription = "Settings")
                     }
@@ -142,11 +164,20 @@ private fun MessageBubble(message: ChatMessage) {
                 },
             modifier = Modifier.widthIn(max = 280.dp),
         ) {
-            Text(
-                text = message.text,
-                style = MaterialTheme.typography.bodyLarge,
+            Column(
                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-            )
+                horizontalAlignment = Alignment.End,
+            ) {
+                Text(text = message.text, style = MaterialTheme.typography.bodyLarge)
+                if (message.origin == MessageOrigin.LOCAL) {
+                    Icon(
+                        painter = painterResource(Res.drawable.ic_sparkle_off),
+                        contentDescription = "Sent while AI was off",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(14.dp),
+                    )
+                }
+            }
         }
     }
 }

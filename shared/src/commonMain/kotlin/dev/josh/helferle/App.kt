@@ -12,8 +12,12 @@ import dev.josh.helferle.core.navigation.Route
 import dev.josh.helferle.core.navigation.rememberNavigator
 import dev.josh.helferle.core.ui.FanMenuItem
 import dev.josh.helferle.feature.assistant.data.ClaudeProvider
+import dev.josh.helferle.feature.assistant.data.SqlDelightChatRepository
 import dev.josh.helferle.feature.assistant.domain.AiSettings
+import dev.josh.helferle.feature.assistant.domain.ChatUseCases
 import dev.josh.helferle.feature.assistant.ui.AssistantViewModel
+import dev.josh.helferle.feature.assistant.ui.ChatHistoryScreen
+import dev.josh.helferle.feature.assistant.ui.ChatHistoryViewModel
 import dev.josh.helferle.feature.assistant.ui.StartScreen
 import dev.josh.helferle.feature.settings.ui.AiSettingsScreen
 import dev.josh.helferle.feature.shopping.data.SqlDelightShoppingRepository
@@ -46,16 +50,34 @@ fun App(
     MaterialTheme {
         val navigator = rememberNavigator()
         val llm = remember(aiSettings) { ClaudeProvider(apiKey = { aiSettings.apiKey }) }
+        val chats =
+            remember(
+                database,
+            ) { ChatUseCases(SqlDelightChatRepository(database), RandomIdGenerator, SystemTimeProvider) }
         val shopping =
             remember(
                 database,
             ) { ShoppingUseCases(SqlDelightShoppingRepository(database), RandomIdGenerator, SystemTimeProvider) }
+        // Above the `when`, because the history screen also needs it to reopen a chat.
+        val assistant = viewModel { AssistantViewModel(llm, aiSettings, chats) }
         when (val route = navigator.current) {
             Route.Start -> {
                 StartScreen(
-                    viewModel = viewModel { AssistantViewModel(llm, aiSettings) },
+                    viewModel = assistant,
                     menuItems = toolMenu(navigator),
+                    onOpenHistory = { navigator.navigate(Route.ChatHistory) },
                     onOpenSettings = { navigator.navigate(Route.Settings) },
+                )
+            }
+
+            Route.ChatHistory -> {
+                ChatHistoryScreen(
+                    viewModel = viewModel { ChatHistoryViewModel(chats) },
+                    onBack = navigator::back,
+                    onOpenChat = {
+                        assistant.openChat(it)
+                        navigator.back()
+                    },
                 )
             }
 
