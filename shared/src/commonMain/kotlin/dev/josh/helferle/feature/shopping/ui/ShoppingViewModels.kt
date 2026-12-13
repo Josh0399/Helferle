@@ -80,9 +80,9 @@ class ShoppingListViewModel(
             ShoppingListUiState(list = list, open = open, checked = checked, trash = trash, loading = false)
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), ShoppingListUiState())
 
-    /** Quick add from the input field: name only, 1 pcs. Blank input is ignored. */
+    /** Quick add from the input field: name only. Known names are reused (ADR 0018). */
     fun add(name: String) {
-        if (name.isNotBlank()) perform { shopping.addItem(listId, ShoppingItemDraft(name)) }
+        if (name.isNotBlank()) perform { shopping.addItem(listId, name) }
     }
 
     fun update(
@@ -103,12 +103,12 @@ class ShoppingListViewModel(
 
     fun delete(id: String) = perform { shopping.deleteItem(id) }
 
-    fun restore(ids: Collection<String>) = perform { shopping.restoreItems(ids) }
+    fun restore(ids: Collection<String>) = perform { shopping.restoreItems(listId, ids) }
 
     /** Moves all checked items to the trash, then hands their ids to [onDone] so the UI can offer undo. */
     fun finishShopping(onDone: (List<String>) -> Unit) = perform { onDone(shopping.finishShopping(listId)) }
 
-    fun deleteForever(id: String) = perform { shopping.deleteItemForever(id) }
+    fun deleteForever(id: String) = perform { shopping.deleteItemForever(listId, id) }
 
     fun emptyTrash() = perform { shopping.emptyTrash(listId) }
 

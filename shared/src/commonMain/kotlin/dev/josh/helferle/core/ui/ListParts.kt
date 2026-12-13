@@ -1,6 +1,7 @@
 package dev.josh.helferle.core.ui
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -8,6 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Badge
@@ -16,6 +18,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -37,37 +40,54 @@ import org.jetbrains.compose.resources.painterResource
 
 // Small building blocks shared by the list screens (todo, shopping).
 
-/** One-line input with an add button. Blank input is ignored; the field clears after adding. */
+/**
+ * One-line input with an add button. Blank input is ignored; the field clears after adding.
+ * [suggestions] for the typed text show as chips below; tapping one adds it.
+ */
 @Composable
 fun QuickAddField(
     placeholder: String,
     onAdd: (String) -> Unit,
     modifier: Modifier = Modifier,
+    suggestions: (String) -> List<String> = { emptyList() },
 ) {
     var text by rememberSaveable { mutableStateOf("") }
-    val submit = {
-        onAdd(text)
+    val submit = { value: String ->
+        onAdd(value)
         text = ""
     }
-    OutlinedTextField(
-        value = text,
-        onValueChange = { text = it },
-        placeholder = { Text(placeholder) },
-        singleLine = true,
-        shape = MaterialTheme.shapes.extraLarge,
-        keyboardOptions =
-            KeyboardOptions(
-                capitalization = KeyboardCapitalization.Sentences,
-                imeAction = ImeAction.Done,
-            ),
-        keyboardActions = KeyboardActions(onDone = { if (text.isNotBlank()) submit() }),
-        trailingIcon = {
-            IconButton(onClick = submit, enabled = text.isNotBlank()) {
-                Icon(painter = painterResource(Res.drawable.ic_add), contentDescription = placeholder)
+    Column(modifier = modifier) {
+        OutlinedTextField(
+            value = text,
+            onValueChange = { text = it },
+            placeholder = { Text(placeholder) },
+            singleLine = true,
+            shape = MaterialTheme.shapes.extraLarge,
+            keyboardOptions =
+                KeyboardOptions(
+                    capitalization = KeyboardCapitalization.Sentences,
+                    imeAction = ImeAction.Done,
+                ),
+            keyboardActions = KeyboardActions(onDone = { if (text.isNotBlank()) submit(text) }),
+            trailingIcon = {
+                IconButton(onClick = { submit(text) }, enabled = text.isNotBlank()) {
+                    Icon(painter = painterResource(Res.drawable.ic_add), contentDescription = placeholder)
+                }
+            },
+            modifier = Modifier.fillMaxWidth(),
+        )
+        val matches = suggestions(text)
+        if (matches.isNotEmpty()) {
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                matches.forEach { match ->
+                    SuggestionChip(onClick = { submit(match) }, label = { Text(match) })
+                }
             }
-        },
-        modifier = modifier,
-    )
+        }
+    }
 }
 
 /** Top bar trash icon with a count badge. */

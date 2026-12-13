@@ -59,6 +59,7 @@ import dev.josh.helferle.feature.shopping.domain.ShoppingItemDraft
 import dev.josh.helferle.feature.shopping.domain.ShoppingUnit
 import dev.josh.helferle.feature.shopping.domain.formatAmount
 import dev.josh.helferle.feature.shopping.domain.formatQuantity
+import dev.josh.helferle.feature.shopping.domain.suggestNames
 import helferle.shared.generated.resources.Res
 import helferle.shared.generated.resources.ic_add
 import helferle.shared.generated.resources.ic_remove
@@ -174,6 +175,7 @@ private fun ShoppingListContent(
                     QuickAddField(
                         placeholder = "Add an item",
                         onAdd = onAdd,
+                        suggestions = { suggestNames(state.trash, it) },
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
                     )
                     if (state.open.isEmpty() && state.checked.isEmpty()) {

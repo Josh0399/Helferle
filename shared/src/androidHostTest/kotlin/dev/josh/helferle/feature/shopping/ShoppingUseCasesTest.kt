@@ -8,6 +8,7 @@ import dev.josh.helferle.feature.shopping.data.SqlDelightShoppingRepository
 import dev.josh.helferle.feature.shopping.domain.ShoppingItemDraft
 import dev.josh.helferle.feature.shopping.domain.ShoppingUnit
 import dev.josh.helferle.feature.shopping.domain.ShoppingUseCases
+import dev.josh.helferle.feature.shopping.domain.suggestNames
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
@@ -36,7 +37,7 @@ class ShoppingUseCasesTest {
     private suspend fun addItem(
         listId: String,
         name: String,
-    ) = shopping.addItem(listId, ShoppingItemDraft(name))
+    ) = shopping.addItem(listId, name).id
 
     // Lists
 
@@ -122,16 +123,10 @@ class ShoppingUseCasesTest {
             val list = shopping.addList("Weekly")
             assertFailsWith<IllegalArgumentException> { addItem(list, " ") }
             assertFailsWith<IllegalArgumentException> {
-                shopping.addItem(
-                    list,
-                    ShoppingItemDraft("Milk", quantity = 0.0),
-                )
+                shopping.addItem(list, "Milk", quantity = 0.0)
             }
             assertFailsWith<IllegalArgumentException> {
-                shopping.addItem(
-                    list,
-                    ShoppingItemDraft("Milk", quantity = -1.0),
-                )
+                shopping.addItem(list, "Milk", quantity = -1.0)
             }
         }
 
@@ -204,7 +199,7 @@ class ShoppingUseCasesTest {
             val milk = addItem(list, "Milk")
             shopping.deleteItem(milk)
             assertEquals(listOf("Milk"), trashNames(list))
-            shopping.restoreItems(listOf(milk))
+            shopping.restoreItems(list, listOf(milk))
             assertEquals(listOf("Milk"), names(list))
             assertTrue(trashNames(list).isEmpty())
         }
@@ -227,7 +222,7 @@ class ShoppingUseCasesTest {
             assertEquals(setOf("Milk", "Bread", "Eggs"), trashNames(list).toSet())
             assertEquals(listOf("Nails"), names(other))
 
-            shopping.restoreItems(trashed)
+            shopping.restoreItems(list, trashed)
             assertEquals(listOf("Eggs", "Bread", "Milk"), names(list)) // checked state is kept
         }
 
@@ -236,7 +231,7 @@ class ShoppingUseCasesTest {
         runTest {
             val list = shopping.addList("Weekly")
             assertTrue(shopping.finishShopping(list).isEmpty())
-            shopping.restoreItems(emptyList()) // must not fail
+            shopping.restoreItems(list, emptyList()) // must not fail
             assertTrue(names(list).isEmpty())
         }
 
@@ -245,11 +240,11 @@ class ShoppingUseCasesTest {
         runTest {
             val list = shopping.addList("Weekly")
             val milk = addItem(list, "Milk")
-            shopping.deleteItemForever(milk)
+            shopping.deleteItemForever(list, milk)
             assertEquals(listOf("Milk"), names(list))
 
             shopping.deleteItem(milk)
-            shopping.deleteItemForever(milk)
+            shopping.deleteItemForever(list, milk)
             assertTrue(trashNames(list).isEmpty())
         }
 
@@ -269,5 +264,103 @@ class ShoppingUseCasesTest {
             assertTrue(trashNames(a).isEmpty())
             assertEquals(listOf("Bread"), names(a))
             assertEquals(listOf("Nails"), trashNames(b))
+        }
+
+    // Memory
+
+    private suspend fun item(listId: String) = shopping.observeItems(listId).first().single()
+
+    @Test
+    fun addingAnOpenNameRaisesTheAmountAndUnchecks() =
+        runTest {
+            val list = shopping.addList("Weekly")
+            val milk = addItem(list, "Milk 3.8")
+            shopping.setChecked(milk, true)
+
+            assertEquals(milk, addItem(list, "  milk   3.8 "))
+
+            assertEquals("Milk 3.8", item(list).name)
+            assertEquals(2.0, item(list).quantity)
+            assertTrue(!item(list).checked)
+        }
+
+    @Test
+    fun aRememberedItemComesBackWithSpellingAndUnitButAmountOne() =
+        runTest {
+            val list = shopping.addList("Weekly")
+            val oil = addItem(list, "Öl")
+            shopping.updateItem(oil, ShoppingItemDraft("Öl", quantity = 3.0, unit = ShoppingUnit.L))
+            shopping.deleteItem(oil)
+
+            assertEquals(oil, addItem(list, "öl"))
+
+            assertEquals("Öl", item(list).name)
+            assertEquals(ShoppingUnit.L, item(list).unit)
+            assertEquals(1.0, item(list).quantity)
+            assertTrue(trashNames(list).isEmpty())
+        }
+
+    @Test
+    fun anotherUnitForAnOpenItemIsRejectedAndTyposAreOtherItems() =
+        runTest {
+            val list = shopping.addList("Weekly")
+            shopping.addItem(list, "Milk", quantity = 1.0, unit = ShoppingUnit.L)
+
+            assertFailsWith<IllegalArgumentException> { shopping.addItem(list, "milk", unit = ShoppingUnit.KG) }
+            addItem(list, "Mikl")
+
+            assertEquals(listOf("Milk", "Mikl"), names(list))
+        }
+
+    @Test
+    fun undoingAnAddRestoresWhatWasThere() =
+        runTest {
+            val list = shopping.addList("Weekly")
+            val first = shopping.addItem(list, "Milk")
+            val again = shopping.addItem(list, "Milk", quantity = 2.0)
+
+            shopping.undoAddItem(list, again)
+            assertEquals(1.0, item(list).quantity)
+
+            shopping.undoAddItem(list, first)
+            assertTrue(names(list).isEmpty())
+
+            val revived = shopping.addItem(list, "Milk")
+            shopping.undoAddItem(list, revived)
+            assertTrue(names(list).isEmpty())
+            assertEquals(listOf("Milk"), trashNames(list))
+        }
+
+    @Test
+    fun theTrashShowsEachNameOnceAndForgetsAllOfThem() =
+        runTest {
+            val list = shopping.addList("Weekly")
+            val milk = addItem(list, "Milk")
+            val bread = addItem(list, "Bread")
+            // Two rows with one name can only come from renaming.
+            shopping.updateItem(bread, ShoppingItemDraft("milk"))
+            shopping.deleteItem(milk)
+            assertTrue(trashNames(list).isEmpty()) // still on the list
+
+            shopping.restoreItems(list, listOf(milk))
+            assertEquals(listOf("milk"), names(list)) // no second one
+
+            shopping.deleteItem(bread)
+            val entry = shopping.observeTrash(list).first().single()
+
+            shopping.deleteItemForever(list, entry.id)
+            assertTrue(trashNames(list).isEmpty())
+        }
+
+    @Test
+    fun suggestionsMatchTheStartOfAWord() =
+        runTest {
+            val list = shopping.addList("Weekly")
+            listOf("Milk 3.8", "Oat milk", "Almonds").forEach { shopping.deleteItem(addItem(list, it)) }
+            val memory = shopping.observeTrash(list).first()
+
+            assertEquals(listOf("Oat milk", "Milk 3.8"), suggestNames(memory, "mil"))
+            assertEquals(emptyList(), suggestNames(memory, "ilk"))
+            assertEquals(emptyList(), suggestNames(memory, " "))
         }
 }
