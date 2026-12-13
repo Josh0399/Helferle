@@ -1,5 +1,8 @@
 package dev.josh.helferle.feature.assistant.ui
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.josh.helferle.core.model.IdGenerator
@@ -48,6 +51,9 @@ class AssistantViewModel(
     private var conversation = Conversation()
     private val _state = MutableStateFlow(ChatState())
     val state: StateFlow<ChatState> = _state.asStateFlow()
+
+    /** What is typed but not sent. Kept here, because the screen's own state is lost on navigation. */
+    var draft by mutableStateOf("")
 
     fun send(text: String) {
         if (text.isBlank() || _state.value.waiting) return
