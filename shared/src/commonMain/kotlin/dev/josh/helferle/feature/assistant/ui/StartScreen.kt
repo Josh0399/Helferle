@@ -32,9 +32,6 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.ImeAction
@@ -74,6 +71,8 @@ fun StartScreen(
     Box(modifier = Modifier.fillMaxSize()) {
         StartContent(
             state = state,
+            draft = viewModel.draft,
+            onDraftChange = { viewModel.draft = it },
             onSend = viewModel::send,
             onNewChat = viewModel::newChat,
             cardActions = CardActions(viewModel::confirmAction, viewModel::discardAction, viewModel::undoAction),
@@ -89,6 +88,8 @@ fun StartScreen(
 @Composable
 private fun StartContent(
     state: ChatState,
+    draft: String,
+    onDraftChange: (String) -> Unit,
     onSend: (String) -> Unit,
     onNewChat: () -> Unit,
     cardActions: CardActions,
@@ -139,6 +140,8 @@ private fun StartContent(
                 LinearProgressIndicator(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp))
             }
             ChatInput(
+                text = draft,
+                onTextChange = onDraftChange,
                 onSend = onSend,
                 canSend = !state.waiting,
                 // Leaves room on the right for the menu button, which sits on the same line.
@@ -217,14 +220,15 @@ private fun MessageBubble(message: ChatMessage) {
 
 @Composable
 private fun ChatInput(
+    text: String,
+    onTextChange: (String) -> Unit,
     onSend: (String) -> Unit,
     canSend: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    var text by rememberSaveable { mutableStateOf("") }
     val send = {
         onSend(text)
-        text = ""
+        onTextChange("")
     }
     Row(
         modifier = modifier,
@@ -233,7 +237,7 @@ private fun ChatInput(
     ) {
         OutlinedTextField(
             value = text,
-            onValueChange = { text = it },
+            onValueChange = onTextChange,
             placeholder = { Text("Ask Helferle") },
             singleLine = true,
             shape = MaterialTheme.shapes.extraLarge,
