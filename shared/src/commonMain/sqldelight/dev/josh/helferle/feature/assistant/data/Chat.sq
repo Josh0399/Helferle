@@ -16,7 +16,11 @@ CREATE TABLE chat_message (
     origin TEXT NOT NULL,
     created_at INTEGER NOT NULL,
     updated_at INTEGER NOT NULL,
-    deleted_at INTEGER
+    deleted_at INTEGER,
+    action_type TEXT,
+    action_payload TEXT,
+    action_status TEXT,
+    undo_data TEXT
 );
 
 CREATE INDEX chat_message_chat ON chat_message(chat_id);
@@ -32,7 +36,7 @@ WHERE c.deleted_at IS NULL
 ORDER BY last_message_at DESC;
 
 selectMessages:
-SELECT id, from_user, text, origin FROM chat_message
+SELECT id, from_user, text, origin, action_type, action_payload, action_status, undo_data FROM chat_message
 WHERE chat_id = ? AND deleted_at IS NULL
 ORDER BY position;
 
@@ -41,7 +45,10 @@ INSERT INTO chat (id, title, created_at, updated_at) VALUES (?, ?, ?, ?);
 
 -- The position is computed here, because two messages can share the same millisecond.
 insertMessage:
-INSERT INTO chat_message (id, chat_id, position, from_user, text, origin, created_at, updated_at)
+INSERT INTO chat_message (
+    id, chat_id, position, from_user, text, origin, created_at, updated_at,
+    action_type, action_payload, action_status, undo_data
+)
 VALUES (
     :id,
     :chat_id,
@@ -50,8 +57,15 @@ VALUES (
     :text,
     :origin,
     :created_at,
-    :updated_at
+    :updated_at,
+    :action_type,
+    :action_payload,
+    :action_status,
+    :undo_data
 );
+
+updateAction:
+UPDATE chat_message SET action_status = ?, undo_data = ?, updated_at = ? WHERE id = ?;
 
 touchChat:
 UPDATE chat SET updated_at = ? WHERE id = ?;

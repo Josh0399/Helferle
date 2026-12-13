@@ -15,6 +15,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedSecureTextField
@@ -33,10 +35,20 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import dev.josh.helferle.core.ui.BackButton
 import dev.josh.helferle.feature.assistant.domain.AiSettings
+import dev.josh.helferle.feature.assistant.domain.MAX_ACTIONS_RANGE
+import dev.josh.helferle.feature.assistant.domain.TOOL_ROUNDS_RANGE
+import helferle.shared.generated.resources.Res
+import helferle.shared.generated.resources.ic_add
+import helferle.shared.generated.resources.ic_remove
+import org.jetbrains.compose.resources.painterResource
 
 private const val PRIVACY_NOTICE =
     "While AI is on, the messages you type in the chat are sent to Anthropic (Claude). " +
-        "Your todos and lists are not sent."
+        "Your todos are only sent if you allow access below. Shopping lists are not sent."
+
+private const val ACCESS_NOTICE =
+    "The AI can read your todos, including the trash, and suggest changes. The todos it reads " +
+        "to answer you, including notes and due dates, are sent to Anthropic (Claude)."
 
 /** Switch AI on or off and manage the API key. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -48,12 +60,30 @@ fun AiSettingsScreen(
     var enabled by remember { mutableStateOf(settings.enabled) }
     var hasKey by remember { mutableStateOf(settings.apiKey != null) }
     var askToEnable by remember { mutableStateOf(false) }
+    var dataAccess by remember { mutableStateOf(settings.dataAccess) }
+    var autoMode by remember { mutableStateOf(settings.autoMode) }
+    var askForAccess by remember { mutableStateOf(false) }
+    var maxActions by remember { mutableStateOf(settings.maxActions) }
+    var maxToolRounds by remember { mutableStateOf(settings.maxToolRounds) }
     // Deliberately not saveable: a typed key must not end up in the saved instance state.
     val keyState = remember { TextFieldState() }
+
+    fun setAutoMode(value: Boolean) {
+        settings.autoMode = value
+        autoMode = value
+    }
+
+    // Switching a level off also switches off what depends on it, so nothing comes back unnoticed.
+    fun setDataAccess(value: Boolean) {
+        settings.dataAccess = value
+        dataAccess = value
+        if (!value) setAutoMode(false)
+    }
 
     fun setEnabled(value: Boolean) {
         settings.enabled = value
         enabled = value
+        if (!value) setDataAccess(false)
     }
 
     fun setKey(value: String?) {
@@ -81,6 +111,47 @@ fun AiSettingsScreen(
                 Switch(checked = enabled, onCheckedChange = { if (it) askToEnable = true else setEnabled(false) })
             }
             Text(PRIVACY_NOTICE, style = MaterialTheme.typography.bodyMedium)
+            SettingSwitch(
+                title = "Access to todos",
+                checked = dataAccess,
+                enabled = enabled,
+                onChange = { if (it) askForAccess = true else setDataAccess(false) },
+            )
+            SettingSwitch(
+                title = "Auto mode",
+                checked = autoMode,
+                enabled = dataAccess,
+                onChange = ::setAutoMode,
+            )
+            Text(
+                "In auto mode the AI changes and deletes todos without asking. You can undo each change, " +
+                    "and deleted todos stay in the trash.",
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            NumberSetting(
+                title = "Changes per message",
+                value = maxActions,
+                range = MAX_ACTIONS_RANGE,
+                enabled = dataAccess,
+                onChange = {
+                    settings.maxActions = it
+                    maxActions = it
+                },
+            )
+            NumberSetting(
+                title = "Tool rounds per message",
+                value = maxToolRounds,
+                range = TOOL_ROUNDS_RANGE,
+                enabled = dataAccess,
+                onChange = {
+                    settings.maxToolRounds = it
+                    maxToolRounds = it
+                },
+            )
+            Text(
+                "More rounds let the AI do longer tasks, and can cost more.",
+                style = MaterialTheme.typography.bodyMedium,
+            )
             if (hasKey) {
                 Text("An API key is saved on this device.")
                 OutlinedButton(onClick = { setKey(null) }) { Text("Remove key") }
@@ -110,5 +181,53 @@ fun AiSettingsScreen(
             },
             dismissButton = { TextButton(onClick = { askToEnable = false }) { Text("Cancel") } },
         )
+    }
+
+    if (askForAccess) {
+        AlertDialog(
+            onDismissRequest = { askForAccess = false },
+            title = { Text("Allow access to todos?") },
+            text = { Text(ACCESS_NOTICE) },
+            confirmButton = {
+                TextButton(onClick = {
+                    setDataAccess(true)
+                    askForAccess = false
+                }) { Text("Allow") }
+            },
+            dismissButton = { TextButton(onClick = { askForAccess = false }) { Text("Cancel") } },
+        )
+    }
+}
+
+@Composable
+private fun SettingSwitch(
+    title: String,
+    checked: Boolean,
+    enabled: Boolean,
+    onChange: (Boolean) -> Unit,
+) {
+    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+        Switch(checked = checked, enabled = enabled, onCheckedChange = onChange)
+    }
+}
+
+@Composable
+private fun NumberSetting(
+    title: String,
+    value: Int,
+    range: IntRange,
+    enabled: Boolean,
+    onChange: (Int) -> Unit,
+) {
+    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+        IconButton(onClick = { onChange(value - 1) }, enabled = enabled && value > range.first) {
+            Icon(painter = painterResource(Res.drawable.ic_remove), contentDescription = "Less: $title")
+        }
+        Text("$value", style = MaterialTheme.typography.titleMedium)
+        IconButton(onClick = { onChange(value + 1) }, enabled = enabled && value < range.last) {
+            Icon(painter = painterResource(Res.drawable.ic_add), contentDescription = "More: $title")
+        }
     }
 }

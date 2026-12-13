@@ -11,10 +11,10 @@ class HistoryTest {
     private fun chat(size: Int) =
         List(size) {
             val fromUser = it % 2 == 0
-            LlmMessage(if (fromUser) LlmRole.USER else LlmRole.ASSISTANT, (if (fromUser) "q" else "a") + it / 2)
+            LlmMessage.Chat(if (fromUser) LlmRole.USER else LlmRole.ASSISTANT, (if (fromUser) "q" else "a") + it / 2)
         }
 
-    private fun texts(history: List<LlmMessage>) = history.map { it.text }
+    private fun texts(history: List<LlmMessage.Chat>) = history.map { it.text }
 
     @Test
     fun shortHistoryStaysAsItIs() {

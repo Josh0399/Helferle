@@ -1,0 +1,5 @@
+-- Version 4 -> 5: cards for changes the AI asked for (ADR 0016).
+ALTER TABLE chat_message ADD COLUMN action_type TEXT;
+ALTER TABLE chat_message ADD COLUMN action_payload TEXT;
+ALTER TABLE chat_message ADD COLUMN action_status TEXT;
+ALTER TABLE chat_message ADD COLUMN undo_data TEXT;

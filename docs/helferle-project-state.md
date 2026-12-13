@@ -1,6 +1,6 @@
 # Helferle project state (updated 2026-12-13)
 
-Source: git history, docs/decisions, build files, CI and code on `master` (518cfac, PR #12 merged) and `feature/chat-history`.
+Source: git history, docs/decisions, build files, CI and code on `master` (PR #14 merged) and `feature/agent-core`.
 Builds, tests and the Android app were run locally (emulator, API 37). iOS was not built (no Mac); only its Kotlin metadata compiles.
 
 ## 1. Status
@@ -15,29 +15,31 @@ Builds, tests and the Android app were run locally (emulator, API 37). iOS was n
 - **Roadmap phase 3 (merged, PR #10):** several shopping lists, items with amount and unit, check off, +/- amount buttons, "Shopping done" clears the whole list (asks if items are unchecked; soft delete with undo), new list opens right away, trash for items and lists, schema v3 (migration `2.sqm`). Swipe/trash/list UI parts moved to `core/ui`. ADR 0013 accepted.
 - **Roadmap phase 4a (merged, PR #12):** `LlmProvider` with `ClaudeProvider` (Ktor 3.6.2, Haiku 5.5), AI settings screen (switch and API key, off by default), history limited to 10 messages (ADR 0015). iOS code not compiled.
 - **Branch `feature/chat-history` (merged, PR #13):** chats saved in the database (schema v4, migration `3.sqm`), History screen, New chat button, reopen and continue, crossed sparkle on messages from while AI was off (ADR 0017).
-- **Branch `feature/delete-chats` (manual testing pending):** swipe a chat in History to delete it, with Undo (soft delete, no trash screen). First step of phase 4b.
-- **Not started:** calendar, cookbook, food, workout, AI tools (phase 4b), sync, encryption (postponed on purpose, ADR 0007).
+- **Branch `feature/delete-chats` (merged, PR #14):** swipe a chat in History to delete it, with Undo (soft delete, no trash screen). First step of phase 4b.
+- **Branch `feature/agent-core` (manual testing pending):** the AI reads and changes todos through tools (ADR 0016): contract in `core/ai`, `AgentRunner`, `feature/todo/ai`, proposal and done cards, settings for access and auto mode, schema v5 (`4.sqm`).
+- **Not started:** calendar, cookbook, food, workout, AI tools for shopping, sync, encryption (postponed on purpose, ADR 0007).
 
 ## 2. Repo layout (master)
 - `shared/` KMP module, holds almost all code. Targets: androidTarget, iosArm64, iosSimulatorArm64 (framework `Shared`, static).
   - `commonMain/kotlin/dev/josh/helferle/App.kt`: composition root and router. Builds use cases and ViewModels by hand (ADR 0012); `when (navigator.current)` picks the screen (ADR 0014).
   - `core/navigation/`: `Route` (sealed, string encode/decode), `Navigator` (saveable back stack, `NavigationBackHandler`).
   - `core/ui/`: `FanMenu`, `BackButton`, `SwipeToTrashBox`, `TrashSheet` + `ConfirmDeleteDialog`, `ListParts` (QuickAddField, TrashButton, CollapsibleHeader, EmptyState).
-  - `feature/assistant/`: `stubReply` (pure), `AssistantViewModel` (in-memory chat), `StartScreen`.
+  - `feature/assistant/`: domain (`LlmProvider`, `AgentRunner`, `decideAction`, chat and card use cases), data (`ClaudeProvider`, `Chat.sq`), ui (start screen, cards, history).
+  - `core/ai/`: `AgentTool`, `ActionHandler`, `AgentToolbox`: what a module offers to the AI.
   - `feature/shopping/`: domain (`ShoppingList`, `ShoppingItem`, `ShoppingUnit`, `formatQuantity`/`parseQuantity`, `ShoppingUseCases`), data (`Shopping.sq`, `SqlDelightShoppingRepository`), ui (lists screen, list screen, item editor sheet, ViewModels).
   - `core/database/DriverFactory.kt`: `DriverFactory`, `createDatabase()`, `DATABASE_NAME = "helferle.db"`.
   - `core/model/IdsAndTime.kt`: `IdGenerator`, `TimeProvider`, `RandomIdGenerator` (UUID), `SystemTimeProvider` (epoch ms).
   - `commonMain/sqldelight/.../feature/todo/data/Todo.sq`: table `todo` (current schema) and all todo queries.
-  - `commonMain/sqldelight/migrations/1.sqm`: v1 -> v2 (table rebuild, drops `todo_list`). `2.sqm`: v2 -> v3 (shopping tables). Schema version is now 4 (`3.sqm` adds `chat` and `chat_message`).
+  - `commonMain/sqldelight/migrations/1.sqm`: v1 -> v2 (table rebuild, drops `todo_list`). `2.sqm`: v2 -> v3 (shopping tables). `3.sqm`: v3 -> v4 (`chat`, `chat_message`). `4.sqm`: v4 -> v5 (card columns). Schema version is now 5.
   - `feature/todo/domain/`: `TodoItem` (typed: `LocalDate`, `LocalTime`, `TodoPriority`, timestamps), `TodoDraft`, `TodoRepository`, `TodoUseCases.kt` (bundle class `TodoUseCases` plus ObserveTodos, ObserveTrash, AddTodo, UpdateTodo, SetTodoCompleted, SetTodoDue, DeleteTodo, RestoreTodo, DeleteTodoForever, EmptyTrash). Validation lives here.
   - `feature/todo/data/SqlDelightTodoRepository.kt`: maps rows to `TodoItem`, dates as ISO text, `Dispatchers.IO`.
   - `feature/todo/ui/`: `TodoViewModel` (androidx ViewModel, `StateFlow<TodoUiState>`), `TodoScreen` (stateful wrapper + stateless `TodoContent`), `TodoRow`, `TodoEditorSheet` (date/time pickers, priority), `DueLabel` (pure label logic).
   - `commonMain/composeResources/drawable/ic_*.xml`: Material icons as vector drawables (no icon library).
   - `androidMain/.../AndroidDriverFactory.kt`, `iosMain/.../IosDriverFactory.kt`, `iosMain/.../MainViewController.kt`.
-  - Tests (70 in total, partly listed here): `TodoUseCasesTest` (13), `ShoppingUseCasesTest` (16), `MigrationTest` (3) in `androidHostTest` (in-memory SQLite); `DueLabelTest` (5), `QuantityTest` (5), `NavigatorTest` (5), `FanMenuTest` (2) in `commonTest`.
+  - Tests (83 in total, partly listed here): `TodoUseCasesTest` (13), `ShoppingUseCasesTest` (16), `MigrationTest` (3) in `androidHostTest` (in-memory SQLite); `DueLabelTest` (5), `QuantityTest` (5), `NavigatorTest` (5), `FanMenuTest` (2) in `commonTest`.
 - `androidApp/`: `MainActivity` creates the DB lazily and calls `App(database)`. Manifest uses `windowSoftInputMode=adjustResize`. minSdk 26, targetSdk 37.
 - `iosApp/`: Xcode project from template. Not verified.
-- `docs/decisions/`: ADR 0001-0015 and 0017 accepted (see section 5).
+- `docs/decisions/`: ADR 0001-0017 accepted (see section 5).
 - `docs/roadmap.md`: phases (AI interface is next, then calendar). `docs/ideas/`: feature ideas not yet scheduled (`agent-layer.md` is the AI brainstorm).
 - `.github/workflows/ci.yml`: JDK 17, runs `spotlessCheck`, `:shared:testAndroidHostTest`, `:androidApp:assembleDebug` on push to master/main and on PRs.
 
@@ -63,7 +65,7 @@ Builds, tests and the Android app were run locally (emulator, API 37). iOS was n
 - UI strings are hardcoded English; no localization yet.
 
 ## 5. Decisions (ADRs in `docs/decisions/`)
-0001 KMP + Compose, Android first. 0002 Local-first, one SQLite file. 0003 Sync-ready schema. 0004 Feature packages in the shared module. 0005 UI and AI use the same use cases. 0006 AI optional and off by default (soft delete, confirmation, no AI bulk deletes). 0007 Encryption postponed. 0008 Sync file-based first. 0009 Time handling (UTC epoch ms for moments, `LocalDate`/`LocalTime` as ISO text for calendar values, kotlinx-datetime). 0010 Testing and CI. 0011 SQLDelight for persistence. 0012 Manual dependency wiring. 0013 Shopping list uses its own tables. 0014 Hand-written navigation. All accepted. 0015 AI provider and API key on device: accepted. 0016 agent tools and fixed workflows: proposed. 0017 chat history stored on the device: accepted.
+0001 KMP + Compose, Android first. 0002 Local-first, one SQLite file. 0003 Sync-ready schema. 0004 Feature packages in the shared module. 0005 UI and AI use the same use cases. 0006 AI optional and off by default (soft delete and confirmation; auto mode deletes without asking, no AI hard deletes). 0007 Encryption postponed. 0008 Sync file-based first. 0009 Time handling (UTC epoch ms for moments, `LocalDate`/`LocalTime` as ISO text for calendar values, kotlinx-datetime). 0010 Testing and CI. 0011 SQLDelight for persistence. 0012 Manual dependency wiring. 0013 Shopping list uses its own tables. 0014 Hand-written navigation. All accepted. 0015 AI provider and API key on device: accepted. 0016 agent tools, bounded loop and confirmation cards: accepted. 0017 chat history stored on the device: accepted.
 
 ## 6. Open questions
 - Review ADRs 0004-0012: details beyond the original topic list were filled in (see their text).
@@ -77,7 +79,7 @@ Builds, tests and the Android app were run locally (emulator, API 37). iOS was n
 - Android backup is on for the database, so todos, lists and chats can reach Google's cloud backup. Keep or exclude?
 
 ## 7. Suggested next steps
-1. Merge `feature/delete-chats`, then `feature/agent-core` and `feature/agent-shopping`: phase 4b: chat with typed tools (proposed ADR 0016). Brainstorm: `docs/ideas/agent-layer.md`.
+1. Test and merge `feature/agent-core`, then `feature/agent-shopping` (shopping tools, ADR 0016).
 2. Calendar module (roadmap phase 5), added to the fan menu.
 3. Check iOS on a Mac when one is available.
 4. Optional todo polish: localization via compose resources, app theme, ViewModel tests.

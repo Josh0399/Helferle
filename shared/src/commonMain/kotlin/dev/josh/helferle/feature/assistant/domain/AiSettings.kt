@@ -1,12 +1,29 @@
 package dev.josh.helferle.feature.assistant.domain
 
+const val DEFAULT_MAX_ACTIONS = 5
+val MAX_ACTIONS_RANGE = 1..20
+const val DEFAULT_TOOL_ROUNDS = 4
+val TOOL_ROUNDS_RANGE = 1..8
+
 /**
  * AI settings, stored on the device only and kept out of the database (ADR 0015), so they are
  * never part of a later sync or export. One implementation per platform.
  */
 interface AiSettings {
+    /** How many todos the AI may add, change or delete for one message. See [MAX_ACTIONS_RANGE]. */
+    var maxActions: Int
+
+    /** How often the AI may call tools before it has to answer. See [TOOL_ROUNDS_RANGE]. */
+    var maxToolRounds: Int
+
     /** Off by default (ADR 0006). */
     var enabled: Boolean
+
+    /** Lets the AI read and change todos. Off by default. */
+    var dataAccess: Boolean
+
+    /** Lets the AI change and delete without asking; every change can be undone. Off by default. */
+    var autoMode: Boolean
 
     /** `null` when no key is saved. */
     var apiKey: String?

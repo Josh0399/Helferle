@@ -2,6 +2,8 @@ package dev.josh.helferle.feature.assistant.data
 
 import android.content.Context
 import dev.josh.helferle.feature.assistant.domain.AiSettings
+import dev.josh.helferle.feature.assistant.domain.DEFAULT_MAX_ACTIONS
+import dev.josh.helferle.feature.assistant.domain.DEFAULT_TOOL_ROUNDS
 
 /**
  * App-private SharedPreferences. Plain text: encryption is postponed (ADR 0007, 0015).
@@ -16,12 +18,32 @@ class AndroidAiSettings(
         get() = prefs.getBoolean(ENABLED, false)
         set(value) = prefs.edit().putBoolean(ENABLED, value).apply()
 
+    override var dataAccess: Boolean
+        get() = prefs.getBoolean(DATA_ACCESS, false)
+        set(value) = prefs.edit().putBoolean(DATA_ACCESS, value).apply()
+
+    override var autoMode: Boolean
+        get() = prefs.getBoolean(AUTO_MODE, false)
+        set(value) = prefs.edit().putBoolean(AUTO_MODE, value).apply()
+
+    override var maxActions: Int
+        get() = prefs.getInt(MAX_ACTIONS, DEFAULT_MAX_ACTIONS)
+        set(value) = prefs.edit().putInt(MAX_ACTIONS, value).apply()
+
+    override var maxToolRounds: Int
+        get() = prefs.getInt(TOOL_ROUNDS, DEFAULT_TOOL_ROUNDS)
+        set(value) = prefs.edit().putInt(TOOL_ROUNDS, value).apply()
+
     override var apiKey: String?
         get() = prefs.getString(API_KEY, null)
         set(value) = prefs.edit().putString(API_KEY, value).apply()
 
     private companion object {
         const val ENABLED = "ai_enabled"
+        const val DATA_ACCESS = "ai_data_access"
+        const val AUTO_MODE = "ai_auto_mode"
         const val API_KEY = "api_key"
+        const val MAX_ACTIONS = "ai_max_actions"
+        const val TOOL_ROUNDS = "ai_tool_rounds"
     }
 }

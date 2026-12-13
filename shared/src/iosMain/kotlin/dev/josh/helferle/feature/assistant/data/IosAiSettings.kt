@@ -1,6 +1,8 @@
 package dev.josh.helferle.feature.assistant.data
 
 import dev.josh.helferle.feature.assistant.domain.AiSettings
+import dev.josh.helferle.feature.assistant.domain.DEFAULT_MAX_ACTIONS
+import dev.josh.helferle.feature.assistant.domain.DEFAULT_TOOL_ROUNDS
 import platform.Foundation.NSUserDefaults
 
 /** Not built or tested yet (no Mac). Move the key to the Keychain before an iOS release. */
@@ -10,6 +12,23 @@ class IosAiSettings : AiSettings {
     override var enabled: Boolean
         get() = defaults.boolForKey(ENABLED)
         set(value) = defaults.setBool(value, forKey = ENABLED)
+
+    override var dataAccess: Boolean
+        get() = defaults.boolForKey(DATA_ACCESS)
+        set(value) = defaults.setBool(value, forKey = DATA_ACCESS)
+
+    override var autoMode: Boolean
+        get() = defaults.boolForKey(AUTO_MODE)
+        set(value) = defaults.setBool(value, forKey = AUTO_MODE)
+
+    // integerForKey returns 0 when nothing is saved.
+    override var maxActions: Int
+        get() = defaults.integerForKey(MAX_ACTIONS).toInt().takeIf { it > 0 } ?: DEFAULT_MAX_ACTIONS
+        set(value) = defaults.setInteger(value.toLong(), forKey = MAX_ACTIONS)
+
+    override var maxToolRounds: Int
+        get() = defaults.integerForKey(TOOL_ROUNDS).toInt().takeIf { it > 0 } ?: DEFAULT_TOOL_ROUNDS
+        set(value) = defaults.setInteger(value.toLong(), forKey = TOOL_ROUNDS)
 
     override var apiKey: String?
         get() = defaults.stringForKey(API_KEY)
@@ -23,6 +42,10 @@ class IosAiSettings : AiSettings {
 
     private companion object {
         const val ENABLED = "ai_enabled"
+        const val DATA_ACCESS = "ai_data_access"
+        const val AUTO_MODE = "ai_auto_mode"
         const val API_KEY = "api_key"
+        const val MAX_ACTIONS = "ai_max_actions"
+        const val TOOL_ROUNDS = "ai_tool_rounds"
     }
 }

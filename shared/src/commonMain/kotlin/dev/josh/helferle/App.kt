@@ -4,6 +4,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.lifecycle.viewmodel.compose.viewModel
+import dev.josh.helferle.core.ai.AgentToolbox
 import dev.josh.helferle.core.database.HelferleDatabase
 import dev.josh.helferle.core.model.RandomIdGenerator
 import dev.josh.helferle.core.model.SystemTimeProvider
@@ -13,6 +14,8 @@ import dev.josh.helferle.core.navigation.rememberNavigator
 import dev.josh.helferle.core.ui.FanMenuItem
 import dev.josh.helferle.feature.assistant.data.ClaudeProvider
 import dev.josh.helferle.feature.assistant.data.SqlDelightChatRepository
+import dev.josh.helferle.feature.assistant.domain.ActionUseCases
+import dev.josh.helferle.feature.assistant.domain.AgentRunner
 import dev.josh.helferle.feature.assistant.domain.AiSettings
 import dev.josh.helferle.feature.assistant.domain.ChatUseCases
 import dev.josh.helferle.feature.assistant.ui.AssistantViewModel
@@ -26,6 +29,7 @@ import dev.josh.helferle.feature.shopping.ui.ShoppingListScreen
 import dev.josh.helferle.feature.shopping.ui.ShoppingListViewModel
 import dev.josh.helferle.feature.shopping.ui.ShoppingListsScreen
 import dev.josh.helferle.feature.shopping.ui.ShoppingListsViewModel
+import dev.josh.helferle.feature.todo.ai.TodoAgentTools
 import dev.josh.helferle.feature.todo.data.SqlDelightTodoRepository
 import dev.josh.helferle.feature.todo.domain.TodoUseCases
 import dev.josh.helferle.feature.todo.ui.TodoScreen
@@ -34,6 +38,7 @@ import helferle.shared.generated.resources.Res
 import helferle.shared.generated.resources.ic_checklist
 import helferle.shared.generated.resources.ic_shopping_cart
 import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toLocalDateTime
 import kotlinx.datetime.todayIn
 import org.jetbrains.compose.resources.painterResource
 import kotlin.time.Clock
@@ -54,12 +59,29 @@ fun App(
             remember(
                 database,
             ) { ChatUseCases(SqlDelightChatRepository(database), RandomIdGenerator, SystemTimeProvider) }
+        val todos =
+            remember(
+                database,
+            ) { TodoUseCases(SqlDelightTodoRepository(database), RandomIdGenerator, SystemTimeProvider) }
+        // Each module adds its AI tools and handlers here.
+        val toolbox = remember(todos) { TodoAgentTools(todos).let { AgentToolbox(it.tools, it.handlers) } }
         val shopping =
             remember(
                 database,
             ) { ShoppingUseCases(SqlDelightShoppingRepository(database), RandomIdGenerator, SystemTimeProvider) }
         // Above the `when`, because the history screen also needs it to reopen a chat.
-        val assistant = viewModel { AssistantViewModel(llm, aiSettings, chats) }
+        val assistant =
+            viewModel {
+                AssistantViewModel(
+                    agent =
+                        AgentRunner(llm, toolbox, aiSettings) {
+                            Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault())
+                        },
+                    settings = aiSettings,
+                    chats = chats,
+                    actions = ActionUseCases(SqlDelightChatRepository(database), toolbox, SystemTimeProvider),
+                )
+            }
         when (val route = navigator.current) {
             Route.Start -> {
                 StartScreen(
@@ -90,12 +112,7 @@ fun App(
                 val todoViewModel =
                     viewModel {
                         TodoViewModel(
-                            todos =
-                                TodoUseCases(
-                                    SqlDelightTodoRepository(database),
-                                    RandomIdGenerator,
-                                    SystemTimeProvider,
-                                ),
+                            todos = todos,
                             today = { Clock.System.todayIn(TimeZone.currentSystemDefault()) },
                         )
                     }

@@ -1,11 +1,14 @@
 package dev.josh.helferle.feature.assistant
 
+import dev.josh.helferle.core.ai.ToolSpec
 import dev.josh.helferle.feature.assistant.data.ClaudeProvider
 import dev.josh.helferle.feature.assistant.data.failureKind
 import dev.josh.helferle.feature.assistant.domain.LlmFailure
 import dev.josh.helferle.feature.assistant.domain.LlmMessage
+import dev.josh.helferle.feature.assistant.domain.LlmRequest
 import dev.josh.helferle.feature.assistant.domain.LlmResult
 import dev.josh.helferle.feature.assistant.domain.LlmRole
+import dev.josh.helferle.feature.assistant.domain.ToolResult
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
@@ -13,6 +16,7 @@ import io.ktor.client.engine.mock.toByteArray
 import io.ktor.client.request.HttpRequestData
 import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.JsonObject
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
@@ -21,7 +25,7 @@ private const val OK_BODY =
     """{"content":[{"type":"thinking","thinking":""},{"type":"text","text":"Hello"}],"stop_reason":"end_turn"}"""
 
 class ClaudeProviderTest {
-    private val history = listOf(LlmMessage(LlmRole.USER, "hi"))
+    private val history = LlmRequest("system", listOf(LlmMessage.Chat(LlmRole.USER, "hi")))
     private var sent: HttpRequestData? = null
 
     private fun provider(
@@ -44,13 +48,40 @@ class ClaudeProviderTest {
         runTest {
             val result = provider(OK_BODY).reply(history)
 
-            assertEquals(LlmResult.Success("Hello"), result)
+            assertEquals("Hello", (result as LlmResult.Success).text)
+            assertEquals(emptyList(), result.toolCalls)
             val request = sent!!
             assertEquals("test-key", request.headers["x-api-key"])
             assertEquals("2026-10-21", request.headers["anthropic-version"])
             val body = request.body.toByteArray().decodeToString()
             assertContains(body, """"model":"claude-haiku-5-5"""")
             assertContains(body, """{"role":"user","content":"hi"}""")
+        }
+
+    @Test
+    fun readsToolCallsAndSendsTheTurnBackUnchanged() =
+        runTest {
+            val body =
+                """{"content":[{"type":"thinking","thinking":"","signature":"sig"},""" +
+                    """{"type":"tool_use","id":"t1","name":"todo_list","input":{"status":"all"}}],""" +
+                    """"stop_reason":"tool_use"}"""
+            val provider = provider(body)
+            val tool = ToolSpec("todo_list", "Lists todos", JsonObject(emptyMap()))
+            val first = provider.reply(history.copy(tools = listOf(tool))) as LlmResult.Success
+
+            val call = first.toolCalls.single()
+            assertEquals("todo_list", call.name)
+            assertContains(sent!!.body.toByteArray().decodeToString(), """"strict":true""")
+
+            val results = LlmMessage.ToolResults(listOf(ToolResult(call.id, "none", isError = true)))
+            provider.reply(history.copy(messages = history.messages + first.turn!! + results))
+
+            val next = sent!!.body.toByteArray().decodeToString()
+            assertContains(next, """{"type":"thinking","thinking":"","signature":"sig"}""")
+            assertContains(
+                next,
+                """{"role":"user","content":[{"type":"tool_result","tool_use_id":"t1","content":"none","is_error":true}]}""",
+            )
         }
 
     @Test

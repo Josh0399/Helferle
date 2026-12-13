@@ -1,7 +1,11 @@
 package dev.josh.helferle.feature.assistant
 
+import dev.josh.helferle.core.ai.AgentToolbox
 import dev.josh.helferle.core.model.RandomIdGenerator
 import dev.josh.helferle.core.model.TimeProvider
+import dev.josh.helferle.feature.assistant.domain.ActionStatus
+import dev.josh.helferle.feature.assistant.domain.ActionUseCases
+import dev.josh.helferle.feature.assistant.domain.AgentRunner
 import dev.josh.helferle.feature.assistant.domain.AiSettings
 import dev.josh.helferle.feature.assistant.domain.ChatMessage
 import dev.josh.helferle.feature.assistant.domain.ChatRepository
@@ -11,6 +15,7 @@ import dev.josh.helferle.feature.assistant.domain.FALLBACK_REPLY
 import dev.josh.helferle.feature.assistant.domain.LlmFailure
 import dev.josh.helferle.feature.assistant.domain.LlmMessage
 import dev.josh.helferle.feature.assistant.domain.LlmProvider
+import dev.josh.helferle.feature.assistant.domain.LlmRequest
 import dev.josh.helferle.feature.assistant.domain.LlmResult
 import dev.josh.helferle.feature.assistant.domain.MessageOrigin
 import dev.josh.helferle.feature.assistant.ui.AssistantViewModel
@@ -21,6 +26,8 @@ import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
+import kotlinx.datetime.LocalDateTime
+import kotlinx.serialization.json.JsonObject
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -29,15 +36,20 @@ import kotlin.test.assertEquals
 private class FakeSettings(
     override var enabled: Boolean,
     override var apiKey: String? = "key",
-) : AiSettings
+) : AiSettings {
+    override var dataAccess = false
+    override var autoMode = false
+    override var maxActions = 5
+    override var maxToolRounds = 4
+}
 
 private class FakeProvider(
     var result: LlmResult = LlmResult.Success("answer"),
 ) : LlmProvider {
-    val requests = mutableListOf<List<LlmMessage>>()
+    val requests = mutableListOf<List<LlmMessage.Chat>>()
 
-    override suspend fun reply(history: List<LlmMessage>): LlmResult {
-        requests += history
+    override suspend fun reply(request: LlmRequest): LlmResult {
+        requests += request.messages.filterIsInstance<LlmMessage.Chat>()
         return result
     }
 }
@@ -67,6 +79,13 @@ private class FakeChats : ChatRepository {
         now: Long,
     ) = Unit
 
+    override suspend fun updateAction(
+        messageId: String,
+        status: ActionStatus,
+        undoData: JsonObject?,
+        now: Long,
+    ) = Unit
+
     override suspend fun insertMessage(
         chatId: String,
         message: ChatMessage,
@@ -82,7 +101,12 @@ class AssistantViewModelTest {
     private val stored = FakeChats()
 
     private fun viewModel(settings: AiSettings) =
-        AssistantViewModel(provider, settings, ChatUseCases(stored, RandomIdGenerator, TimeProvider { 0 }))
+        AssistantViewModel(
+            agent = AgentRunner(provider, AgentToolbox(), settings) { LocalDateTime(2026, 12, 13, 9, 0) },
+            settings = settings,
+            chats = ChatUseCases(stored, RandomIdGenerator, TimeProvider { 0 }),
+            actions = ActionUseCases(stored, AgentToolbox(), TimeProvider { 0 }),
+        )
 
     @Test
     fun deletingTheOpenChatStartsANewOne() {

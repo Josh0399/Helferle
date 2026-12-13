@@ -1,23 +1,34 @@
-# 0016 Agent tools and fixed multi-step workflows
+# 0016 Agent tools, a bounded loop and confirmation cards
 
-Status: proposed
-Date: 2026-12-12
+Status: accepted
+Date: 2026-12-13
 
 ## Context
-The AI should work across modules (ADR 0005) and do multi-step tasks, but
-cost and safety matter (ADR 0006). A free-running agent that calls tools in
-any order is hard to predict, expensive, and risky when it can change data.
+The AI should work across modules (ADR 0005) without becoming expensive,
+unpredictable or able to change data behind the user's back (ADR 0006).
 
-## Proposed decision
-- The model only calls typed Kotlin tools. Each tool calls a use case; the
-  model never reaches the database or repository directly.
-- Each module offers `getSummary`, `search`, `createDraft` and `commit`.
-  Only the UI's confirm action can call `commit`; the model can create drafts.
-- Multi-step work runs as a fixed sequence of steps, not an open-ended loop.
-  The model is asked a question at each step; Kotlin collects the data.
-- Destructive changes stay soft delete with confirmation (ADR 0006).
+## Decision
+- **Contract in `core/ai`.** A module offers `AgentTool`s and `ActionHandler`s.
+  Only `ClaudeProvider` knows Claude's JSON, only the module tools know the use
+  cases, and `AgentRunner` knows neither.
+- **Tools never write.** A tool returns data, an error, or an `AgentAction`
+  (a change as plain data). There is no commit tool.
+- **The app decides**, in `decideAction`: apply in auto mode, otherwise propose.
+  Deletes are treated like any other change (ADR 0006, amendment).
+- **Bounded loop.** Tool rounds and changes per message are limited. The user can
+  set both (defaults 4 and 5).
+- **Cards** are chat messages with the change and its state (open, done,
+  discarded, undone). The user confirms, discards or undoes there, or confirms
+  all open cards of the latest answer.
+- **Opt-in in two more steps**, both off by default: access to todos, then auto
+  mode. Switching a level off switches off what depends on it.
+- Delete tools take one id and only move to the trash. Hard delete and empty
+  trash are not tools.
 
-## Open
-- Exact tool signatures per module (decide when the first module is built).
-- Whether drafts are stored in the DB or kept in memory until confirmed.
-- Relation to the audit log (CLAUDE.md principle 4), which is not built yet.
+## Consequences
+- A new module needs one tools file and one line in `App.kt`.
+- Cards are a simple record of what the AI changed, but not the audit log
+  (CLAUDE.md principle 4), which is still open. Deleting a chat hides them.
+- Reads are sent to the model, including todo notes (shortened).
+- Fixed multi-step workflows (see `docs/ideas/agent-layer.md`) are not built.
+  They can use the same tools later.

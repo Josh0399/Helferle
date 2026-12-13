@@ -18,7 +18,7 @@ The repo is private and the app is a learning project that may be released later
 1. Local-first and private. Nothing leaves the device unless the user chooses. AI is off by default.
 2. Simple, small modules. No over-engineering. Add structure only when a second use forces it.
 3. UI and AI call the same use cases. The AI never touches the database directly.
-4. Safety by design: soft delete, audit log, confirmation for destructive actions, no AI bulk deletes.
+4. Safety by design: soft delete, audit log, confirmation for destructive actions (except soft deletes in AI auto mode, ADR 0006), no AI hard deletes.
 5. Sync-ready schema: UUID ids, `created_at`, `updated_at`, `deleted_at`, UTC epoch ms.
 6. Small commits, green CI, ADRs for decisions. Branch from an updated `master`, merge via pull request.
 7. Near-zero cost. Prefer free tools and mention costs before suggesting paid options.

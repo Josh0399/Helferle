@@ -4,17 +4,18 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.josh.helferle.core.model.IdGenerator
 import dev.josh.helferle.core.model.RandomIdGenerator
+import dev.josh.helferle.feature.assistant.domain.ActionCard
+import dev.josh.helferle.feature.assistant.domain.ActionUseCases
+import dev.josh.helferle.feature.assistant.domain.AgentRunner
 import dev.josh.helferle.feature.assistant.domain.AiSettings
 import dev.josh.helferle.feature.assistant.domain.ChatMessage
 import dev.josh.helferle.feature.assistant.domain.ChatUseCases
 import dev.josh.helferle.feature.assistant.domain.LlmFailure
-import dev.josh.helferle.feature.assistant.domain.LlmMessage
-import dev.josh.helferle.feature.assistant.domain.LlmProvider
 import dev.josh.helferle.feature.assistant.domain.LlmResult
-import dev.josh.helferle.feature.assistant.domain.LlmRole
 import dev.josh.helferle.feature.assistant.domain.MessageOrigin
+import dev.josh.helferle.feature.assistant.domain.openCardsOfLastAnswer
 import dev.josh.helferle.feature.assistant.domain.stubReply
-import dev.josh.helferle.feature.assistant.domain.trimHistory
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -30,16 +31,17 @@ data class ChatState(
 
 /** Shows one chat at a time. Every message is saved as soon as it is added. */
 class AssistantViewModel(
-    private val llm: LlmProvider,
+    private val agent: AgentRunner,
     private val settings: AiSettings,
     private val chats: ChatUseCases,
+    private val actions: ActionUseCases,
     private val ids: IdGenerator = RandomIdGenerator,
 ) : ViewModel() {
     /** The chat on screen as it is stored. A null id means nothing is saved yet. */
     private class Conversation(
         var chatId: String? = null,
     ) {
-        /** Saves one message at a time, in order, so the first one creates the chat only once. */
+        /** One write at a time, in order, so the first message creates the chat only once. */
         val saving = Mutex()
     }
 
@@ -57,19 +59,24 @@ class AssistantViewModel(
             return
         }
         _state.update { it.copy(waiting = true) }
-        val history =
-            _state.value.messages
-                .filter { it.origin == MessageOrigin.AI }
-                .map { LlmMessage(if (it.fromUser) LlmRole.USER else LlmRole.ASSISTANT, it.text) }
-                .let { trimHistory(it) }
+        val history = _state.value.messages
         viewModelScope.launch {
-            when (val result = llm.reply(history)) {
-                is LlmResult.Success -> add(result.text, fromUser = false, origin = MessageOrigin.AI)
-                is LlmResult.Failure -> add(failureText(result), fromUser = false, origin = MessageOrigin.ERROR)
-            }
+            val turn = agent.run(history)
+            turn.cards.forEach { add(it.summary, fromUser = false, origin = MessageOrigin.ACTION, card = it) }
+            turn.text?.let { add(it, fromUser = false, origin = MessageOrigin.AI) }
+            turn.failure?.let { add(failureText(it), fromUser = false, origin = MessageOrigin.ERROR) }
             _state.update { it.copy(waiting = false) }
         }
     }
+
+    fun confirmAction(messageId: String) = changeCard(messageId, actions::confirm)
+
+    /** Confirms all open cards of the latest answer, one after the other. */
+    fun confirmAll() = openCardsOfLastAnswer(_state.value.messages).forEach { confirmAction(it.id) }
+
+    fun discardAction(messageId: String) = changeCard(messageId, actions::discard)
+
+    fun undoAction(messageId: String) = changeCard(messageId, actions::undo)
 
     /** Leaves the current chat in the history. Ignored while an answer is loading. */
     fun newChat() {
@@ -93,12 +100,36 @@ class AssistantViewModel(
         }
     }
 
+    private fun changeCard(
+        messageId: String,
+        change: suspend (ChatMessage) -> ChatMessage,
+    ) {
+        val target = conversation
+        viewModelScope.launch {
+            target.saving.withLock {
+                // Read inside the lock, so a second tap sees the new status.
+                val message = _state.value.messages.firstOrNull { it.id == messageId } ?: return@withLock
+                try {
+                    val changed = change(message)
+                    _state.update { state ->
+                        state.copy(messages = state.messages.map { if (it.id == changed.id) changed else it })
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    add("That did not work. (${e.message})", fromUser = false, origin = MessageOrigin.ERROR)
+                }
+            }
+        }
+    }
+
     private fun add(
         text: String,
         fromUser: Boolean,
         origin: MessageOrigin,
+        card: ActionCard? = null,
     ) {
-        val message = ChatMessage(ids.newId(), text, fromUser, origin)
+        val message = ChatMessage(ids.newId(), text, fromUser, origin, card)
         _state.update { it.copy(messages = it.messages + message) }
         val target = conversation
         viewModelScope.launch {
