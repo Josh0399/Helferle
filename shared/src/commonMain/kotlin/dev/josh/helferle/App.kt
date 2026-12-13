@@ -23,6 +23,7 @@ import dev.josh.helferle.feature.assistant.ui.ChatHistoryScreen
 import dev.josh.helferle.feature.assistant.ui.ChatHistoryViewModel
 import dev.josh.helferle.feature.assistant.ui.StartScreen
 import dev.josh.helferle.feature.settings.ui.AiSettingsScreen
+import dev.josh.helferle.feature.shopping.ai.ShoppingAgentTools
 import dev.josh.helferle.feature.shopping.data.SqlDelightShoppingRepository
 import dev.josh.helferle.feature.shopping.domain.ShoppingUseCases
 import dev.josh.helferle.feature.shopping.ui.ShoppingListScreen
@@ -63,12 +64,21 @@ fun App(
             remember(
                 database,
             ) { TodoUseCases(SqlDelightTodoRepository(database), RandomIdGenerator, SystemTimeProvider) }
-        // Each module adds its AI tools and handlers here.
-        val toolbox = remember(todos) { TodoAgentTools(todos).let { AgentToolbox(it.tools, it.handlers) } }
         val shopping =
             remember(
                 database,
             ) { ShoppingUseCases(SqlDelightShoppingRepository(database), RandomIdGenerator, SystemTimeProvider) }
+        // Each module adds its AI tools, handlers and prompt hint here.
+        val toolbox =
+            remember(todos, shopping) {
+                val todoTools = TodoAgentTools(todos)
+                val shoppingTools = ShoppingAgentTools(shopping)
+                AgentToolbox(
+                    tools = todoTools.tools + shoppingTools.tools,
+                    handlers = todoTools.handlers + shoppingTools.handlers,
+                    instructions = listOf(todoTools.instructions, shoppingTools.instructions),
+                )
+            }
         // Above the `when`, because the history screen also needs it to reopen a chat.
         val assistant =
             viewModel {

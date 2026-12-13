@@ -10,7 +10,7 @@ val TOOL_ROUNDS_RANGE = 1..8
  * never part of a later sync or export. One implementation per platform.
  */
 interface AiSettings {
-    /** How many todos the AI may add, change or delete for one message. See [MAX_ACTIONS_RANGE]. */
+    /** How many changes the AI may make or propose for one message. See [MAX_ACTIONS_RANGE]. */
     var maxActions: Int
 
     /** How often the AI may call tools before it has to answer. See [TOOL_ROUNDS_RANGE]. */
@@ -19,7 +19,7 @@ interface AiSettings {
     /** Off by default (ADR 0006). */
     var enabled: Boolean
 
-    /** Lets the AI read and change todos. Off by default. */
+    /** Lets the AI read and change todos and shopping lists. Off by default. */
     var dataAccess: Boolean
 
     /** Lets the AI change and delete without asking; every change can be undone. Off by default. */

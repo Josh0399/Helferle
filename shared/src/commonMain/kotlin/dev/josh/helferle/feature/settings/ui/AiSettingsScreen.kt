@@ -44,11 +44,12 @@ import org.jetbrains.compose.resources.painterResource
 
 private const val PRIVACY_NOTICE =
     "While AI is on, the messages you type in the chat are sent to Anthropic (Claude). " +
-        "Your todos are only sent if you allow access below. Shopping lists are not sent."
+        "Your todos and shopping lists are only sent if you allow access below."
 
 private const val ACCESS_NOTICE =
-    "The AI can read your todos, including the trash, and suggest changes. The todos it reads " +
-        "to answer you, including notes and due dates, are sent to Anthropic (Claude)."
+    "The AI can read your todos and shopping lists, including their trash, and suggest changes. " +
+        "What it reads to answer you, such as titles, notes, due dates and items, is sent to " +
+        "Anthropic (Claude)."
 
 /** Switch AI on or off and manage the API key. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -73,11 +74,11 @@ fun AiSettingsScreen(
         autoMode = value
     }
 
-    // Switching a level off also switches off what depends on it, so nothing comes back unnoticed.
+    // Changing a level switches off what depends on it, so nothing comes back unnoticed.
     fun setDataAccess(value: Boolean) {
         settings.dataAccess = value
         dataAccess = value
-        if (!value) setAutoMode(false)
+        setAutoMode(false)
     }
 
     fun setEnabled(value: Boolean) {
@@ -112,7 +113,7 @@ fun AiSettingsScreen(
             }
             Text(PRIVACY_NOTICE, style = MaterialTheme.typography.bodyMedium)
             SettingSwitch(
-                title = "Access to todos",
+                title = "Access to todos and shopping lists",
                 checked = dataAccess,
                 enabled = enabled,
                 onChange = { if (it) askForAccess = true else setDataAccess(false) },
@@ -124,8 +125,8 @@ fun AiSettingsScreen(
                 onChange = ::setAutoMode,
             )
             Text(
-                "In auto mode the AI changes and deletes todos without asking. You can undo each change, " +
-                    "and deleted todos stay in the trash.",
+                "In auto mode the AI changes and deletes entries without asking. You can undo each " +
+                    "change, and deleted entries stay in the trash.",
                 style = MaterialTheme.typography.bodyMedium,
             )
             NumberSetting(
@@ -186,7 +187,7 @@ fun AiSettingsScreen(
     if (askForAccess) {
         AlertDialog(
             onDismissRequest = { askForAccess = false },
-            title = { Text("Allow access to todos?") },
+            title = { Text("Allow access to your lists?") },
             text = { Text(ACCESS_NOTICE) },
             confirmButton = {
                 TextButton(onClick = {

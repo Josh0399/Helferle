@@ -7,7 +7,7 @@ Order of phases. Each phase is one small, shippable step. Sizes are not estimate
 3. **Shopping list, basic (done).** Own tables (ADR 0013). Idea: `docs/ideas/shopping-list.md`.
 4. **AI interface (next).** Connect Claude first, then the chat. Off by default (ADR 0006). Idea and open questions: `docs/ideas/agent-layer.md`.
    - 4a (done). Connect Claude: `LlmProvider` interface, API key entered in settings and stored on the device only (ADR 0015). Test with a separate test account. No key in the repo.
-   - 4b. The chat works with the modules (ADR 0016). Tools call the same use cases as the UI (ADR 0005). Todo first, then shopping. The user confirms every change, or turns on auto mode; deletes always ask.
+   - 4b (done). The chat works with the modules (ADR 0016). Tools call the same use cases as the UI (ADR 0005). Todo first, then shopping. The user confirms every change, or turns on auto mode.
    - Definition of done (4b): AI off by default; user can switch it on and see what is sent; a todo or shopping change proposed by the AI is saved only after the user confirms, unless auto mode is on; no AI hard deletes; unit tests for tool calls with a fake provider.
 5. **Calendar.** Added to the menu from phase 2.
 6. **Later shopping extensions.**
