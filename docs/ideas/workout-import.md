@@ -10,7 +10,6 @@ Not designed yet. Written down on 2026-12-13.
 - A database file can be uploaded again later.
 
 ## Open questions
-- Which app writes the file, and what do its tables look like?
 - Uploading again: add only what is new, or also take over changes? What if the
   same entry was edited in Helferle in the meantime?
 - Is Helferle read-only for workouts at first, or can workouts be added and edited?
@@ -23,3 +22,11 @@ Not designed yet. Written down on 2026-12-13.
 - New AI access needs a new consent (ADR 0016).
 - Workout tools will likely pass the limit of 20 strict tools.
 - A real database file is private data and never goes into the repository.
+
+## The file (Strive backup, structure read on 2026-12-13)
+- SQLite, `user_version` 89. Text ids in the main tables, so a later upload can be matched by id.
+- Workouts: `routine_logs` -> `routine_exercise_logs` -> `routine_exercise_set_logs` (reps, weight,
+  distance, kcal, RPE, unit flags per set), with `exercises` (names in several languages).
+- Notes in three places: `notes` (title and text), `routine_exercise_notes`, `routine_notes`.
+- Also there: routines, plans, measurements, personal records, tags, progress photos.
+- Not known yet: the unit of the time columns (seconds or milliseconds).
