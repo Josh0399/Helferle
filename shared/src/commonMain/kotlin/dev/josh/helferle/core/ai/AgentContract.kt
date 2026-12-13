@@ -63,11 +63,15 @@ interface ActionHandler {
 class AgentToolbox(
     tools: List<AgentTool> = emptyList(),
     handlers: List<ActionHandler> = emptyList(),
+    /** One hint per module for the system prompt. */
+    instructions: List<String> = emptyList(),
 ) {
     private val toolsByName = tools.associateBy { it.spec.name }
     private val handlersByType = handlers.associateBy { it.type }
 
     val specs: List<ToolSpec> = tools.map { it.spec }
+
+    val instructions: String = instructions.joinToString(" ")
 
     fun tool(name: String): AgentTool? = toolsByName[name]
 

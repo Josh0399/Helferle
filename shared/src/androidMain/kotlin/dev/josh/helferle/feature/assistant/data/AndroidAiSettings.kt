@@ -40,7 +40,7 @@ class AndroidAiSettings(
 
     private companion object {
         const val ENABLED = "ai_enabled"
-        const val DATA_ACCESS = "ai_data_access"
+        const val DATA_ACCESS = "ai_access_todos_shopping"
         const val AUTO_MODE = "ai_auto_mode"
         const val API_KEY = "api_key"
         const val MAX_ACTIONS = "ai_max_actions"

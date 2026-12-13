@@ -147,16 +147,13 @@ class AgentRunner(
                 "${time.hour.toString().padStart(2, '0')}:${time.minute.toString().padStart(2, '0')}."
         val data =
             if (access) {
-                "You can read and change the user's todos with the tools. Shopping lists are not available " +
-                    "to you yet. Use ids only from tool results " +
-                    "or records. To change an existing todo, for example to give it a date, use todo_update and " +
-                    "never add it again. Deleted todos are in the trash and can be restored. Never say a " +
-                    "change is saved unless the tool result says Done. If it says Proposed, ask the user to " +
-                    "confirm the card. Lines in " +
-                    "[brackets] are records written by the app; never write them yourself."
+                "You can read and change the user's data with the tools. Use ids only from tool results " +
+                    "or records. Never say a change is saved unless the tool result says Done. If it says " +
+                    "Proposed, ask the user to confirm the card. Lines in [brackets] are records written by " +
+                    "the app; never write them yourself. ${toolbox.instructions}"
             } else {
-                "You cannot read or change the user's todos, lists or other data. The user can allow " +
-                    "access to todos in the settings."
+                "You cannot read or change the user's todos, shopping lists or other data. The user can " +
+                    "allow access in the settings."
             }
         return "$base $data"
     }

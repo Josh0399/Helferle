@@ -27,6 +27,7 @@ class ShoppingUseCases(
     val observeItems = ObserveShoppingItems(repository)
     val observeTrash = ObserveShoppingTrash(repository)
     val addItem = AddShoppingItem(repository, ids, time)
+    val undoAddItem = UndoAddShoppingItem(repository, time)
     val updateItem = UpdateShoppingItem(repository, time)
     val changeQuantity = ChangeShoppingItemQuantity(repository, time)
     val setChecked = SetShoppingItemChecked(repository, time)
@@ -113,28 +114,6 @@ class ObserveShoppingItems(
     operator fun invoke(listId: String): Flow<List<ShoppingItem>> = repository.observeItems(listId)
 }
 
-class ObserveShoppingTrash(
-    private val repository: ShoppingRepository,
-) {
-    operator fun invoke(listId: String): Flow<List<ShoppingItem>> = repository.observeDeletedItems(listId)
-}
-
-class AddShoppingItem(
-    private val repository: ShoppingRepository,
-    private val ids: IdGenerator,
-    private val time: TimeProvider,
-) {
-    /** Returns the id of the new item. */
-    suspend operator fun invoke(
-        listId: String,
-        draft: ShoppingItemDraft,
-    ): String {
-        val id = ids.newId()
-        repository.insertItem(id, listId, draft.validated(), time.nowMillis())
-        return id
-    }
-}
-
 class UpdateShoppingItem(
     private val repository: ShoppingRepository,
     private val time: TimeProvider,
@@ -179,16 +158,6 @@ class DeleteShoppingItem(
     suspend operator fun invoke(id: String) = repository.softDeleteItem(id, time.nowMillis())
 }
 
-/** Brings items back from the trash. Takes several ids so "Shopping done" can be undone in one step. */
-class RestoreShoppingItems(
-    private val repository: ShoppingRepository,
-    private val time: TimeProvider,
-) {
-    suspend operator fun invoke(ids: Collection<String>) {
-        if (ids.isNotEmpty()) repository.restoreItems(ids, time.nowMillis())
-    }
-}
-
 /**
  * "Shopping done": clears one list by moving all its items, checked or not, to the trash (soft delete),
  * and returns their ids for undo. The UI asks first when unchecked items would go too.
@@ -199,16 +168,6 @@ class FinishShopping(
     private val time: TimeProvider,
 ) {
     suspend operator fun invoke(listId: String): List<String> = repository.softDeleteAllItems(listId, time.nowMillis())
-}
-
-/**
- * Deletes an item that is already in the trash, for good. Does nothing for an active item.
- * The UI must ask for confirmation first (ADR 0006).
- */
-class DeleteShoppingItemForever(
-    private val repository: ShoppingRepository,
-) {
-    suspend operator fun invoke(id: String) = repository.deleteItemForever(id)
 }
 
 /**
