@@ -13,6 +13,16 @@ interface ChatRepository {
         now: Long,
     )
 
+    suspend fun softDeleteChat(
+        id: String,
+        now: Long,
+    )
+
+    suspend fun restoreChat(
+        id: String,
+        now: Long,
+    )
+
     /** Appends the message and moves the chat to the top of the history. */
     suspend fun insertMessage(
         chatId: String,

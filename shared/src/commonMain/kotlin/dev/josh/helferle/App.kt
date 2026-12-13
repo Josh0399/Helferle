@@ -74,6 +74,7 @@ fun App(
                 ChatHistoryScreen(
                     viewModel = viewModel { ChatHistoryViewModel(chats) },
                     onBack = navigator::back,
+                    onChatDeleted = assistant::chatDeleted,
                     onOpenChat = {
                         assistant.openChat(it)
                         navigator.back()

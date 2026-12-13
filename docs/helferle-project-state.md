@@ -14,7 +14,8 @@ Builds, tests and the Android app were run locally (emulator, API 37). iOS was n
 - **Roadmap phase 2 (merged, PR #9):** chat-style start screen (stub answers "hi"), fan menu (bottom-right plus button), hand-written navigation with system back (ADR 0014), keyboard fix (`adjustResize`).
 - **Roadmap phase 3 (merged, PR #10):** several shopping lists, items with amount and unit, check off, +/- amount buttons, "Shopping done" clears the whole list (asks if items are unchecked; soft delete with undo), new list opens right away, trash for items and lists, schema v3 (migration `2.sqm`). Swipe/trash/list UI parts moved to `core/ui`. ADR 0013 accepted.
 - **Roadmap phase 4a (merged, PR #12):** `LlmProvider` with `ClaudeProvider` (Ktor 3.6.2, Haiku 5.5), AI settings screen (switch and API key, off by default), history limited to 10 messages (ADR 0015). iOS code not compiled.
-- **Branch `feature/chat-history` (manual testing passed, PR open):** chats saved in the database (schema v4, migration `3.sqm`), History screen, New chat button, reopen and continue, crossed sparkle on messages from while AI was off (ADR 0017).
+- **Branch `feature/chat-history` (merged, PR #13):** chats saved in the database (schema v4, migration `3.sqm`), History screen, New chat button, reopen and continue, crossed sparkle on messages from while AI was off (ADR 0017).
+- **Branch `feature/delete-chats` (manual testing pending):** swipe a chat in History to delete it, with Undo (soft delete, no trash screen). First step of phase 4b.
 - **Not started:** calendar, cookbook, food, workout, AI tools (phase 4b), sync, encryption (postponed on purpose, ADR 0007).
 
 ## 2. Repo layout (master)
@@ -33,7 +34,7 @@ Builds, tests and the Android app were run locally (emulator, API 37). iOS was n
   - `feature/todo/ui/`: `TodoViewModel` (androidx ViewModel, `StateFlow<TodoUiState>`), `TodoScreen` (stateful wrapper + stateless `TodoContent`), `TodoRow`, `TodoEditorSheet` (date/time pickers, priority), `DueLabel` (pure label logic).
   - `commonMain/composeResources/drawable/ic_*.xml`: Material icons as vector drawables (no icon library).
   - `androidMain/.../AndroidDriverFactory.kt`, `iosMain/.../IosDriverFactory.kt`, `iosMain/.../MainViewController.kt`.
-  - Tests (68 in total, partly listed here): `TodoUseCasesTest` (13), `ShoppingUseCasesTest` (16), `MigrationTest` (3) in `androidHostTest` (in-memory SQLite); `DueLabelTest` (5), `QuantityTest` (5), `NavigatorTest` (5), `FanMenuTest` (2) in `commonTest`.
+  - Tests (70 in total, partly listed here): `TodoUseCasesTest` (13), `ShoppingUseCasesTest` (16), `MigrationTest` (3) in `androidHostTest` (in-memory SQLite); `DueLabelTest` (5), `QuantityTest` (5), `NavigatorTest` (5), `FanMenuTest` (2) in `commonTest`.
 - `androidApp/`: `MainActivity` creates the DB lazily and calls `App(database)`. Manifest uses `windowSoftInputMode=adjustResize`. minSdk 26, targetSdk 37.
 - `iosApp/`: Xcode project from template. Not verified.
 - `docs/decisions/`: ADR 0001-0015 and 0017 accepted (see section 5).
@@ -76,7 +77,7 @@ Builds, tests and the Android app were run locally (emulator, API 37). iOS was n
 - Android backup is on for the database, so todos, lists and chats can reach Google's cloud backup. Keep or exclude?
 
 ## 7. Suggested next steps
-1. Merge `feature/chat-history`, then phase 4b: chat with typed tools (proposed ADR 0016). Brainstorm: `docs/ideas/agent-layer.md`.
+1. Merge `feature/delete-chats`, then `feature/agent-core` and `feature/agent-shopping`: phase 4b: chat with typed tools (proposed ADR 0016). Brainstorm: `docs/ideas/agent-layer.md`.
 2. Calendar module (roadmap phase 5), added to the fan menu.
 3. Check iOS on a Mac when one is available.
 4. Optional todo polish: localization via compose resources, app theme, ViewModel tests.

@@ -39,6 +39,22 @@ class SqlDelightChatRepository(
         Unit
     }
 
+    override suspend fun softDeleteChat(
+        id: String,
+        now: Long,
+    ) = withContext(dispatcher) {
+        queries.softDeleteChat(deleted_at = now, updated_at = now, id = id)
+        Unit
+    }
+
+    override suspend fun restoreChat(
+        id: String,
+        now: Long,
+    ) = withContext(dispatcher) {
+        queries.restoreChat(updated_at = now, id = id)
+        Unit
+    }
+
     override suspend fun insertMessage(
         chatId: String,
         message: ChatMessage,

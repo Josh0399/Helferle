@@ -21,11 +21,15 @@ CREATE TABLE chat_message (
 
 CREATE INDEX chat_message_chat ON chat_message(chat_id);
 
--- Most recently used chat first.
+-- The chat with the newest message first. Not updated_at: delete and restore change that too.
 selectActiveChats:
-SELECT id, title, updated_at FROM chat
-WHERE deleted_at IS NULL
-ORDER BY updated_at DESC;
+SELECT
+    c.id,
+    c.title,
+    COALESCE((SELECT MAX(m.created_at) FROM chat_message m WHERE m.chat_id = c.id), c.created_at) AS last_message_at
+FROM chat c
+WHERE c.deleted_at IS NULL
+ORDER BY last_message_at DESC;
 
 selectMessages:
 SELECT id, from_user, text, origin FROM chat_message
@@ -51,3 +55,10 @@ VALUES (
 
 touchChat:
 UPDATE chat SET updated_at = ? WHERE id = ?;
+
+-- The messages stay; hiding the chat is enough, and undo is a single update.
+softDeleteChat:
+UPDATE chat SET deleted_at = ?, updated_at = ? WHERE id = ?;
+
+restoreChat:
+UPDATE chat SET deleted_at = NULL, updated_at = ? WHERE id = ?;
