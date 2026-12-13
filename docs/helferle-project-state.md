@@ -82,6 +82,6 @@ Builds, tests and the Android app were run locally (emulator, API 37). iOS was n
 
 
 ## 7. Suggested next steps
-1. Workout import (roadmap phase 5, `docs/ideas/workout-import.md`): look at the database file first, then plan.
+1. Workout import (roadmap phase 5, `docs/ideas/workout-import.md`): the table structure of the Strive backup is read (sample file outside the repo, `D:\Josh\dev\Strive-Backup-sample.db`). Before planning, Josh answers: may a few rows be read; what the notes contain; read-only at first or editable.
 2. Check iOS on a Mac when one is available.
 3. Optional todo polish: localization via compose resources, app theme, ViewModel tests.
