@@ -64,3 +64,9 @@ data class ChatSummary(
     val title: String,
     val lastMessageAt: Long,
 )
+
+/** The cards of the latest answer that still wait for the user. Older ones are left alone. */
+fun openCardsOfLastAnswer(messages: List<ChatMessage>): List<ChatMessage> =
+    messages
+        .takeLastWhile { !it.fromUser }
+        .filter { it.card?.status == ActionStatus.OPEN }

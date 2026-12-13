@@ -87,7 +87,6 @@ class TodoAgentToolsTest {
                 }
             val complete = assertIs<ToolOutcome.Action>(call("todo_complete", completeInput)).action
             val delete = assertIs<ToolOutcome.Action>(call("todo_delete", input("id" to id))).action
-            assertTrue(delete.destructive)
 
             val beforeComplete = toolbox.handler(complete.type).apply(complete.payload)
             assertTrue(
@@ -110,6 +109,32 @@ class TodoAgentToolsTest {
             assertEquals(emptyList(), titles())
             toolbox.handler(delete.type).undo(delete.payload, beforeDelete)
             assertEquals(listOf("Dentist"), titles())
+        }
+
+    @Test
+    fun anOpenTitleIsNotAddedTwice() =
+        runTest {
+            todos.add(TodoDraft("Dentist"))
+
+            assertIs<ToolOutcome.Error>(call("todo_add", input("title" to "dentist", "due_date" to "2026-12-18")))
+        }
+
+    @Test
+    fun aDeletedTodoIsFoundInTheTrashAndRestored() =
+        runTest {
+            val id = todos.add(TodoDraft("Dentist"))
+            todos.delete(id)
+
+            val found = assertIs<ToolOutcome.Data>(call("todo_trash", input()))
+            assertTrue(id in found.json.toString())
+
+            val action = assertIs<ToolOutcome.Action>(call("todo_restore", input("id" to id))).action
+            val handler = toolbox.handler(action.type)
+            val undoData = handler.apply(action.payload)
+            assertEquals(listOf("Dentist"), titles())
+
+            handler.undo(action.payload, undoData)
+            assertEquals(emptyList(), titles())
         }
 
     @Test

@@ -38,7 +38,7 @@ Roughly 2–3 model calls per run. Fixed steps keep cost and behaviour predictab
 - Simple quick adds (e.g. "milk 2") parsed locally without the model.
 
 ## Safety and privacy
-- Soft delete with confirmation, enforced in code (ADR 0006). No AI bulk deletes.
+- Soft delete, enforced in code; auto mode deletes without asking (ADR 0006). No AI hard deletes.
 - Health topics: suggest habits, no diagnoses. Persistent or serious complaints → see a doctor.
 - Send summaries to the cloud model, not raw entries. Show the user what is sent before the first request.
 - API key is stored on the device only, never in the repo (see proposed ADR 0015).

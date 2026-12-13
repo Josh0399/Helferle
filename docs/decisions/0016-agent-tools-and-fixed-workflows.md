@@ -14,14 +14,16 @@ unpredictable or able to change data behind the user's back (ADR 0006).
 - **Tools never write.** A tool returns data, an error, or an `AgentAction`
   (a change as plain data). There is no commit tool.
 - **The app decides**, in `decideAction`: apply in auto mode, otherwise propose.
-  Deletes are always proposed. At most 5 changes per message.
-- **Bounded loop.** At most 4 rounds of tool calls per message.
+  Deletes are treated like any other change (ADR 0006, amendment).
+- **Bounded loop.** Tool rounds and changes per message are limited. The user can
+  set both (defaults 4 and 5).
 - **Cards** are chat messages with the change and its state (open, done,
-  discarded, undone). The user confirms, discards or undoes there.
+  discarded, undone). The user confirms, discards or undoes there, or confirms
+  all open cards of the latest answer.
 - **Opt-in in two more steps**, both off by default: access to todos, then auto
   mode. Switching a level off switches off what depends on it.
-- No bulk deletes: delete tools take one id. Hard delete and empty trash are
-  not tools.
+- Delete tools take one id and only move to the trash. Hard delete and empty
+  trash are not tools.
 
 ## Consequences
 - A new module needs one tools file and one line in `App.kt`.

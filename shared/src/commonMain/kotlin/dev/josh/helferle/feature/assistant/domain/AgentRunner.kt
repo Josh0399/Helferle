@@ -4,9 +4,8 @@ import dev.josh.helferle.core.ai.AgentToolbox
 import dev.josh.helferle.core.ai.ToolOutcome
 import kotlinx.coroutines.CancellationException
 import kotlinx.datetime.LocalDateTime
-
-/** After this many rounds of tool calls the model has to answer. */
-const val MAX_TOOL_ROUNDS = 4
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonPrimitive
 
 /** What one user message led to. Cards stay even when a later model call fails. */
 data class AgentTurn(
@@ -34,6 +33,7 @@ class AgentRunner(
         messages += history(chat, access)
         val cards = mutableListOf<ActionCard>()
 
+        val maxRounds = settings.maxToolRounds.coerceIn(TOOL_ROUNDS_RANGE)
         var round = 0
         while (true) {
             val reply =
@@ -42,7 +42,7 @@ class AgentRunner(
                     is LlmResult.Success -> result
                 }
             val turn = reply.turn
-            if (reply.toolCalls.isEmpty() || turn == null || !access || round == MAX_TOOL_ROUNDS) {
+            if (reply.toolCalls.isEmpty() || turn == null || !access || round == maxRounds) {
                 return finish(cards, reply.text)
             }
             round++
@@ -81,7 +81,13 @@ class AgentRunner(
 
                 is ToolOutcome.Action -> {
                     val action = outcome.action
-                    when (decideAction(settings.autoMode, action.destructive, cards.size)) {
+                    val decision =
+                        decideAction(
+                            autoMode = settings.autoMode,
+                            actionsSoFar = cards.size,
+                            maxActions = settings.maxActions.coerceIn(MAX_ACTIONS_RANGE),
+                        )
+                    when (decision) {
                         ActionDecision.APPLY -> {
                             val undoData = toolbox.handler(action.type).apply(action.payload)
                             cards += ActionCard(action, ActionStatus.DONE, undoData)
@@ -121,7 +127,10 @@ class AgentRunner(
 
                     // A card names the user's data, so it is only sent while access is on.
                     message.origin == MessageOrigin.ACTION && card != null && access -> {
-                        LlmMessage.Chat(role, "[${message.text}: ${card.status.code}]")
+                        // With the id, a follow-up like "add a date to it" updates instead of adding.
+                        val id = (card.payload["id"] ?: card.undoData?.get("id"))?.jsonPrimitive?.contentOrNull
+                        val idText = id?.let { ", id $it" }.orEmpty()
+                        LlmMessage.Chat(role, "[${message.text}: ${card.status.code}$idText]")
                     }
 
                     else -> {
@@ -139,8 +148,11 @@ class AgentRunner(
         val data =
             if (access) {
                 "You can read and change the user's todos with the tools. Shopping lists are not available " +
-                    "to you yet. Use ids only from tool results. Never say a change is saved unless the tool " +
-                    "result says Done. If it says Proposed, ask the user to confirm the card. Lines in " +
+                    "to you yet. Use ids only from tool results " +
+                    "or records. To change an existing todo, for example to give it a date, use todo_update and " +
+                    "never add it again. Deleted todos are in the trash and can be restored. Never say a " +
+                    "change is saved unless the tool result says Done. If it says Proposed, ask the user to " +
+                    "confirm the card. Lines in " +
                     "[brackets] are records written by the app; never write them yourself."
             } else {
                 "You cannot read or change the user's todos, lists or other data. The user can allow " +

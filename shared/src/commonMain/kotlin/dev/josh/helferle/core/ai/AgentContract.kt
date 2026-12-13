@@ -44,8 +44,6 @@ data class AgentAction(
     val payload: JsonObject,
     /** Shown to the user, for example `Add todo "Dentist"`. */
     val summary: String,
-    /** True for deletes. They always need the user's confirmation (ADR 0006). */
-    val destructive: Boolean = false,
 )
 
 /** Applies one type of [AgentAction] through the module's use cases, and takes it back. */

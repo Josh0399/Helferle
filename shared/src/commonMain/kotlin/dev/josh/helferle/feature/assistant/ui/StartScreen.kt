@@ -17,6 +17,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
@@ -45,6 +46,7 @@ import dev.josh.helferle.core.ui.FanMenu
 import dev.josh.helferle.core.ui.FanMenuItem
 import dev.josh.helferle.feature.assistant.domain.ChatMessage
 import dev.josh.helferle.feature.assistant.domain.MessageOrigin
+import dev.josh.helferle.feature.assistant.domain.openCardsOfLastAnswer
 import helferle.shared.generated.resources.Res
 import helferle.shared.generated.resources.ic_history
 import helferle.shared.generated.resources.ic_new_chat
@@ -75,6 +77,7 @@ fun StartScreen(
             onSend = viewModel::send,
             onNewChat = viewModel::newChat,
             cardActions = CardActions(viewModel::confirmAction, viewModel::discardAction, viewModel::undoAction),
+            onConfirmAll = { viewModel.confirmAll() },
             onOpenHistory = onOpenHistory,
             onOpenSettings = onOpenSettings,
         )
@@ -89,6 +92,7 @@ private fun StartContent(
     onSend: (String) -> Unit,
     onNewChat: () -> Unit,
     cardActions: CardActions,
+    onConfirmAll: () -> Unit,
     onOpenHistory: () -> Unit,
     onOpenSettings: () -> Unit,
 ) {
@@ -124,6 +128,12 @@ private fun StartContent(
                 Greeting(modifier = Modifier.weight(1f))
             } else {
                 MessageList(messages = messages, cardActions = cardActions, modifier = Modifier.weight(1f))
+            }
+            val openCards = openCardsOfLastAnswer(messages).size
+            if (openCards > 1) {
+                Button(onClick = onConfirmAll, modifier = Modifier.align(Alignment.End).padding(horizontal = 16.dp)) {
+                    Text("Confirm all ($openCards)")
+                }
             }
             if (state.waiting) {
                 LinearProgressIndicator(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp))

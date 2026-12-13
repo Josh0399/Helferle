@@ -6,20 +6,22 @@ import dev.josh.helferle.core.ai.AgentTool
 import dev.josh.helferle.core.ai.AgentToolbox
 import dev.josh.helferle.core.ai.ToolOutcome
 import dev.josh.helferle.core.ai.ToolSpec
+import dev.josh.helferle.feature.assistant.domain.ActionCard
 import dev.josh.helferle.feature.assistant.domain.ActionDecision
 import dev.josh.helferle.feature.assistant.domain.ActionStatus
 import dev.josh.helferle.feature.assistant.domain.AgentRunner
 import dev.josh.helferle.feature.assistant.domain.AiSettings
 import dev.josh.helferle.feature.assistant.domain.ChatMessage
+import dev.josh.helferle.feature.assistant.domain.DEFAULT_MAX_ACTIONS
+import dev.josh.helferle.feature.assistant.domain.DEFAULT_TOOL_ROUNDS
 import dev.josh.helferle.feature.assistant.domain.LlmMessage
 import dev.josh.helferle.feature.assistant.domain.LlmProvider
 import dev.josh.helferle.feature.assistant.domain.LlmRequest
 import dev.josh.helferle.feature.assistant.domain.LlmResult
-import dev.josh.helferle.feature.assistant.domain.MAX_ACTIONS_PER_TURN
-import dev.josh.helferle.feature.assistant.domain.MAX_TOOL_ROUNDS
 import dev.josh.helferle.feature.assistant.domain.MessageOrigin
 import dev.josh.helferle.feature.assistant.domain.ToolCall
 import dev.josh.helferle.feature.assistant.domain.decideAction
+import dev.josh.helferle.feature.assistant.domain.openCardsOfLastAnswer
 import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.LocalDateTime
 import kotlinx.serialization.json.JsonArray
@@ -34,6 +36,8 @@ private class Settings(
     override var dataAccess: Boolean = true,
 ) : AiSettings {
     override var enabled = true
+    override var maxActions = 5
+    override var maxToolRounds = 4
     override var apiKey: String? = "key"
 }
 
@@ -97,14 +101,13 @@ class AgentRunnerTest {
             tools =
                 listOf(
                     FakeTool("read", ToolOutcome.Data(JsonPrimitive("data"))),
-                    FakeTool("add", action(destructive = false)),
-                    FakeTool("delete", action(destructive = true)),
+                    FakeTool("add", action()),
+                    FakeTool("delete", action()),
                 ),
             handlers = listOf(handler),
         )
 
-    private fun action(destructive: Boolean) =
-        ToolOutcome.Action(AgentAction("change", JsonObject(emptyMap()), "Change", destructive))
+    private fun action() = ToolOutcome.Action(AgentAction("change", JsonObject(emptyMap()), "Change"))
 
     private suspend fun run(
         provider: ScriptedProvider,
@@ -114,14 +117,32 @@ class AgentRunnerTest {
 
     @Test
     fun policy() {
-        assertEquals(ActionDecision.PROPOSE, decideAction(autoMode = false, destructive = false, actionsSoFar = 0))
-        assertEquals(ActionDecision.APPLY, decideAction(autoMode = true, destructive = false, actionsSoFar = 0))
-        assertEquals(ActionDecision.PROPOSE, decideAction(autoMode = true, destructive = true, actionsSoFar = 0))
-        val full = MAX_ACTIONS_PER_TURN
-        assertEquals(ActionDecision.APPLY, decideAction(autoMode = true, destructive = false, actionsSoFar = full - 1))
-        assertEquals(ActionDecision.REJECT, decideAction(autoMode = true, destructive = false, actionsSoFar = full))
-        assertEquals(ActionDecision.REJECT, decideAction(autoMode = false, destructive = true, actionsSoFar = full))
+        fun decide(
+            autoMode: Boolean,
+            actions: Int,
+        ) = decideAction(autoMode, actionsSoFar = actions, maxActions = 5)
+
+        assertEquals(ActionDecision.PROPOSE, decide(autoMode = false, actions = 0))
+        assertEquals(ActionDecision.APPLY, decide(autoMode = true, actions = 4))
+        assertEquals(ActionDecision.REJECT, decide(autoMode = true, actions = 5))
+        assertEquals(ActionDecision.REJECT, decide(autoMode = false, actions = 5))
     }
+
+    @Test
+    fun theLimitsComeFromTheSettings() =
+        runTest {
+            val provider = ScriptedProvider(calls("add", "add"), calls("read"))
+            val settings =
+                Settings().apply {
+                    maxActions = 1
+                    maxToolRounds = 2
+                }
+
+            val turn = run(provider, settings)
+
+            assertEquals(1, turn.cards.size)
+            assertEquals(3, provider.requests.size)
+        }
 
     @Test
     fun readsThenAnswers() =
@@ -144,23 +165,23 @@ class AgentRunnerTest {
         }
 
     @Test
-    fun autoModeAppliesAChangeButNotADelete() =
+    fun autoModeAppliesChangesAndDeletes() =
         runTest {
             val turn = run(ScriptedProvider(calls("add", "delete"), answer), Settings(autoMode = true))
 
-            assertEquals(listOf(ActionStatus.DONE, ActionStatus.OPEN), turn.cards.map { it.status })
-            assertEquals(1, handler.applied)
+            assertEquals(listOf(ActionStatus.DONE, ActionStatus.DONE), turn.cards.map { it.status })
+            assertEquals(2, handler.applied)
         }
 
     @Test
     fun tooManyChangesAreRejected() =
         runTest {
-            val names = Array(MAX_ACTIONS_PER_TURN + 1) { "add" }
+            val names = Array(DEFAULT_MAX_ACTIONS + 1) { "add" }
             val provider = ScriptedProvider(calls(*names), answer)
 
             val turn = run(provider)
 
-            assertEquals(MAX_ACTIONS_PER_TURN, turn.cards.size)
+            assertEquals(DEFAULT_MAX_ACTIONS, turn.cards.size)
             assertTrue(provider.lastToolResults().last().isError)
         }
 
@@ -181,7 +202,7 @@ class AgentRunnerTest {
 
             val turn = run(provider)
 
-            assertEquals(MAX_TOOL_ROUNDS + 1, provider.requests.size)
+            assertEquals(DEFAULT_TOOL_ROUNDS + 1, provider.requests.size)
             assertTrue(turn.failure != null)
         }
 
@@ -194,4 +215,17 @@ class AgentRunnerTest {
 
             assertEquals(emptyList(), provider.requests.single().tools)
         }
+
+    @Test
+    fun confirmAllOnlyCoversTheLatestAnswer() {
+        val open = ActionCard("change", JsonObject(emptyMap()), ActionStatus.OPEN)
+
+        fun card(id: String) = ChatMessage(id, "Change", false, MessageOrigin.ACTION, open)
+
+        fun typed(id: String) = ChatMessage(id, "hi", true, MessageOrigin.AI)
+
+        val chat = listOf(typed("1"), card("old"), typed("2"), card("a"), card("b"))
+
+        assertEquals(listOf("a", "b"), openCardsOfLastAnswer(chat).map { it.id })
+    }
 }

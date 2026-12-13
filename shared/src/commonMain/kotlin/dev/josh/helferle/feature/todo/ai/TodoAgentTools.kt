@@ -31,14 +31,17 @@ private const val ADD = "todo_add"
 private const val UPDATE = "todo_update"
 private const val COMPLETE = "todo_complete"
 private const val DELETE = "todo_delete"
+private const val RESTORE = "todo_restore"
 
 /** What the AI can do with todos. Everything goes through [TodoUseCases] (ADR 0005). */
 class TodoAgentTools(
     private val todos: TodoUseCases,
 ) {
-    val tools: List<AgentTool> = listOf(listTool(), addTool(), updateTool(), completeTool(), deleteTool())
+    val tools: List<AgentTool> =
+        listOf(listTool(), addTool(), updateTool(), completeTool(), deleteTool(), trashTool(), restoreTool())
 
-    val handlers: List<ActionHandler> = listOf(addHandler(), updateHandler(), completeHandler(), deleteHandler())
+    val handlers: List<ActionHandler> =
+        listOf(addHandler(), updateHandler(), completeHandler(), deleteHandler(), restoreHandler())
 
     private suspend fun all(): List<TodoItem> = todos.observeTodos().first()
 
@@ -46,6 +49,8 @@ class TodoAgentTools(
 
     private suspend fun require(id: String?): TodoItem =
         requireNotNull(find(id)) { "This todo does not exist any more" }
+
+    private suspend fun trash(): List<TodoItem> = todos.observeTrash().first()
 
     // Tools ------------------------------------------------------------------
 
@@ -76,36 +81,29 @@ class TodoAgentTools(
                             todo.notes?.contains(query, ignoreCase = true) == true
                     statusFits && textFits
                 }
-            ToolOutcome.Data(
-                buildJsonObject {
-                    put("total", matches.size)
-                    putJsonArray("todos") {
-                        matches.take(MAX_LISTED).forEach { todo ->
-                            addJsonObject {
-                                put("id", todo.id)
-                                put("title", todo.title)
-                                todo.notes?.let { put("notes", it.take(MAX_NOTES)) }
-                                todo.dueDate?.let { put("due_date", it.toString()) }
-                                todo.dueTime?.let { put("due_time", it.toString()) }
-                                if (todo.priority != TodoPriority.NONE) put("priority", todo.priority.name.lowercase())
-                                if (todo.completed) put("done", true)
-                            }
-                        }
-                    }
-                },
-            )
+            ToolOutcome.Data(listJson(matches))
         }
 
     private fun addTool() =
         tool(
             name = ADD,
-            description = "Adds one todo. For several todos, call it once each.",
+            description =
+                "Adds one new todo. For several todos, call it once each. Do not use it to change a todo " +
+                    "that already exists; use todo_update for that.",
             required = listOf("title"),
             properties = {
                 property("title", "string", "Short title.")
                 draftProperties()
+                property("allow_duplicate", "boolean", "True only if the user wants a second todo with the same title.")
             },
         ) { input ->
+            val title = input.text("title").orEmpty().trim()
+            val existing = all().firstOrNull { !it.completed && it.title.equals(title, ignoreCase = true) }
+            if (existing != null && input.flag("allow_duplicate") != true) {
+                return@tool ToolOutcome.Error(
+                    "An open todo with this title already exists (id ${existing.id}). Use todo_update to change it.",
+                )
+            }
             val draft = draft(input, base = TodoDraft(title = ""))
             action(ADD, input, "Add todo \"${draft.title}\"${dueText(draft)}")
         }
@@ -147,12 +145,36 @@ class TodoAgentTools(
     private fun deleteTool() =
         tool(
             name = DELETE,
-            description = "Moves one todo to the trash. The user always has to confirm it.",
+            description = "Moves one todo to the trash, from where it can be restored.",
             required = listOf("id"),
             properties = { property("id", "string", "Id from todo_list.") },
         ) { input ->
             val todo = find(input.text("id")) ?: return@tool unknownId()
-            action(DELETE, input, "Delete todo \"${todo.title}\"", destructive = true)
+            action(DELETE, input, "Delete todo \"${todo.title}\"")
+        }
+
+    private fun trashTool() =
+        tool(
+            name = "todo_trash",
+            description = "Lists the deleted todos in the trash with their ids. They can be restored.",
+            properties = { property("query", "string", "Only todos whose title contains this text.") },
+        ) { input ->
+            val query = input.text("query")
+            val matches = trash().filter { query == null || it.title.contains(query, ignoreCase = true) }
+            ToolOutcome.Data(listJson(matches))
+        }
+
+    private fun restoreTool() =
+        tool(
+            name = RESTORE,
+            description = "Takes one todo out of the trash.",
+            required = listOf("id"),
+            properties = { property("id", "string", "Id from todo_trash.") },
+        ) { input ->
+            val todo =
+                trash().firstOrNull { it.id == input.text("id") }
+                    ?: return@tool ToolOutcome.Error("No todo with this id in the trash. Call todo_trash.")
+            action(RESTORE, input, "Restore todo \"${todo.title}\"")
         }
 
     // Handlers ---------------------------------------------------------------
@@ -195,6 +217,18 @@ class TodoAgentTools(
             },
         )
 
+    private fun restoreHandler() =
+        handler(
+            type = RESTORE,
+            apply = { payload ->
+                val id = payload.text("id")
+                require(trash().any { it.id == id }) { "This todo is not in the trash any more" }
+                todos.restore(id!!)
+                JsonObject(emptyMap())
+            },
+            undo = { payload, _ -> todos.delete(payload.text("id")!!) },
+        )
+
     private fun deleteHandler() =
         handler(
             type = DELETE,
@@ -205,6 +239,24 @@ class TodoAgentTools(
             undo = { payload, _ -> todos.restore(payload.text("id")!!) },
         )
 }
+
+private fun listJson(todos: List<TodoItem>): JsonObject =
+    buildJsonObject {
+        put("total", todos.size)
+        putJsonArray("todos") {
+            todos.take(MAX_LISTED).forEach { todo ->
+                addJsonObject {
+                    put("id", todo.id)
+                    put("title", todo.title)
+                    todo.notes?.let { put("notes", it.take(MAX_NOTES)) }
+                    todo.dueDate?.let { put("due_date", it.toString()) }
+                    todo.dueTime?.let { put("due_time", it.toString()) }
+                    if (todo.priority != TodoPriority.NONE) put("priority", todo.priority.name.lowercase())
+                    if (todo.completed) put("done", true)
+                }
+            }
+        }
+    }
 
 // Input --------------------------------------------------------------------
 
@@ -307,7 +359,6 @@ private fun action(
     type: String,
     payload: JsonObject,
     summary: String,
-    destructive: Boolean = false,
-) = ToolOutcome.Action(AgentAction(type, payload, summary, destructive))
+) = ToolOutcome.Action(AgentAction(type, payload, summary))
 
 private fun unknownId() = ToolOutcome.Error("No todo with this id. Call todo_list to get the ids.")

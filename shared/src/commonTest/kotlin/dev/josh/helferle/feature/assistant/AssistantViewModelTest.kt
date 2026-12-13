@@ -39,6 +39,8 @@ private class FakeSettings(
 ) : AiSettings {
     override var dataAccess = false
     override var autoMode = false
+    override var maxActions = 5
+    override var maxToolRounds = 4
 }
 
 private class FakeProvider(

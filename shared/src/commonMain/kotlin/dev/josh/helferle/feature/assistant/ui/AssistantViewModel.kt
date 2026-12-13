@@ -13,6 +13,7 @@ import dev.josh.helferle.feature.assistant.domain.ChatUseCases
 import dev.josh.helferle.feature.assistant.domain.LlmFailure
 import dev.josh.helferle.feature.assistant.domain.LlmResult
 import dev.josh.helferle.feature.assistant.domain.MessageOrigin
+import dev.josh.helferle.feature.assistant.domain.openCardsOfLastAnswer
 import dev.josh.helferle.feature.assistant.domain.stubReply
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -69,6 +70,9 @@ class AssistantViewModel(
     }
 
     fun confirmAction(messageId: String) = changeCard(messageId, actions::confirm)
+
+    /** Confirms all open cards of the latest answer, one after the other. */
+    fun confirmAll() = openCardsOfLastAnswer(_state.value.messages).forEach { confirmAction(it.id) }
 
     fun discardAction(messageId: String) = changeCard(messageId, actions::discard)
 

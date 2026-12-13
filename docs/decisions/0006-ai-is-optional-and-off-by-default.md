@@ -20,3 +20,11 @@ The AI only acts through use cases (ADR 0005) and follows these rules:
 - No AI code path runs unless the user opted in.
 - Every AI action is reversible or confirmed.
 - Provider choice and API keys are user settings, never part of the repo.
+
+## Amendment 2026-12-13
+
+In auto mode, which the user turns on separately and which is off by default,
+soft deletes run without a confirmation, because the trash and Undo bring them
+back. This also replaces "no bulk deletes": one message can delete as many
+entries as the user's limit of changes per message allows. Outside auto mode
+every change asks. Hard deletes and emptying the trash are never AI tools.
