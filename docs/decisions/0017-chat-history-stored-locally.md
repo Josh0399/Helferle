@@ -19,5 +19,6 @@ wants to reopen and continue old chats.
 - Chat text, including messages typed while AI is off, is stored in plain text
   (ADR 0007).
 - It is part of the Android backup, like todos and lists.
-- Chats cannot be deleted yet. The `deleted_at` columns are ready for a trash
-  like the one for shopping lists.
+- Deleting a chat (swipe in the history) is a soft delete with Undo. There is no
+  trash screen, so afterwards the text stays in the database, hidden. A real
+  "delete forever" is needed before a release.

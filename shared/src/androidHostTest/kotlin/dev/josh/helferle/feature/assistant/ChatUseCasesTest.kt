@@ -58,6 +58,23 @@ class ChatUseCasesTest {
         }
 
     @Test
+    fun aDeletedChatLeavesTheHistoryAndCanBeRestored() =
+        runTest {
+            now = 1
+            val older = chats.addMessage(null, message("older"))
+            now = 2
+            val newer = chats.addMessage(null, message("newer"))
+
+            now = 3
+            chats.deleteChat(older)
+            assertEquals(listOf(newer), chats.observeChats().first().map { it.id })
+
+            chats.restoreChat(older)
+            assertEquals(listOf(newer, older), chats.observeChats().first().map { it.id })
+            assertEquals(listOf("older"), chats.loadMessages(older).map { it.text })
+        }
+
+    @Test
     fun theLastUsedChatIsFirst() =
         runTest {
             now = 1

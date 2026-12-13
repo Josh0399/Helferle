@@ -13,6 +13,8 @@ class ChatUseCases(
     val observeChats = ObserveChats(repository)
     val loadMessages = LoadChatMessages(repository)
     val addMessage = AddChatMessage(repository, ids, time)
+    val deleteChat = DeleteChat(repository, time)
+    val restoreChat = RestoreChat(repository, time)
 }
 
 class ObserveChats(
@@ -25,6 +27,21 @@ class LoadChatMessages(
     private val repository: ChatRepository,
 ) {
     suspend operator fun invoke(chatId: String): List<ChatMessage> = repository.loadMessages(chatId)
+}
+
+/** Soft delete: the chat leaves the history and can be restored. */
+class DeleteChat(
+    private val repository: ChatRepository,
+    private val time: TimeProvider,
+) {
+    suspend operator fun invoke(chatId: String) = repository.softDeleteChat(chatId, time.nowMillis())
+}
+
+class RestoreChat(
+    private val repository: ChatRepository,
+    private val time: TimeProvider,
+) {
+    suspend operator fun invoke(chatId: String) = repository.restoreChat(chatId, time.nowMillis())
 }
 
 class AddChatMessage(

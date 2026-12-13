@@ -78,6 +78,11 @@ class AssistantViewModel(
         _state.value = ChatState()
     }
 
+    /** The history deleted this chat. If it is on screen, start a new one, so nothing is added to it. */
+    fun chatDeleted(chatId: String) {
+        if (conversation.chatId == chatId) newChat()
+    }
+
     /** Shows a saved chat, so it can be continued. Ignored while an answer is loading. */
     fun openChat(chatId: String) {
         if (_state.value.waiting) return

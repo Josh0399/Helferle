@@ -57,6 +57,16 @@ private class FakeChats : ChatRepository {
         messages[id] = mutableListOf()
     }
 
+    override suspend fun softDeleteChat(
+        id: String,
+        now: Long,
+    ) = Unit
+
+    override suspend fun restoreChat(
+        id: String,
+        now: Long,
+    ) = Unit
+
     override suspend fun insertMessage(
         chatId: String,
         message: ChatMessage,
@@ -73,6 +83,21 @@ class AssistantViewModelTest {
 
     private fun viewModel(settings: AiSettings) =
         AssistantViewModel(provider, settings, ChatUseCases(stored, RandomIdGenerator, TimeProvider { 0 }))
+
+    @Test
+    fun deletingTheOpenChatStartsANewOne() {
+        val viewModel = viewModel(FakeSettings(enabled = false))
+        viewModel.send("first")
+        val firstChat = stored.messages.keys.single()
+
+        viewModel.chatDeleted("another chat")
+        assertEquals(2, viewModel.state.value.messages.size)
+
+        viewModel.chatDeleted(firstChat)
+        assertEquals(emptyList(), viewModel.state.value.messages)
+        viewModel.send("second")
+        assertEquals(2, stored.messages.size)
+    }
 
     @Test
     fun newChatStartsASecondChatAndTheFirstCanBeReopened() {
