@@ -16,12 +16,22 @@ class AndroidAiSettings(
         get() = prefs.getBoolean(ENABLED, false)
         set(value) = prefs.edit().putBoolean(ENABLED, value).apply()
 
+    override var dataAccess: Boolean
+        get() = prefs.getBoolean(DATA_ACCESS, false)
+        set(value) = prefs.edit().putBoolean(DATA_ACCESS, value).apply()
+
+    override var autoMode: Boolean
+        get() = prefs.getBoolean(AUTO_MODE, false)
+        set(value) = prefs.edit().putBoolean(AUTO_MODE, value).apply()
+
     override var apiKey: String?
         get() = prefs.getString(API_KEY, null)
         set(value) = prefs.edit().putString(API_KEY, value).apply()
 
     private companion object {
         const val ENABLED = "ai_enabled"
+        const val DATA_ACCESS = "ai_data_access"
+        const val AUTO_MODE = "ai_auto_mode"
         const val API_KEY = "api_key"
     }
 }

@@ -36,7 +36,11 @@ import dev.josh.helferle.feature.assistant.domain.AiSettings
 
 private const val PRIVACY_NOTICE =
     "While AI is on, the messages you type in the chat are sent to Anthropic (Claude). " +
-        "Your todos and lists are not sent."
+        "Your todos are only sent if you allow access below. Shopping lists are not sent."
+
+private const val ACCESS_NOTICE =
+    "The AI can read your todos and suggest changes. The todos it reads to answer you, " +
+        "including notes and due dates, are sent to Anthropic (Claude)."
 
 /** Switch AI on or off and manage the API key. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -48,12 +52,28 @@ fun AiSettingsScreen(
     var enabled by remember { mutableStateOf(settings.enabled) }
     var hasKey by remember { mutableStateOf(settings.apiKey != null) }
     var askToEnable by remember { mutableStateOf(false) }
+    var dataAccess by remember { mutableStateOf(settings.dataAccess) }
+    var autoMode by remember { mutableStateOf(settings.autoMode) }
+    var askForAccess by remember { mutableStateOf(false) }
     // Deliberately not saveable: a typed key must not end up in the saved instance state.
     val keyState = remember { TextFieldState() }
+
+    fun setAutoMode(value: Boolean) {
+        settings.autoMode = value
+        autoMode = value
+    }
+
+    // Switching a level off also switches off what depends on it, so nothing comes back unnoticed.
+    fun setDataAccess(value: Boolean) {
+        settings.dataAccess = value
+        dataAccess = value
+        if (!value) setAutoMode(false)
+    }
 
     fun setEnabled(value: Boolean) {
         settings.enabled = value
         enabled = value
+        if (!value) setDataAccess(false)
     }
 
     fun setKey(value: String?) {
@@ -81,6 +101,23 @@ fun AiSettingsScreen(
                 Switch(checked = enabled, onCheckedChange = { if (it) askToEnable = true else setEnabled(false) })
             }
             Text(PRIVACY_NOTICE, style = MaterialTheme.typography.bodyMedium)
+            SettingSwitch(
+                title = "Access to todos",
+                checked = dataAccess,
+                enabled = enabled,
+                onChange = { if (it) askForAccess = true else setDataAccess(false) },
+            )
+            SettingSwitch(
+                title = "Auto mode",
+                checked = autoMode,
+                enabled = dataAccess,
+                onChange = ::setAutoMode,
+            )
+            Text(
+                "In auto mode the AI adds, edits and completes without asking; you can undo each change. " +
+                    "Deletes always ask.",
+                style = MaterialTheme.typography.bodyMedium,
+            )
             if (hasKey) {
                 Text("An API key is saved on this device.")
                 OutlinedButton(onClick = { setKey(null) }) { Text("Remove key") }
@@ -110,5 +147,33 @@ fun AiSettingsScreen(
             },
             dismissButton = { TextButton(onClick = { askToEnable = false }) { Text("Cancel") } },
         )
+    }
+
+    if (askForAccess) {
+        AlertDialog(
+            onDismissRequest = { askForAccess = false },
+            title = { Text("Allow access to todos?") },
+            text = { Text(ACCESS_NOTICE) },
+            confirmButton = {
+                TextButton(onClick = {
+                    setDataAccess(true)
+                    askForAccess = false
+                }) { Text("Allow") }
+            },
+            dismissButton = { TextButton(onClick = { askForAccess = false }) { Text("Cancel") } },
+        )
+    }
+}
+
+@Composable
+private fun SettingSwitch(
+    title: String,
+    checked: Boolean,
+    enabled: Boolean,
+    onChange: (Boolean) -> Unit,
+) {
+    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+        Switch(checked = checked, enabled = enabled, onCheckedChange = onChange)
     }
 }

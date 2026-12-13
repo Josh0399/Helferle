@@ -1,6 +1,7 @@
 package dev.josh.helferle.feature.assistant.domain
 
 import kotlinx.coroutines.flow.Flow
+import kotlinx.serialization.json.JsonObject
 
 interface ChatRepository {
     fun observeChats(): Flow<List<ChatSummary>>
@@ -20,6 +21,13 @@ interface ChatRepository {
 
     suspend fun restoreChat(
         id: String,
+        now: Long,
+    )
+
+    suspend fun updateAction(
+        messageId: String,
+        status: ActionStatus,
+        undoData: JsonObject?,
         now: Long,
     )
 

@@ -117,7 +117,7 @@ class MigrationTest {
         }
 
     @Test
-    fun version3To4AddsChatTables() =
+    fun version3To5AddsChatTablesAndCardColumns() =
         runTest {
             createVersion1()
             execute("INSERT INTO todo (id, title, created_at, updated_at) VALUES ('a', 'Pay rent', 1, 1)")
@@ -125,7 +125,6 @@ class MigrationTest {
 
             HelferleDatabase.Schema.migrate(driver, oldVersion = 3, newVersion = 4)
 
-            assertEquals(4L, HelferleDatabase.Schema.version)
             assertEquals(
                 listOf("chat", "chat_message", "shopping_item", "shopping_list", "todo"),
                 tableNames(),
@@ -139,6 +138,9 @@ class MigrationTest {
                     .single()
                     .title,
             )
+
+            HelferleDatabase.Schema.migrate(driver, oldVersion = 4, newVersion = 5)
+            assertEquals(5L, HelferleDatabase.Schema.version)
 
             val chats = SqlDelightChatRepository(database)
             chats.insertChat("c", "Dinner", now = 1)

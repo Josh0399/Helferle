@@ -1,0 +1,120 @@
+package dev.josh.helferle.feature.todo
+
+import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
+import dev.josh.helferle.core.ai.AgentToolbox
+import dev.josh.helferle.core.ai.ToolOutcome
+import dev.josh.helferle.core.database.HelferleDatabase
+import dev.josh.helferle.core.model.RandomIdGenerator
+import dev.josh.helferle.core.model.TimeProvider
+import dev.josh.helferle.feature.todo.ai.TodoAgentTools
+import dev.josh.helferle.feature.todo.data.SqlDelightTodoRepository
+import dev.josh.helferle.feature.todo.domain.TodoDraft
+import dev.josh.helferle.feature.todo.domain.TodoUseCases
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.test.assertTrue
+
+class TodoAgentToolsTest {
+    private val driver =
+        JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY).also { HelferleDatabase.Schema.create(it) }
+    private val todos =
+        TodoUseCases(
+            SqlDelightTodoRepository(HelferleDatabase(driver)),
+            RandomIdGenerator,
+            TimeProvider { 1 },
+        )
+    private val toolbox = TodoAgentTools(todos).let { AgentToolbox(it.tools, it.handlers) }
+
+    private fun input(vararg fields: Pair<String, String>) =
+        JsonObject(fields.associate { it.first to JsonPrimitive(it.second) })
+
+    private suspend fun call(
+        name: String,
+        input: JsonObject,
+    ) = toolbox.tool(name)!!.run(input)
+
+    private suspend fun titles() = todos.observeTodos().first().map { it.title }
+
+    @Test
+    fun addProposesFirstAndCanBeAppliedAndUndone() =
+        runTest {
+            val outcome = call("todo_add", input("title" to "Dentist", "due_date" to "2026-12-18"))
+
+            val action = assertIs<ToolOutcome.Action>(outcome).action
+            assertEquals("Add todo \"Dentist\" (due 2026-12-18)", action.summary)
+            assertEquals(emptyList(), titles())
+
+            val handler = toolbox.handler(action.type)
+            val undoData = handler.apply(action.payload)
+            assertEquals(listOf("Dentist"), titles())
+
+            handler.undo(action.payload, undoData)
+            assertEquals(emptyList(), titles())
+        }
+
+    @Test
+    fun updateKeepsUntouchedFieldsAndUndoRestores() =
+        runTest {
+            val id = todos.add(TodoDraft("Dentist", notes = "Bring card"))
+            val action =
+                assertIs<ToolOutcome.Action>(call("todo_update", input("id" to id, "title" to "Doctor"))).action
+            val handler = toolbox.handler(action.type)
+
+            val undoData = handler.apply(action.payload)
+            val changed = todos.observeTodos().first().single()
+            assertEquals("Doctor", changed.title)
+            assertEquals("Bring card", changed.notes)
+
+            handler.undo(action.payload, undoData)
+            assertEquals(listOf("Dentist"), titles())
+        }
+
+    @Test
+    fun completeAndDeleteCanBeUndone() =
+        runTest {
+            val id = todos.add(TodoDraft("Dentist"))
+            val completeInput =
+                buildJsonObject {
+                    put("id", id)
+                    put("completed", true)
+                }
+            val complete = assertIs<ToolOutcome.Action>(call("todo_complete", completeInput)).action
+            val delete = assertIs<ToolOutcome.Action>(call("todo_delete", input("id" to id))).action
+            assertTrue(delete.destructive)
+
+            val beforeComplete = toolbox.handler(complete.type).apply(complete.payload)
+            assertTrue(
+                todos
+                    .observeTodos()
+                    .first()
+                    .single()
+                    .completed,
+            )
+            toolbox.handler(complete.type).undo(complete.payload, beforeComplete)
+            assertTrue(
+                !todos
+                    .observeTodos()
+                    .first()
+                    .single()
+                    .completed,
+            )
+
+            val beforeDelete = toolbox.handler(delete.type).apply(delete.payload)
+            assertEquals(emptyList(), titles())
+            toolbox.handler(delete.type).undo(delete.payload, beforeDelete)
+            assertEquals(listOf("Dentist"), titles())
+        }
+
+    @Test
+    fun unknownIdIsAnError() =
+        runTest {
+            assertIs<ToolOutcome.Error>(call("todo_delete", input("id" to "made-up")))
+        }
+}

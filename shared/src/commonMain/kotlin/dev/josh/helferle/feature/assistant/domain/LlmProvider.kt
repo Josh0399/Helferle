@@ -1,10 +1,48 @@
 package dev.josh.helferle.feature.assistant.domain
 
+import dev.josh.helferle.core.ai.ToolSpec
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+
 enum class LlmRole { USER, ASSISTANT }
 
-data class LlmMessage(
-    val role: LlmRole,
-    val text: String,
+/** One entry of a model request, independent of the provider. */
+sealed interface LlmMessage {
+    data class Chat(
+        val role: LlmRole,
+        val text: String,
+    ) : LlmMessage
+
+    /**
+     * The model's answer exactly as the provider sent it. It must be sent back unchanged
+     * with the tool results, and only the provider looks inside.
+     */
+    data class ModelTurn(
+        val content: JsonArray,
+    ) : LlmMessage
+
+    /** The answers to all tool calls of the previous [ModelTurn]. */
+    data class ToolResults(
+        val results: List<ToolResult>,
+    ) : LlmMessage
+}
+
+data class ToolCall(
+    val id: String,
+    val name: String,
+    val input: JsonObject,
+)
+
+data class ToolResult(
+    val callId: String,
+    val content: String,
+    val isError: Boolean = false,
+)
+
+data class LlmRequest(
+    val system: String,
+    val messages: List<LlmMessage>,
+    val tools: List<ToolSpec> = emptyList(),
 )
 
 enum class LlmFailure { NO_KEY, UNAUTHORIZED, RATE_LIMITED, OVERLOADED, NETWORK, REFUSED, OTHER }
@@ -12,6 +50,8 @@ enum class LlmFailure { NO_KEY, UNAUTHORIZED, RATE_LIMITED, OVERLOADED, NETWORK,
 sealed interface LlmResult {
     data class Success(
         val text: String,
+        val toolCalls: List<ToolCall> = emptyList(),
+        val turn: LlmMessage.ModelTurn? = null,
     ) : LlmResult
 
     data class Failure(
@@ -23,5 +63,5 @@ sealed interface LlmResult {
 
 /** A chat model. Other providers can be added without touching callers (ADR 0015). */
 interface LlmProvider {
-    suspend fun reply(history: List<LlmMessage>): LlmResult
+    suspend fun reply(request: LlmRequest): LlmResult
 }

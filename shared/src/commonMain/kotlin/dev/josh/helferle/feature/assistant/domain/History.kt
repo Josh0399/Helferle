@@ -8,9 +8,9 @@ const val MAX_HISTORY_MESSAGES = 10
  * [history] ends with the user's new message.
  */
 fun trimHistory(
-    history: List<LlmMessage>,
+    history: List<LlmMessage.Chat>,
     maxMessages: Int = MAX_HISTORY_MESSAGES,
-): List<LlmMessage> =
+): List<LlmMessage.Chat> =
     history
         .takeLast(maxMessages)
         .dropWhile { it.role == LlmRole.ASSISTANT }

@@ -53,6 +53,13 @@ import helferle.shared.generated.resources.ic_settings
 import helferle.shared.generated.resources.ic_sparkle_off
 import org.jetbrains.compose.resources.painterResource
 
+/** What the buttons on a card do, by message id. */
+private class CardActions(
+    val confirm: (String) -> Unit,
+    val discard: (String) -> Unit,
+    val undo: (String) -> Unit,
+)
+
 /** Start screen: a chat-style prompt (stub for now) and the tool menu in the bottom right corner. */
 @Composable
 fun StartScreen(
@@ -67,6 +74,7 @@ fun StartScreen(
             state = state,
             onSend = viewModel::send,
             onNewChat = viewModel::newChat,
+            cardActions = CardActions(viewModel::confirmAction, viewModel::discardAction, viewModel::undoAction),
             onOpenHistory = onOpenHistory,
             onOpenSettings = onOpenSettings,
         )
@@ -80,6 +88,7 @@ private fun StartContent(
     state: ChatState,
     onSend: (String) -> Unit,
     onNewChat: () -> Unit,
+    cardActions: CardActions,
     onOpenHistory: () -> Unit,
     onOpenSettings: () -> Unit,
 ) {
@@ -114,7 +123,7 @@ private fun StartContent(
             if (messages.isEmpty()) {
                 Greeting(modifier = Modifier.weight(1f))
             } else {
-                MessageList(messages = messages, modifier = Modifier.weight(1f))
+                MessageList(messages = messages, cardActions = cardActions, modifier = Modifier.weight(1f))
             }
             if (state.waiting) {
                 LinearProgressIndicator(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp))
@@ -132,6 +141,7 @@ private fun StartContent(
 @Composable
 private fun MessageList(
     messages: List<ChatMessage>,
+    cardActions: CardActions,
     modifier: Modifier = Modifier,
 ) {
     val listState = rememberLazyListState()
@@ -144,7 +154,20 @@ private fun MessageList(
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        items(messages, key = { it.id }) { message -> MessageBubble(message) }
+        items(messages, key = { it.id }) { message ->
+            val card = message.card
+            if (card == null) {
+                MessageBubble(message)
+            } else {
+                ActionCardBubble(
+                    summary = message.text,
+                    card = card,
+                    onConfirm = { cardActions.confirm(message.id) },
+                    onDiscard = { cardActions.discard(message.id) },
+                    onUndo = { cardActions.undo(message.id) },
+                )
+            }
+        }
     }
 }
 

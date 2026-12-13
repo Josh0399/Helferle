@@ -1,10 +1,13 @@
 package dev.josh.helferle.feature.assistant.data
 
+import dev.josh.helferle.core.ai.ToolSpec
 import dev.josh.helferle.feature.assistant.domain.LlmFailure
 import dev.josh.helferle.feature.assistant.domain.LlmMessage
 import dev.josh.helferle.feature.assistant.domain.LlmProvider
+import dev.josh.helferle.feature.assistant.domain.LlmRequest
 import dev.josh.helferle.feature.assistant.domain.LlmResult
 import dev.josh.helferle.feature.assistant.domain.LlmRole
+import dev.josh.helferle.feature.assistant.domain.ToolCall
 import io.ktor.client.HttpClient
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.request.header
@@ -18,17 +21,29 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.add
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
+import kotlinx.serialization.json.putJsonObject
 
 private const val URL = "https://api.anthropic.com/v1/messages"
 private const val API_VERSION = "2026-10-21"
 private const val MODEL = "claude-haiku-5-5"
 private const val MAX_TOKENS = 4096
 private const val TIMEOUT_MILLIS = 60_000L
-private const val SYSTEM_PROMPT =
-    "You are Helferle, a private personal assistant inside a phone app. Answer briefly, in the " +
-        "user's language. You cannot read or change the user's todos, lists or other data yet."
 
-/** Calls the Claude Messages API with plain HTTP, so Android and iOS share one implementation. */
+/**
+ * Calls the Claude Messages API with plain HTTP, so Android and iOS share one implementation.
+ * This is the only place that knows Claude's JSON.
+ */
 class ClaudeProvider(
     private val apiKey: () -> String?,
     client: HttpClient = HttpClient(),
@@ -42,23 +57,15 @@ class ClaudeProvider(
         }
     private val json = Json { ignoreUnknownKeys = true }
 
-    override suspend fun reply(history: List<LlmMessage>): LlmResult {
+    override suspend fun reply(request: LlmRequest): LlmResult {
         val key = apiKey() ?: return LlmResult.Failure(LlmFailure.NO_KEY)
-        val request =
-            MessagesRequest(
-                model = MODEL,
-                maxTokens = MAX_TOKENS,
-                system = SYSTEM_PROMPT,
-                outputConfig = OutputConfig(effort = "low"),
-                messages = history.map { ApiMessage(it.role.apiName, it.text) },
-            )
         return try {
             val response =
                 http.post(URL) {
                     header("x-api-key", key)
                     header("anthropic-version", API_VERSION)
                     contentType(ContentType.Application.Json)
-                    setBody(json.encodeToString(request))
+                    setBody(requestBody(request).toString())
                 }
             val body = response.bodyAsText()
             if (response.status.isSuccess()) {
@@ -74,19 +81,91 @@ class ClaudeProvider(
         }
     }
 
+    private fun requestBody(request: LlmRequest): JsonObject =
+        buildJsonObject {
+            put("model", MODEL)
+            put("max_tokens", MAX_TOKENS)
+            put("system", request.system)
+            putJsonObject("output_config") { put("effort", "low") }
+            if (request.tools.isNotEmpty()) {
+                putJsonArray("tools") { request.tools.forEach { add(toolJson(it)) } }
+            }
+            putJsonArray("messages") { request.messages.forEach { add(messageJson(it)) } }
+        }
+
+    private fun toolJson(tool: ToolSpec): JsonObject =
+        buildJsonObject {
+            put("name", tool.name)
+            put("description", tool.description)
+            put("input_schema", tool.inputSchema)
+            put("strict", true)
+        }
+
+    private fun messageJson(message: LlmMessage): JsonObject =
+        buildJsonObject {
+            when (message) {
+                is LlmMessage.Chat -> {
+                    put("role", if (message.role == LlmRole.USER) "user" else "assistant")
+                    put("content", message.text)
+                }
+
+                // Sent back exactly as received, thinking blocks included.
+                is LlmMessage.ModelTurn -> {
+                    put("role", "assistant")
+                    put("content", message.content)
+                }
+
+                is LlmMessage.ToolResults -> {
+                    put("role", "user")
+                    put(
+                        "content",
+                        buildJsonArray {
+                            message.results.forEach { result ->
+                                add(
+                                    buildJsonObject {
+                                        put("type", "tool_result")
+                                        put("tool_use_id", result.callId)
+                                        put("content", result.content)
+                                        if (result.isError) put("is_error", true)
+                                    },
+                                )
+                            }
+                        },
+                    )
+                }
+            }
+        }
+
     private fun parseReply(body: String): LlmResult {
         val response =
             runCatching { json.decodeFromString<MessagesResponse>(body) }.getOrNull()
                 ?: return LlmResult.Failure(LlmFailure.OTHER, "Unreadable answer")
         if (response.stopReason == "refusal") return LlmResult.Failure(LlmFailure.REFUSED)
-        // Other block types (thinking) are skipped.
-        val text = response.content.filter { it.type == "text" }.joinToString("") { it.text.orEmpty() }
-        return when {
-            text.isBlank() -> LlmResult.Failure(LlmFailure.OTHER, "Empty answer")
-            response.stopReason == "max_tokens" -> LlmResult.Success("$text …")
-            else -> LlmResult.Success(text)
-        }
+        val blocks = response.content.map { it.jsonObject }
+        // Other block types (thinking) are skipped here, but stay in the turn.
+        val text = blocks.filter { it.string("type") == "text" }.joinToString("") { it.string("text").orEmpty() }
+        // A cut-off answer may hold half a tool call, so tools only count when the model finished them.
+        val calls =
+            if (response.stopReason == "tool_use") {
+                blocks.filter { it.string("type") == "tool_use" }.map { block ->
+                    ToolCall(
+                        id = block.string("id").orEmpty(),
+                        name = block.string("name").orEmpty(),
+                        input = block["input"] as? JsonObject ?: JsonObject(emptyMap()),
+                    )
+                }
+            } else {
+                emptyList()
+            }
+        val cutOff = response.stopReason == "max_tokens" && text.isNotBlank()
+        return LlmResult.Success(
+            text = if (cutOff) "$text …" else text,
+            toolCalls = calls,
+            turn = LlmMessage.ModelTurn(response.content),
+        )
     }
+
+    private fun JsonObject.string(name: String): String? = (this[name] as? JsonPrimitive)?.jsonPrimitive?.contentOrNull
 
     private fun errorMessage(body: String): String? =
         runCatching {
@@ -99,8 +178,7 @@ class ClaudeProvider(
  * Only called for non-2xx answers.
  */
 internal fun failureKind(status: Int): LlmFailure =
-    when (status)
-    {
+    when (status) {
         400 -> LlmFailure.OTHER
         401 -> LlmFailure.UNAUTHORIZED
         403 -> LlmFailure.UNAUTHORIZED
@@ -110,43 +188,10 @@ internal fun failureKind(status: Int): LlmFailure =
         else -> LlmFailure.OTHER
     }
 
-private val LlmRole.apiName: String
-    get() =
-        when (this) {
-            LlmRole.USER -> "user"
-            LlmRole.ASSISTANT -> "assistant"
-        }
-
-@Serializable
-private data class MessagesRequest(
-    val model: String,
-    @SerialName("max_tokens") val maxTokens: Int,
-    val system: String,
-    @SerialName("output_config") val outputConfig: OutputConfig,
-    val messages: List<ApiMessage>,
-)
-
-@Serializable
-private data class OutputConfig(
-    val effort: String,
-)
-
-@Serializable
-private data class ApiMessage(
-    val role: String,
-    val content: String,
-)
-
 @Serializable
 private data class MessagesResponse(
-    val content: List<ContentBlock>,
+    val content: JsonArray,
     @SerialName("stop_reason") val stopReason: String? = null,
-)
-
-@Serializable
-private data class ContentBlock(
-    val type: String,
-    val text: String? = null,
 )
 
 @Serializable
