@@ -53,6 +53,11 @@ Added while doing it: plus and minus step by 100 for g and ml.
 - [ ] Inside a group, todos can be reordered by dragging.
 - [ ] A group can be sorted by date instead.
 - [ ] The manual order is saved.
+- [ ] Dragging stays inside the priority group; the priority changes only in the editor.
+- [ ] One switch sorts every group by date. The manual order is kept for switching back.
+- [ ] A new todo lands at the bottom of its group.
+- [ ] Completed todos stay at the bottom and cannot be dragged.
+- [ ] With the completed section open, completing a todo does not scroll the view along with it.
 
 **Done when:** a moved todo is still in its new place in its group after an app restart.
 
@@ -62,6 +67,9 @@ Needs a schema migration.
 
 - [ ] Items can be reordered by dragging.
 - [ ] The order is saved.
+- [ ] A new item lands at the bottom.
+- [ ] Checked items stay at the bottom and cannot be dragged.
+- [ ] With the checked section open, checking an item does not scroll the view along with it.
 
 **Done when:** a moved item is still in its new place after an app restart.
 
@@ -69,7 +77,7 @@ Needs a schema migration.
 
 ## 6. Chat input: room for longer messages
 
-- [ ] The "Ask Helferle" field grows over several lines for longer text (currently one line).
-- [ ] Tapping into the field puts the cursor at the end of the text.
+- [x] The "Ask Helferle" field grows over several lines for longer text (currently one line).
+- [x] Tapping into the field puts the cursor at the end of the text.
 
 **Done when:** a long message is fully readable while typing, and typing after a tap continues at the end.

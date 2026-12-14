@@ -24,18 +24,26 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -51,6 +59,9 @@ import helferle.shared.generated.resources.ic_send
 import helferle.shared.generated.resources.ic_settings
 import helferle.shared.generated.resources.ic_sparkle_off
 import org.jetbrains.compose.resources.painterResource
+
+/** The chat input grows up to this many lines, then scrolls. */
+private const val CHAT_INPUT_MAX_LINES = 5
 
 /** What the buttons on a card do, by message id. */
 private class CardActions(
@@ -230,26 +241,51 @@ private fun ChatInput(
         onSend(text)
         onTextChange("")
     }
+    var field by remember { mutableStateOf(TextFieldValue(text, TextRange(text.length))) }
+    // The draft can change from outside (cleared after sending); the field then follows it.
+    val value = if (field.text == text) field else TextFieldValue(text, TextRange(text.length))
+    var focused by remember { mutableStateOf(false) }
+    // Runs after the tap that gave focus has placed its cursor, so the end position wins.
+    // Later taps keep the cursor where the finger is.
+    LaunchedEffect(focused) {
+        if (focused) field = field.copy(selection = TextRange(field.text.length))
+    }
     Row(
         modifier = modifier,
-        verticalAlignment = Alignment.CenterVertically,
+        verticalAlignment = Alignment.Bottom,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        OutlinedTextField(
-            value = text,
-            onValueChange = onTextChange,
+        TextField(
+            value = value,
+            onValueChange = {
+                field = it
+                onTextChange(it.text)
+            },
             placeholder = { Text("Ask Helferle") },
-            singleLine = true,
+            maxLines = CHAT_INPUT_MAX_LINES,
+            // A filled pill without the underline, in the same colour as the answer bubbles.
             shape = MaterialTheme.shapes.extraLarge,
+            colors =
+                TextFieldDefaults.colors(
+                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    focusedIndicatorColor = Color.Transparent,
+                    unfocusedIndicatorColor = Color.Transparent,
+                ),
             keyboardOptions =
                 KeyboardOptions(
                     capitalization = KeyboardCapitalization.Sentences,
                     imeAction = ImeAction.Send,
                 ),
             keyboardActions = KeyboardActions(onSend = { if (canSend && text.isNotBlank()) send() }),
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.weight(1f).onFocusChanged { focused = it.isFocused },
         )
-        FilledIconButton(onClick = send, enabled = canSend && text.isNotBlank()) {
+        FilledIconButton(
+            onClick = send,
+            enabled = canSend && text.isNotBlank(),
+            // Centres the button on a one-line field and keeps it at the bottom when the field grows.
+            modifier = Modifier.padding(bottom = 8.dp),
+        ) {
             Icon(painter = painterResource(Res.drawable.ic_send), contentDescription = "Send")
         }
     }
