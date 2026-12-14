@@ -9,6 +9,7 @@ import dev.josh.helferle.core.database.AndroidDriverFactory
 import dev.josh.helferle.core.database.createDatabase
 import dev.josh.helferle.feature.assistant.data.AndroidAiSettings
 import dev.josh.helferle.feature.todo.data.AndroidTodoPreferences
+import dev.josh.helferle.feature.workout.strive.AndroidStriveFiles
 
 class MainActivity : ComponentActivity() {
     private val database by lazy { createDatabase(AndroidDriverFactory(applicationContext)) }
@@ -16,13 +17,14 @@ class MainActivity : ComponentActivity() {
 
     private val todoPreferences by lazy { AndroidTodoPreferences(applicationContext) }
     private val backupSettings by lazy { AndroidBackupSettings(applicationContext) }
+    private val striveFiles by lazy { AndroidStriveFiles(applicationContext) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
 
         setContent {
-            App(database, aiSettings, todoPreferences, backupSettings)
+            App(database, aiSettings, todoPreferences, backupSettings, striveFiles)
         }
     }
 }

@@ -37,6 +37,11 @@ import dev.josh.helferle.feature.todo.domain.TodoPreferences
 import dev.josh.helferle.feature.todo.domain.TodoUseCases
 import dev.josh.helferle.feature.todo.ui.TodoScreen
 import dev.josh.helferle.feature.todo.ui.TodoViewModel
+import dev.josh.helferle.feature.workout.data.SqlDelightWorkoutRepository
+import dev.josh.helferle.feature.workout.strive.StriveFiles
+import dev.josh.helferle.feature.workout.strive.StriveImport
+import dev.josh.helferle.feature.workout.ui.WorkoutImportSection
+import dev.josh.helferle.feature.workout.ui.WorkoutImportViewModel
 import helferle.shared.generated.resources.Res
 import helferle.shared.generated.resources.ic_checklist
 import helferle.shared.generated.resources.ic_shopping_cart
@@ -57,6 +62,8 @@ fun App(
     todoPreferences: TodoPreferences,
     /** Null where the app cannot control backups (iOS). */
     backupSettings: BackupSettings? = null,
+    /** Null where no backup file can be picked yet (iOS). */
+    striveFiles: StriveFiles? = null,
 ) {
     MaterialTheme {
         val navigator = rememberNavigator()
@@ -120,7 +127,22 @@ fun App(
             }
 
             Route.Settings -> {
-                AiSettingsScreen(settings = aiSettings, backup = backupSettings, onBack = navigator::back)
+                AiSettingsScreen(settings = aiSettings, backup = backupSettings, onBack = navigator::back) {
+                    if (striveFiles != null) {
+                        val importViewModel =
+                            viewModel {
+                                WorkoutImportViewModel(
+                                    StriveImport(
+                                        files = striveFiles,
+                                        repository = SqlDelightWorkoutRepository(database),
+                                        ids = RandomIdGenerator,
+                                        time = SystemTimeProvider,
+                                    ),
+                                )
+                            }
+                        WorkoutImportSection(importViewModel, striveFiles)
+                    }
+                }
             }
 
             Route.Todo -> {

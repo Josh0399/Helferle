@@ -1,0 +1,136 @@
+-- Current schema. Changes to existing databases go in migrations/<version>.sqm.
+-- source_id is the id in an imported backup, NULL for rows made here (ADR 0021).
+CREATE TABLE workout_exercise (
+    id TEXT NOT NULL PRIMARY KEY,
+    source_id TEXT,
+    name TEXT NOT NULL,
+    category TEXT,
+    body_parts TEXT,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    deleted_at INTEGER
+);
+
+CREATE UNIQUE INDEX workout_exercise_source ON workout_exercise(source_id);
+
+CREATE TABLE workout_session (
+    id TEXT NOT NULL PRIMARY KEY,
+    source_id TEXT,
+    name TEXT NOT NULL,
+    started_at INTEGER NOT NULL,
+    ended_at INTEGER,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    deleted_at INTEGER
+);
+
+CREATE UNIQUE INDEX workout_session_source ON workout_session(source_id);
+
+CREATE TABLE workout_session_exercise (
+    id TEXT NOT NULL PRIMARY KEY,
+    source_id TEXT,
+    session_id TEXT NOT NULL REFERENCES workout_session(id),
+    exercise_id TEXT NOT NULL REFERENCES workout_exercise(id),
+    sort_key REAL NOT NULL,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    deleted_at INTEGER
+);
+
+CREATE UNIQUE INDEX workout_session_exercise_source ON workout_session_exercise(source_id);
+CREATE INDEX workout_session_exercise_session ON workout_session_exercise(session_id);
+
+CREATE TABLE workout_set (
+    id TEXT NOT NULL PRIMARY KEY,
+    source_id TEXT,
+    session_exercise_id TEXT NOT NULL REFERENCES workout_session_exercise(id),
+    sort_key REAL NOT NULL,
+    reps INTEGER,
+    weight_kg REAL,
+    distance REAL,
+    is_distance_metric INTEGER NOT NULL DEFAULT 1,
+    kcal REAL,
+    rpe REAL,
+    is_warmup INTEGER NOT NULL DEFAULT 0,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    deleted_at INTEGER
+);
+
+CREATE UNIQUE INDEX workout_set_source ON workout_set(source_id);
+CREATE INDEX workout_set_session_exercise ON workout_set(session_exercise_id);
+
+CREATE TABLE workout_note (
+    id TEXT NOT NULL PRIMARY KEY,
+    source_id TEXT,
+    kind TEXT NOT NULL,
+    owner_id TEXT,
+    title TEXT NOT NULL,
+    body TEXT NOT NULL,
+    noted_at INTEGER NOT NULL,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    deleted_at INTEGER
+);
+
+CREATE UNIQUE INDEX workout_note_source ON workout_note(source_id);
+
+-- All rows, also trashed ones: the import has to know them.
+selectAllExercises:
+SELECT * FROM workout_exercise ORDER BY name;
+
+selectAllSessions:
+SELECT * FROM workout_session ORDER BY started_at;
+
+selectAllSessionExercises:
+SELECT * FROM workout_session_exercise ORDER BY session_id, sort_key;
+
+selectAllSets:
+SELECT * FROM workout_set ORDER BY session_exercise_id, sort_key;
+
+selectAllNotes:
+SELECT * FROM workout_note ORDER BY noted_at;
+
+hasImportedRows:
+SELECT EXISTS(SELECT 1 FROM workout_session WHERE source_id IS NOT NULL)
+    OR EXISTS(SELECT 1 FROM workout_note WHERE source_id IS NOT NULL);
+
+insertExercise:
+INSERT INTO workout_exercise (id, source_id, name, category, body_parts, created_at, updated_at)
+VALUES (?, ?, ?, ?, ?, ?, ?);
+
+insertSession:
+INSERT INTO workout_session (id, source_id, name, started_at, ended_at, created_at, updated_at)
+VALUES (?, ?, ?, ?, ?, ?, ?);
+
+insertSessionExercise:
+INSERT INTO workout_session_exercise (id, source_id, session_id, exercise_id, sort_key, created_at, updated_at)
+VALUES (?, ?, ?, ?, ?, ?, ?);
+
+insertSet:
+INSERT INTO workout_set (id, source_id, session_exercise_id, sort_key, reps, weight_kg, distance,
+    is_distance_metric, kcal, rpe, is_warmup, created_at, updated_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+insertNote:
+INSERT INTO workout_note (id, source_id, kind, owner_id, title, body, noted_at, created_at, updated_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+-- Updates never touch deleted_at: what was trashed here stays in the trash.
+updateExercise:
+UPDATE workout_exercise SET name = ?, category = ?, body_parts = ?, updated_at = ? WHERE id = ?;
+
+updateSession:
+UPDATE workout_session SET name = ?, started_at = ?, ended_at = ?, updated_at = ? WHERE id = ?;
+
+updateSessionExercise:
+UPDATE workout_session_exercise SET session_id = ?, exercise_id = ?, sort_key = ?, updated_at = ? WHERE id = ?;
+
+updateSet:
+UPDATE workout_set SET session_exercise_id = ?, sort_key = ?, reps = ?, weight_kg = ?, distance = ?,
+    is_distance_metric = ?, kcal = ?, rpe = ?, is_warmup = ?, updated_at = ?
+WHERE id = ?;
+
+updateNote:
+UPDATE workout_note SET kind = ?, owner_id = ?, title = ?, body = ?, noted_at = ?, updated_at = ?
+WHERE id = ?;

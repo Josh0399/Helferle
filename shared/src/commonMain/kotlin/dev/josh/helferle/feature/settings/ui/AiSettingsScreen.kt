@@ -54,17 +54,18 @@ private const val ACCESS_NOTICE =
         "Anthropic (Claude)."
 
 private const val BACKUP_NOTICE =
-    "Lets Android save your todos, lists and chats to your Google account, so a new phone can " +
+    "Lets Android save your todos, lists, chats and workouts to your Google account, so a new phone can " +
         "restore them. Your API key is never included. Turning it off does not delete an existing " +
         "backup."
 
-/** AI access and limits, the API key, and cloud backup. */
+/** AI access and limits, the API key, and cloud backup. Modules can add their own block at the end. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AiSettingsScreen(
     settings: AiSettings,
     backup: BackupSettings?,
     onBack: () -> Unit,
+    moduleSettings: @Composable () -> Unit = {},
 ) {
     var enabled by remember { mutableStateOf(settings.enabled) }
     var hasKey by remember { mutableStateOf(settings.apiKey != null) }
@@ -188,6 +189,7 @@ fun AiSettingsScreen(
                 )
                 Text(BACKUP_NOTICE, style = MaterialTheme.typography.bodyMedium)
             }
+            moduleSettings()
         }
     }
 
