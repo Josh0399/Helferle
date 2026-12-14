@@ -19,7 +19,7 @@ A small window before the workout import. Added on 2026-12-14.
 
 With tool calls etc., the chat history sent to the model fills up and context gets lost fast.
 
-- [ ] Rework what is sent to the model with each request (currently ADR 0015).
+- [x] Rework what is sent to the model with each request (now ADR 0020).
 
 **Possible approach:**
 

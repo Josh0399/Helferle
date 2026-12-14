@@ -18,17 +18,27 @@ class HistoryTest {
 
     @Test
     fun shortHistoryStaysAsItIs() {
-        assertEquals(chat(3), trimHistory(chat(3), maxMessages = 4))
-        assertEquals(emptyList(), trimHistory(emptyList(), maxMessages = 4))
+        assertEquals(chat(3), trimHistory(chat(3), maxTurns = 4))
+        assertEquals(emptyList(), trimHistory(emptyList(), maxTurns = 4))
     }
 
     @Test
-    fun keepsTheNewestMessages() {
-        assertEquals(listOf("q1", "a1", "q2"), texts(trimHistory(chat(5), maxMessages = 3)))
+    fun keepsTheNewestTurnsFromTheUserMessageOn() {
+        assertEquals(listOf("q1", "a1", "q2"), texts(trimHistory(chat(5), maxTurns = 2)))
+    }
+
+    @Test
+    fun severalAnswersBelongToOneTurn() {
+        val records = List(20) { LlmMessage.Chat(LlmRole.ASSISTANT, "record") }
+        val history = chat(1) + records + LlmMessage.Chat(LlmRole.USER, "next")
+
+        assertEquals(history, trimHistory(history, maxTurns = 2))
     }
 
     @Test
     fun doesNotStartWithAnAnswer() {
-        assertEquals(listOf("q1", "a1", "q2"), texts(trimHistory(chat(5), maxMessages = 4)))
+        val history = listOf(LlmMessage.Chat(LlmRole.ASSISTANT, "old")) + chat(1)
+
+        assertEquals(listOf("q0"), texts(trimHistory(history, maxTurns = 4)))
     }
 }

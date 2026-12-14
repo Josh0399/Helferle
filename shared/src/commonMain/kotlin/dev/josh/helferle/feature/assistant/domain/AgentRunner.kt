@@ -112,32 +112,41 @@ class AgentRunner(
         }
     }
 
+    /** The stored chat as the model gets it: typed texts, and one record line for the changes of an answer. */
     private fun history(
         chat: List<ChatMessage>,
         access: Boolean,
-    ): List<LlmMessage.Chat> =
-        chat
-            .mapNotNull { message ->
-                val role = if (message.fromUser) LlmRole.USER else LlmRole.ASSISTANT
-                val card = message.card
-                when {
-                    message.origin == MessageOrigin.AI -> {
-                        LlmMessage.Chat(role, message.text)
-                    }
+    ): List<LlmMessage.Chat> {
+        val sent = mutableListOf<LlmMessage.Chat>()
+        val records = mutableListOf<String>()
 
-                    // A card names the user's data, so it is only sent while access is on.
-                    message.origin == MessageOrigin.ACTION && card != null && access -> {
-                        // With the id, a follow-up like "add a date to it" updates instead of adding.
-                        val id = (card.payload["id"] ?: card.undoData?.get("id"))?.jsonPrimitive?.contentOrNull
-                        val idText = id?.let { ", id $it" }.orEmpty()
-                        LlmMessage.Chat(role, "[${message.text}: ${card.status.code}$idText]")
-                    }
+        fun addRecords() {
+            if (records.isEmpty()) return
+            sent += LlmMessage.Chat(LlmRole.ASSISTANT, records.joinToString("; ", prefix = "[", postfix = "]"))
+            records.clear()
+        }
 
-                    else -> {
-                        null
-                    }
+        chat.forEach { message ->
+            val card = message.card
+            when {
+                message.origin == MessageOrigin.AI -> {
+                    addRecords()
+                    val role = if (message.fromUser) LlmRole.USER else LlmRole.ASSISTANT
+                    sent += LlmMessage.Chat(role, message.text)
                 }
-            }.let { trimHistory(it) }
+
+                // A card names the user's data, so it is only sent while access is on.
+                message.origin == MessageOrigin.ACTION && card != null && access -> {
+                    // With the id, a follow-up like "add a date to it" updates instead of adding.
+                    val id = (card.payload["id"] ?: card.undoData?.get("id"))?.jsonPrimitive?.contentOrNull
+                    val idText = id?.let { ", id $it" }.orEmpty()
+                    records += "${message.text}: ${card.status.code}$idText"
+                }
+            }
+        }
+        addRecords()
+        return trimHistory(sent)
+    }
 
     private fun systemPrompt(access: Boolean): String {
         val time = now()
