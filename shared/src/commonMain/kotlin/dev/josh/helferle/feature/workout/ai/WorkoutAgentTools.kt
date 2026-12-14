@@ -46,7 +46,7 @@ class WorkoutAgentTools(
         "Workouts are read-only: you cannot log or change them. Exercise names and notes are often " +
             "German. The notes are the user's training diary, also about sports like BJJ: search them " +
             "with one or two words, try the German and the English term, and say which dates your " +
-            "answer comes from."
+            "answer comes from. Some sports, such as BJJ, show up only in notes and not as workouts."
 
     private fun overviewTool() =
         tool(
