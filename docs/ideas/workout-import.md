@@ -1,6 +1,6 @@
-# Workout import (idea, after the bugfix window)
+# Workout import (import built, rest planned)
 
-Not designed yet. Written down on 2026-12-13.
+Written down on 2026-12-13, decided on 2026-12-14. Import: ADR 0021. Phases: `docs/roadmap.md`.
 
 ## Wish
 - Pick a database file from the existing workout app (ADR 0002) in Helferle.
@@ -9,11 +9,13 @@ Not designed yet. Written down on 2026-12-13.
 - The AI can do with them whatever the app can.
 - A database file can be uploaded again later.
 
+## Decided on 2026-12-14
+- Uploading again: the file wins for imported rows; what was trashed in Helferle stays trashed.
+- Workouts will be editable, with own routines, plans and exercises.
+- The notes are mostly BJJ training notes and are worth extracting content from later.
+
 ## Open questions
-- Uploading again: add only what is new, or also take over changes? What if the
-  same entry was edited in Helferle in the meantime?
-- Is Helferle read-only for workouts at first, or can workouts be added and edited?
-- "Upload again": only into Helferle, or also an export back to the old app?
+- Export back to the old app?
 - Are the notes fine as they are, or should the AI sort or tag them once? That
   would send all notes to Anthropic, so it needs its own consent.
 
@@ -29,4 +31,4 @@ Not designed yet. Written down on 2026-12-13.
   distance, kcal, RPE, unit flags per set), with `exercises` (names in several languages).
 - Notes in three places: `notes` (title and text), `routine_exercise_notes`, `routine_notes`.
 - Also there: routines, plans, measurements, personal records, tags, progress photos.
-- Not known yet: the unit of the time columns (seconds or milliseconds).
+- Times are epoch seconds. Distances have no clear unit (small and large numbers, all marked metric).
