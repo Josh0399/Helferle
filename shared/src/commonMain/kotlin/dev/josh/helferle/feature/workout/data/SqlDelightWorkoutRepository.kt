@@ -20,23 +20,28 @@ class SqlDelightWorkoutRepository(
 ) : WorkoutRepository {
     private val queries = database.workoutQueries
 
-    override suspend fun loadAll(): WorkoutRows =
+    override suspend fun loadAll(): WorkoutRows = load(includeTrashed = true)
+
+    override suspend fun loadActive(): WorkoutRows = load(includeTrashed = false)
+
+    private suspend fun load(includeTrashed: Boolean): WorkoutRows =
         withContext(dispatcher) {
+            fun visible(deletedAt: Long?) = includeTrashed || deletedAt == null
             WorkoutRows(
                 exercises =
-                    queries.selectAllExercises().executeAsList().map {
+                    queries.selectAllExercises().executeAsList().filter { visible(it.deleted_at) }.map {
                         Exercise(it.id, it.source_id, it.name, it.category, it.body_parts)
                     },
                 sessions =
-                    queries.selectAllSessions().executeAsList().map {
+                    queries.selectAllSessions().executeAsList().filter { visible(it.deleted_at) }.map {
                         Session(it.id, it.source_id, it.name, it.started_at, it.ended_at)
                     },
                 sessionExercises =
-                    queries.selectAllSessionExercises().executeAsList().map {
+                    queries.selectAllSessionExercises().executeAsList().filter { visible(it.deleted_at) }.map {
                         SessionExercise(it.id, it.source_id, it.session_id, it.exercise_id, it.sort_key)
                     },
                 sets =
-                    queries.selectAllSets().executeAsList().map {
+                    queries.selectAllSets().executeAsList().filter { visible(it.deleted_at) }.map {
                         WorkoutSet(
                             id = it.id,
                             sourceId = it.source_id,
@@ -52,7 +57,7 @@ class SqlDelightWorkoutRepository(
                         )
                     },
                 notes =
-                    queries.selectAllNotes().executeAsList().map {
+                    queries.selectAllNotes().executeAsList().filter { visible(it.deleted_at) }.map {
                         val kind = NoteKind.valueOf(it.kind)
                         Note(it.id, it.source_id, kind, it.owner_id, it.title, it.body, it.noted_at)
                     },

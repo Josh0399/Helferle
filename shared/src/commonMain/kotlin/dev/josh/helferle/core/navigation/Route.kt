@@ -11,6 +11,8 @@ sealed interface Route {
 
     data object Settings : Route
 
+    data object Workout : Route
+
     data object ChatHistory : Route
 
     data object ShoppingLists : Route
@@ -25,6 +27,7 @@ sealed interface Route {
             Todo -> "todo"
             Settings -> "settings"
             ChatHistory -> "chats"
+            Workout -> "workout"
             ShoppingLists -> "shopping"
             is ShoppingList -> "$SHOPPING_LIST_PREFIX$listId"
         }
@@ -45,6 +48,10 @@ sealed interface Route {
 
                 value == "chats" -> {
                     ChatHistory
+                }
+
+                value == "workout" -> {
+                    Workout
                 }
 
                 value == "shopping" -> {

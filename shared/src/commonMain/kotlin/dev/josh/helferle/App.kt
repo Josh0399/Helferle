@@ -38,12 +38,15 @@ import dev.josh.helferle.feature.todo.domain.TodoUseCases
 import dev.josh.helferle.feature.todo.ui.TodoScreen
 import dev.josh.helferle.feature.todo.ui.TodoViewModel
 import dev.josh.helferle.feature.workout.data.SqlDelightWorkoutRepository
+import dev.josh.helferle.feature.workout.domain.WorkoutUseCases
 import dev.josh.helferle.feature.workout.strive.StriveFiles
 import dev.josh.helferle.feature.workout.strive.StriveImport
-import dev.josh.helferle.feature.workout.ui.WorkoutImportSection
 import dev.josh.helferle.feature.workout.ui.WorkoutImportViewModel
+import dev.josh.helferle.feature.workout.ui.WorkoutScreen
+import dev.josh.helferle.feature.workout.ui.WorkoutViewModel
 import helferle.shared.generated.resources.Res
 import helferle.shared.generated.resources.ic_checklist
+import helferle.shared.generated.resources.ic_fitness
 import helferle.shared.generated.resources.ic_shopping_cart
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
@@ -80,6 +83,8 @@ fun App(
             remember(
                 database,
             ) { ShoppingUseCases(SqlDelightShoppingRepository(database), RandomIdGenerator, SystemTimeProvider) }
+        val workoutRepository = remember(database) { SqlDelightWorkoutRepository(database) }
+        val workouts = remember(workoutRepository) { WorkoutUseCases(workoutRepository) }
         // Each module adds its AI tools, handlers and prompt hint here.
         val toolbox =
             remember(todos, shopping) {
@@ -127,22 +132,27 @@ fun App(
             }
 
             Route.Settings -> {
-                AiSettingsScreen(settings = aiSettings, backup = backupSettings, onBack = navigator::back) {
-                    if (striveFiles != null) {
-                        val importViewModel =
-                            viewModel {
-                                WorkoutImportViewModel(
-                                    StriveImport(
-                                        files = striveFiles,
-                                        repository = SqlDelightWorkoutRepository(database),
-                                        ids = RandomIdGenerator,
-                                        time = SystemTimeProvider,
-                                    ),
-                                )
-                            }
-                        WorkoutImportSection(importViewModel, striveFiles)
+                AiSettingsScreen(settings = aiSettings, backup = backupSettings, onBack = navigator::back)
+            }
+
+            Route.Workout -> {
+                val importViewModel =
+                    striveFiles?.let { files ->
+                        viewModel {
+                            WorkoutImportViewModel(
+                                StriveImport(files, workoutRepository, RandomIdGenerator, SystemTimeProvider),
+                            )
+                        }
                     }
-                }
+                WorkoutScreen(
+                    viewModel =
+                        viewModel {
+                            WorkoutViewModel(workouts) { Clock.System.todayIn(TimeZone.currentSystemDefault()) }
+                        },
+                    importViewModel = importViewModel,
+                    files = striveFiles,
+                    onBack = navigator::back,
+                )
             }
 
             Route.Todo -> {
@@ -188,4 +198,5 @@ private fun toolMenu(navigator: Navigator): List<FanMenuItem> =
             "Shopping",
             painterResource(Res.drawable.ic_shopping_cart),
         ) { navigator.navigate(Route.ShoppingLists) },
+        FanMenuItem("Workout", painterResource(Res.drawable.ic_fitness)) { navigator.navigate(Route.Workout) },
     )

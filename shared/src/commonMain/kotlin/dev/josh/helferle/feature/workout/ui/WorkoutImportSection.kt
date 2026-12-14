@@ -2,12 +2,12 @@ package dev.josh.helferle.feature.workout.ui
 
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.josh.helferle.feature.workout.strive.ImportSummary
@@ -20,17 +20,18 @@ private const val OVERWRITE_NOTICE =
     "Workouts and notes from an earlier import get the values of this file again, " +
         "so changes you made to them here are lost. Deleted entries stay in the trash."
 
-/** The import block on the settings screen, until workouts have their own screen. */
+/** The import block of the workout screen. */
 @Composable
 fun WorkoutImportSection(
     viewModel: WorkoutImportViewModel,
     files: StriveFiles,
+    onImported: () -> Unit,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val pickFile = files.rememberPicker(viewModel::filePicked)
 
-    HorizontalDivider()
-    Text("Workout data", style = MaterialTheme.typography.titleMedium)
+    LaunchedEffect(state is ImportState.Done) { if (state is ImportState.Done) onImported() }
+
     Text(IMPORT_NOTICE, style = MaterialTheme.typography.bodyMedium)
     OutlinedButton(onClick = pickFile, enabled = state != ImportState.Running) { Text("Import Strive backup") }
 
