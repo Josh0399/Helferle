@@ -8,7 +8,9 @@ import kotlin.test.assertTrue
 class NavigatorTest {
     @Test
     fun routesSurviveEncodeAndDecode() {
-        listOf(Route.Start, Route.Todo, Route.Workout, Route.ShoppingLists, Route.ShoppingList("3f2a-uuid")).forEach { route ->
+        val routes =
+            listOf(Route.Start, Route.Todo, Route.Workout, Route.ShoppingLists, Route.ShoppingList("3f2a-uuid"))
+        routes.forEach { route ->
             assertEquals(route, Route.decode(route.encode()))
         }
     }

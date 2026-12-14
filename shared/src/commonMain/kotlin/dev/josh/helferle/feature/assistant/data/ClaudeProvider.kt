@@ -25,6 +25,7 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.add
+import kotlinx.serialization.json.addJsonObject
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
@@ -98,7 +99,8 @@ class ClaudeProvider(
             put("name", tool.name)
             put("description", tool.description)
             put("input_schema", tool.inputSchema)
-            put("strict", true)
+            if (tool.strict) put("strict", true)
+            if (tool.deferred) put("defer_loading", true)
         }
 
     private fun messageJson(message: LlmMessage): JsonObject =
@@ -125,7 +127,18 @@ class ClaudeProvider(
                                     buildJsonObject {
                                         put("type", "tool_result")
                                         put("tool_use_id", result.callId)
-                                        put("content", result.content)
+                                        if (result.loadedTools.isEmpty()) {
+                                            put("content", result.content)
+                                        } else {
+                                            putJsonArray("content") {
+                                                result.loadedTools.forEach { name ->
+                                                    addJsonObject {
+                                                        put("type", "tool_reference")
+                                                        put("tool_name", name)
+                                                    }
+                                                }
+                                            }
+                                        }
                                         if (result.isError) put("is_error", true)
                                     },
                                 )

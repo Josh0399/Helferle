@@ -38,6 +38,7 @@ private class FakeSettings(
     override var apiKey: String? = "key",
 ) : AiSettings {
     override var dataAccess = false
+    override var workoutAccess = false
     override var autoMode = false
     override var maxActions = 5
     override var maxToolRounds = 4

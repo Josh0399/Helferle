@@ -37,6 +37,8 @@ data class ToolResult(
     val callId: String,
     val content: String,
     val isError: Boolean = false,
+    /** Names of deferred tools this result makes usable; [content] is not sent then. */
+    val loadedTools: List<String> = emptyList(),
 )
 
 data class LlmRequest(
