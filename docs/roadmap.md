@@ -11,7 +11,8 @@ Order of phases. Each phase is one small, shippable step. Sizes are not estimate
    - Definition of done (4b): AI off by default; user can switch it on and see what is sent; a todo or shopping change proposed by the AI is saved only after the user confirms, unless auto mode is on; no AI hard deletes; unit tests for tool calls with a fake provider.
 5. **Bugfixes and improvements (next).** Small window before the next feature: render Markdown in the
    chat, copy messages as raw text, send better history to the AI, show large amounts in kg and L,
-   reorder todos by drag and drop, a chat input that fits longer messages.
+   todos grouped by priority, drag and drop reordering for todos and shopping items, a chat input
+   that fits longer messages.
    Details: `docs/ideas/fixes-window.md`.
 6. **Workout import.** Read the existing workout database, mainly workouts and notes, and make
    them searchable for the user and the AI. Idea: `docs/ideas/workout-import.md`.

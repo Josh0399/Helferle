@@ -47,15 +47,25 @@ With tool calls etc., the chat history sent to the model fills up and context ge
 
 Added while doing it: plus and minus step by 100 for g and ml.
 
-## 5. Todos: reorder by drag and drop
+## 5. Todos: priority groups and drag and drop
 
-- [ ] Todos can be moved by dragging them.
+- [ ] Todos are grouped by priority, with a small separator between the groups.
+- [ ] Inside a group, todos can be reordered by dragging.
+- [ ] A group can be sorted by date instead.
+- [ ] The manual order is saved.
+
+**Done when:** a moved todo is still in its new place in its group after an app restart.
+
+Needs a schema migration.
+
+## 5b. Shopping list: reorder by drag and drop
+
+- [ ] Items can be reordered by dragging.
 - [ ] The order is saved.
 
-**Done when:** a moved todo is still in its new place after an app restart.
+**Done when:** a moved item is still in its new place after an app restart.
 
-**Open question:** the list is sorted by due date, time, priority and age. How does a manual order
-fit with that? Needs a schema migration.
+Needs a schema migration.
 
 ## 6. Chat input: room for longer messages
 
