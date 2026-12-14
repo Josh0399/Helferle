@@ -3,6 +3,7 @@ package dev.josh.helferle.feature.workout.strive
 import android.content.Context
 import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
+import android.database.sqlite.SQLiteException
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -34,13 +35,17 @@ class AndroidStriveFiles(
             try {
                 val input = requireNotNull(context.contentResolver.openInputStream(Uri.parse(file)))
                 input.use { source -> copy.outputStream().use { source.copyTo(it) } }
-                // A file that is no database at all fails on the first query.
-                SQLiteDatabase
-                    .openDatabase(
-                        copy.path,
-                        null,
-                        SQLiteDatabase.OPEN_READONLY or SQLiteDatabase.NO_LOCALIZED_COLLATORS,
-                    ).use { block(CursorSourceDatabase(it)) }
+                // A file that is no database at all fails here or on the first query.
+                try {
+                    SQLiteDatabase
+                        .openDatabase(
+                            copy.path,
+                            null,
+                            SQLiteDatabase.OPEN_READONLY or SQLiteDatabase.NO_LOCALIZED_COLLATORS,
+                        ).use { block(CursorSourceDatabase(it)) }
+                } catch (_: SQLiteException) {
+                    throw NotAStriveBackupException()
+                }
             } finally {
                 SQLiteDatabase.deleteDatabase(copy)
             }

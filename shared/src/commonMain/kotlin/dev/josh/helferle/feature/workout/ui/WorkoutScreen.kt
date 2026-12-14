@@ -5,14 +5,14 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -61,25 +61,29 @@ fun WorkoutScreen(
         topBar = { TopAppBar(title = { Text("Workout") }, navigationIcon = { BackButton(onBack) }) },
     ) { innerPadding ->
         val data = overview ?: return@Scaffold
-        LazyColumn(
-            modifier = Modifier.fillMaxSize().padding(innerPadding),
-            contentPadding = PaddingValues(16.dp),
+        // Not lazy on purpose: the import's dialog and file picker live in its card, and a lazy list
+        // drops cards that are off screen, for example after turning the phone.
+        Column(
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+                    .verticalScroll(rememberScrollState())
+                    .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             if (data.isEmpty) {
-                item { EmptyHint() }
+                EmptyHint()
             } else {
-                item { StatRow(data) }
-                item { Rhythm(data.perWeek) }
-                if (data.latest.isNotEmpty()) item { LatestSessions(data.latest) }
-                if (data.topExercises.isNotEmpty()) item { TopExercises(data.topExercises) }
-                if (data.latestNotes.isNotEmpty()) item { LatestNotes(data.latestNotes, data.noteCount) }
+                StatRow(data)
+                Rhythm(data.perWeek)
+                if (data.latest.isNotEmpty()) LatestSessions(data.latest)
+                if (data.topExercises.isNotEmpty()) TopExercises(data.topExercises)
+                if (data.latestNotes.isNotEmpty()) LatestNotes(data.latestNotes, data.noteCount)
             }
             if (importViewModel != null && files != null) {
-                item {
-                    Section("Import") {
-                        WorkoutImportSection(importViewModel, files, onImported = viewModel::refresh)
-                    }
+                Section("Import") {
+                    WorkoutImportSection(importViewModel, files, onImported = viewModel::refresh)
                 }
             }
         }

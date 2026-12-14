@@ -25,8 +25,12 @@ class StriveImport(
     /** True if an earlier import left rows that a new one would overwrite. */
     suspend fun wouldOverwrite(): Boolean = repository.hasImportedRows()
 
-    suspend fun import(file: String): ImportSummary {
-        val strive = files.read(file) { it.readStrive() }
+    /** Reads the file and stores nothing. Throws [NotAStriveBackupException] for any other file. */
+    suspend fun read(file: String): StriveData = files.read(file) { it.readStrive() }
+
+    suspend fun import(file: String): ImportSummary = store(read(file))
+
+    suspend fun store(strive: StriveData): ImportSummary {
         val changes = mergeStrive(strive, repository.loadAll(), ids)
         repository.save(changes.inserts, changes.updates, time.nowMillis())
         return ImportSummary(

@@ -156,6 +156,6 @@ private fun FanMenuButton(
     }
 }
 
-private val RADIUS = 112.dp
+private val RADIUS = 168.dp // wide enough that the labels of neighbours stay apart
 private const val SCRIM_ALPHA = 0.32f
 private const val OPEN_ROTATION = 45f

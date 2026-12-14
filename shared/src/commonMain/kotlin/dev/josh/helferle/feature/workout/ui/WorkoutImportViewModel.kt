@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.josh.helferle.feature.workout.strive.ImportSummary
 import dev.josh.helferle.feature.workout.strive.NotAStriveBackupException
+import dev.josh.helferle.feature.workout.strive.StriveData
 import dev.josh.helferle.feature.workout.strive.StriveImport
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -14,9 +15,9 @@ import kotlinx.coroutines.launch
 sealed interface ImportState {
     data object Idle : ImportState
 
-    /** A file is picked, but the user still has to agree to overwriting. */
+    /** A backup is read, but the user still has to agree to overwriting. */
     data class Confirm(
-        val file: String,
+        val data: StriveData,
     ) : ImportState
 
     data object Running : ImportState
@@ -38,37 +39,40 @@ class WorkoutImportViewModel(
 
     fun filePicked(file: String?) {
         if (file == null || mutableState.value == ImportState.Running) return
-        mutableState.value = ImportState.Running
-        viewModelScope.launch {
+        attempt {
+            // Read first, so a wrong file is rejected before the user is asked anything.
+            val data = striveImport.read(file)
             if (striveImport.wouldOverwrite()) {
-                mutableState.value = ImportState.Confirm(file)
+                ImportState.Confirm(data)
             } else {
-                run(file)
+                ImportState.Done(striveImport.store(data))
             }
         }
     }
 
     fun confirm() {
         val confirm = mutableState.value as? ImportState.Confirm ?: return
-        mutableState.value = ImportState.Running
-        viewModelScope.launch { run(confirm.file) }
+        attempt { ImportState.Done(striveImport.store(confirm.data)) }
     }
 
     fun cancel() {
         mutableState.value = ImportState.Idle
     }
 
-    private suspend fun run(file: String) {
-        mutableState.value =
-            try {
-                ImportState.Done(striveImport.import(file))
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: NotAStriveBackupException) {
-                ImportState.Failed("This file is not a Strive backup.")
-            } catch (_: Exception) {
-                // The import is one transaction, so a failure leaves the data as it was.
-                ImportState.Failed("The file could not be imported. Nothing was changed.")
-            }
+    private fun attempt(step: suspend () -> ImportState) {
+        mutableState.value = ImportState.Running
+        viewModelScope.launch {
+            mutableState.value =
+                try {
+                    step()
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: NotAStriveBackupException) {
+                    ImportState.Failed("This file is not a Strive backup.")
+                } catch (_: Exception) {
+                    // Storing is one transaction, so a failure leaves the data as it was.
+                    ImportState.Failed("The file could not be imported. Nothing was changed.")
+                }
+        }
     }
 }

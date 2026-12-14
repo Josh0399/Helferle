@@ -15,11 +15,19 @@ import dev.josh.helferle.feature.workout.strive.SourceDatabase
 import dev.josh.helferle.feature.workout.strive.SourceRow
 import dev.josh.helferle.feature.workout.strive.StriveFiles
 import dev.josh.helferle.feature.workout.strive.StriveImport
+import dev.josh.helferle.feature.workout.ui.ImportState
+import dev.josh.helferle.feature.workout.ui.WorkoutImportViewModel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 /** A made-up backup with the table layout of Strive, reduced to the columns that are read. */
@@ -206,6 +214,28 @@ class StriveImportTest {
             assertFailsWith<NotAStriveBackupException> { import.import("file") }
 
             assertEquals(WorkoutRows(), repository.loadAll())
+        }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun aWrongFileIsRejectedWithoutAskingToOverwrite() =
+        runTest {
+            val dispatcher = UnconfinedTestDispatcher(testScheduler)
+            Dispatchers.setMain(dispatcher)
+            try {
+                val repository = SqlDelightWorkoutRepository(HelferleDatabase(driver), dispatcher)
+                val own = Session("old", "strive-id", "Imported before", 1, null)
+                repository.save(WorkoutRows(sessions = listOf(own)), WorkoutRows(), now = 1)
+                backup.execute("CREATE TABLE something (id TEXT)")
+                val viewModel =
+                    WorkoutImportViewModel(StriveImport(backup, repository, IdGenerator { "x" }, TimeProvider { 1 }))
+
+                viewModel.filePicked("photo.jpg")
+
+                assertIs<ImportState.Failed>(viewModel.state.value)
+            } finally {
+                Dispatchers.resetMain()
+            }
         }
 
     private fun deletedAtOfSession(): Long? =
