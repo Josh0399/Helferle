@@ -65,11 +65,11 @@ Needs a schema migration.
 
 ## 5b. Shopping list: reorder by drag and drop
 
-- [ ] Items can be reordered by dragging.
-- [ ] The order is saved.
-- [ ] A new item lands at the bottom.
-- [ ] Checked items stay at the bottom and cannot be dragged.
-- [ ] With the checked section open, checking an item does not scroll the view along with it.
+- [x] Items can be reordered by dragging.
+- [x] The order is saved.
+- [x] A new item lands at the bottom.
+- [x] Checked items stay at the bottom and cannot be dragged.
+- [x] With the checked section open, checking an item does not scroll the view along with it.
 
 **Done when:** a moved item is still in its new place after an app restart.
 

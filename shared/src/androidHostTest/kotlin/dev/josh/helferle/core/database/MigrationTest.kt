@@ -93,6 +93,7 @@ class MigrationTest {
             HelferleDatabase.Schema.migrate(driver, oldVersion = 2, newVersion = 3)
 
             assertEquals(listOf("shopping_item", "shopping_list", "todo"), tableNames())
+            HelferleDatabase.Schema.migrate(driver, oldVersion = 3, newVersion = HelferleDatabase.Schema.version)
             val database = HelferleDatabase(driver)
             assertEquals(
                 "Pay rent",
@@ -140,12 +141,27 @@ class MigrationTest {
             )
 
             HelferleDatabase.Schema.migrate(driver, oldVersion = 4, newVersion = 5)
-            assertEquals(5L, HelferleDatabase.Schema.version)
 
             val chats = SqlDelightChatRepository(database)
             chats.insertChat("c", "Dinner", now = 1)
             chats.insertMessage("c", ChatMessage("m", "Dinner?", true, MessageOrigin.AI), now = 2)
             assertEquals("Dinner?", chats.loadMessages("c").single().text)
+        }
+
+    @Test
+    fun version5To6KeepsTheOrderOfShoppingItems() =
+        runTest {
+            createVersion1()
+            HelferleDatabase.Schema.migrate(driver, oldVersion = 1, newVersion = 5)
+            execute("INSERT INTO shopping_list (id, name, created_at, updated_at) VALUES ('l', 'Weekly', 1, 1)")
+            listOf("'b', 'l', 'Bread', 3, 3", "'a', 'l', 'Milk', 2, 2").forEach {
+                execute("INSERT INTO shopping_item (id, list_id, name, created_at, updated_at) VALUES ($it)")
+            }
+
+            HelferleDatabase.Schema.migrate(driver, oldVersion = 5, newVersion = 6)
+
+            val shopping = SqlDelightShoppingRepository(HelferleDatabase(driver))
+            assertEquals(listOf("Milk", "Bread"), shopping.observeItems("l").first().map { it.name })
         }
 
     @Test

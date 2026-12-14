@@ -4,13 +4,16 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
@@ -35,6 +38,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -48,12 +52,17 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.josh.helferle.core.ui.BackButton
 import dev.josh.helferle.core.ui.CenteredBox
 import dev.josh.helferle.core.ui.CollapsibleHeader
+import dev.josh.helferle.core.ui.DRAG_HANDLE_WIDTH
+import dev.josh.helferle.core.ui.DragHandle
 import dev.josh.helferle.core.ui.EmptyState
+import dev.josh.helferle.core.ui.KeepScrollPosition
+import dev.josh.helferle.core.ui.Lifted
 import dev.josh.helferle.core.ui.QuickAddField
 import dev.josh.helferle.core.ui.SwipeToTrashBox
 import dev.josh.helferle.core.ui.TrashButton
 import dev.josh.helferle.core.ui.TrashEntry
 import dev.josh.helferle.core.ui.TrashSheet
+import dev.josh.helferle.core.ui.rememberDragOrder
 import dev.josh.helferle.feature.shopping.domain.ShoppingItem
 import dev.josh.helferle.feature.shopping.domain.ShoppingItemDraft
 import dev.josh.helferle.feature.shopping.domain.ShoppingUnit
@@ -66,6 +75,8 @@ import helferle.shared.generated.resources.ic_remove
 import helferle.shared.generated.resources.ic_shopping_cart
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.painterResource
+import sh.calvin.reorderable.ReorderableItem
+import sh.calvin.reorderable.rememberReorderableLazyListState
 
 /**
  * One shopping list. Checked items move to "In cart". "Shopping done" clears the list: all items, checked
@@ -109,6 +120,7 @@ fun ShoppingListScreen(
         onRestore = { viewModel.restore(listOf(it)) },
         onDeleteForever = viewModel::deleteForever,
         onEmptyTrash = viewModel::emptyTrash,
+        onMove = viewModel::move,
     )
 }
 
@@ -127,12 +139,22 @@ private fun ShoppingListContent(
     onRestore: (String) -> Unit,
     onDeleteForever: (String) -> Unit,
     onEmptyTrash: () -> Unit,
+    onMove: (id: String, afterId: String?) -> Unit,
 ) {
     var editor by remember { mutableStateOf<ShoppingItem?>(null) }
     var showTrash by rememberSaveable { mutableStateOf(false) }
     var showCart by rememberSaveable { mutableStateOf(true) }
     var confirmClear by rememberSaveable { mutableStateOf(false) }
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+
+    val listState = rememberLazyListState()
+    val order = rememberDragOrder(state.open) { it.id }
+    val reorderState = rememberReorderableLazyListState(listState) { from, to -> order.move(from.key, to.key) }
+    // Read through state, so a drag that started before an update still drops into the current list.
+    val drop by rememberUpdatedState { id: String ->
+        if (order.rows != state.open) onMove(id, order.idAbove(id))
+    }
+    KeepScrollPosition(listState, key = state.checked.map { it.id })
 
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
@@ -182,11 +204,25 @@ private fun ShoppingListContent(
                         EmptyState(title = "Nothing to buy", text = "Add your first item above.")
                     } else {
                         LazyColumn(
+                            state = listState,
                             modifier = Modifier.fillMaxSize(),
                             // Room at the bottom so the "Shopping done" button never covers the last row.
                             contentPadding = PaddingValues(bottom = 96.dp),
                         ) {
-                            shoppingItems(state.open, onCheckedChange, onChangeQuantity, onDelete) { editor = it }
+                            items(order.rows, key = { it.id }) { item ->
+                                ReorderableItem(reorderState, key = item.id) { isDragging ->
+                                    Lifted(isDragging) {
+                                        ItemRow(
+                                            item = item,
+                                            onCheckedChange = { onCheckedChange(item.id, it) },
+                                            onChangeQuantity = { onChangeQuantity(item.id, it) },
+                                            onClick = { editor = item },
+                                            onDelete = { onDelete(item) },
+                                            dragHandle = { DragHandle(item.name, onDragStopped = { drop(item.id) }) },
+                                        )
+                                    }
+                                }
+                            }
                             if (state.checked.isNotEmpty()) {
                                 item(key = "cart-header") {
                                     CollapsibleHeader(
@@ -274,6 +310,8 @@ private fun ItemRow(
     onClick: () -> Unit,
     onDelete: () -> Unit,
     modifier: Modifier = Modifier,
+    /** Only open items can be dragged; the others leave the space empty to stay aligned. */
+    dragHandle: @Composable () -> Unit = { Spacer(Modifier.width(DRAG_HANDLE_WIDTH)) },
 ) {
     val colors = MaterialTheme.colorScheme
     val textColor = if (item.checked) colors.onSurfaceVariant else colors.onSurface
@@ -281,7 +319,12 @@ private fun ItemRow(
         ListItem(
             modifier = Modifier.clickable(onClick = onClick),
             colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surface),
-            leadingContent = { Checkbox(checked = item.checked, onCheckedChange = onCheckedChange) },
+            leadingContent = {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    dragHandle()
+                    Checkbox(checked = item.checked, onCheckedChange = onCheckedChange)
+                }
+            },
             trailingContent = {
                 if (item.checked) {
                     AmountText(item)

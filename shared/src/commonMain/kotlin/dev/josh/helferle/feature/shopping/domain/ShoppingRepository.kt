@@ -39,6 +39,15 @@ interface ShoppingRepository {
 
     fun observeDeletedItems(listId: String): Flow<List<ShoppingItem>>
 
+    /** Every item of a list, trashed ones too, in manual order. */
+    suspend fun loadAllItems(listId: String): List<ShoppingItem>
+
+    /** Writes new positions (item id to sort key) in one go. */
+    suspend fun setSortKeys(
+        keys: Map<String, Double>,
+        now: Long,
+    )
+
     suspend fun insertItem(
         id: String,
         listId: String,
