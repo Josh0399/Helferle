@@ -20,7 +20,7 @@ Builds, tests and the Android app were run locally (emulator, API 37). iOS was n
 - **Branch `feature/agent-shopping` (merged, PR #16):** shopping memory (ADR 0018) and AI tools for shopping lists.
 - **Branch `feature/backup-setting` (merged, PR #17):** cloud backup is a setting, off by default (ADR 0019), checked with `bmgr` on the emulator. The typed chat message is kept when leaving the start screen.
 - **Fix window (roadmap phase 5, merged, PR #19 and #20):** kg/L display, multi-line chat input, rendered Markdown, last 10 turns to the model (ADR 0020), drag and drop for shopping items (schema v6), priority groups for todos (schema v7). Device test not reported yet.
-- **Branch `feature/workout-import` (roadmap phase 6, not merged):** workout tables (schema v8, `7.sqm`), Strive backup import (ADR 0021), a Workout tool in the fan menu with an overview and the import, five read-only AI tools with their own consent, and modules loaded per message (ADR 0022). Import checked against the sample backup in a temporary test. Neither the screen nor the new AI requests have been run on a device or against the API.
+- **Branch `feature/workout-import` (roadmap phase 6, in review):** workout tables (schema v8, `7.sqm`), Strive backup import (ADR 0021), a Workout tool in the fan menu with an overview and the import, five read-only AI tools with their own consent, and modules loaded per message (ADR 0022). Import checked against the sample backup in a temporary test. Josh tested the import, the screen and the chat on a device on 2026-12-14: passed.
 - **Not started:** calendar, cookbook, food, workout browsing and editing, sync, encryption (postponed on purpose, ADR 0007).
 
 ## 2. Repo layout (master)
@@ -89,7 +89,6 @@ Builds, tests and the Android app were run locally (emulator, API 37). iOS was n
 
 
 ## 7. Suggested next steps
-0. Device test of the fix window, the workout import, the Workout screen and the chat with tools.
 1. Later shopping extensions (`docs/roadmap.md`, phase 7). Possible cost step: prompt caching.
 2. Check iOS on a Mac when one is available.
 3. Optional todo polish: localization via compose resources, app theme, ViewModel tests.

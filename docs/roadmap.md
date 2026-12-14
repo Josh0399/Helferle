@@ -14,7 +14,7 @@ Order of phases. Each phase is one small, shippable step. Sizes are not estimate
    todos grouped by priority, drag and drop reordering for todos and shopping items, a chat input
    that fits longer messages.
    Details: `docs/ideas/fixes-window.md`.
-6. **Workouts (built, device testing open).** Import of a Strive backup (ADR 0021), a Workout tool
+6. **Workouts (done).** Import of a Strive backup (ADR 0021), a Workout tool
    with an overview, and read access for the AI (ADR 0022). Idea: `docs/ideas/workout-import.md`.
    Browsing, editing, routines and plans were dropped from this phase on 2026-12-14.
 7. **Later shopping extensions.**
