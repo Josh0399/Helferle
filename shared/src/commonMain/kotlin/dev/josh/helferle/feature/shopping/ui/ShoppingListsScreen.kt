@@ -123,7 +123,7 @@ private fun ShoppingListsContent(
             LargeTopAppBar(
                 title = { Text("Shopping") },
                 navigationIcon = { BackButton(onBack) },
-                actions = { TrashButton(count = state.trash.size, onClick = { showTrash = true }) },
+                actions = { TrashButton(onClick = { showTrash = true }) },
                 scrollBehavior = scrollBehavior,
             )
         },

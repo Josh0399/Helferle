@@ -162,7 +162,7 @@ private fun ShoppingListContent(
             LargeTopAppBar(
                 title = { Text(state.list?.name.orEmpty(), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 navigationIcon = { BackButton(onBack) },
-                actions = { TrashButton(count = state.trash.size, onClick = { showTrash = true }) },
+                actions = { TrashButton(onClick = { showTrash = true }) },
                 scrollBehavior = scrollBehavior,
             )
         },

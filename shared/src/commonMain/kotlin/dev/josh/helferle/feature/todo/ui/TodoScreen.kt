@@ -163,7 +163,7 @@ private fun TodoContent(
                             )
                         },
                     )
-                    TrashButton(count = state.trash.size, onClick = { showTrash = true })
+                    TrashButton(onClick = { showTrash = true })
                 },
                 scrollBehavior = scrollBehavior,
             )
