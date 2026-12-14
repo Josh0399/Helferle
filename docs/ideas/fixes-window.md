@@ -4,14 +4,14 @@ A small window before the workout import. Added on 2026-12-14.
 
 ## 1. Agent chat: copy text as raw text
 
-- [ ] Text in the agent chat can be copied.
-- [ ] Copying gives the raw Markdown source, not the rendered text.
+- [x] Text in the agent chat can be copied.
+- [x] Copying gives the raw Markdown source, not the rendered text.
 
 **Done when:** pasting a copied message into a text editor shows the original Markdown.
 
 ## 2. Agent chat: render Markdown
 
-- [ ] Messages are displayed as rendered Markdown (headings, lists, bold, code, tables).
+- [x] Messages are displayed as rendered Markdown (headings, lists, bold, code, tables).
 
 **Done when:** no raw `**`, `#` or `-` syntax is visible in formatted messages.
 
@@ -19,7 +19,7 @@ A small window before the workout import. Added on 2026-12-14.
 
 With tool calls etc., the chat history sent to the model fills up and context gets lost fast.
 
-- [ ] Rework what is sent to the model with each request (currently ADR 0015).
+- [x] Rework what is sent to the model with each request (now ADR 0020).
 
 **Possible approach:**
 
@@ -33,9 +33,9 @@ With tool calls etc., the chat history sent to the model fills up and context ge
 
 ## 4. Units: switch to kg / L
 
-- [ ] More than 1000 g is shown in kg.
-- [ ] More than 1000 ml is shown in L.
-- [ ] Converted values are rounded to the nearest 100 g / 100 ml.
+- [x] More than 1000 g is shown in kg.
+- [x] More than 1000 ml is shown in L.
+- [x] Converted values are rounded to the nearest 100 g / 100 ml.
 
 | Stored | Shown |
 |---|---|
@@ -49,10 +49,15 @@ Added while doing it: plus and minus step by 100 for g and ml.
 
 ## 5. Todos: priority groups and drag and drop
 
-- [ ] Todos are grouped by priority, with a small separator between the groups.
-- [ ] Inside a group, todos can be reordered by dragging.
-- [ ] A group can be sorted by date instead.
-- [ ] The manual order is saved.
+- [x] Todos are grouped by priority, with a small separator between the groups.
+- [x] Inside a group, todos can be reordered by dragging.
+- [x] A group can be sorted by date instead.
+- [x] The manual order is saved.
+- [x] Dragging stays inside the priority group; the priority changes only in the editor.
+- [x] One switch sorts every group by date. The manual order is kept for switching back.
+- [x] A new todo lands at the bottom of its group.
+- [x] Completed todos stay at the bottom and cannot be dragged.
+- [x] With the completed section open, completing a todo does not scroll the view along with it.
 
 **Done when:** a moved todo is still in its new place in its group after an app restart.
 
@@ -60,8 +65,11 @@ Needs a schema migration.
 
 ## 5b. Shopping list: reorder by drag and drop
 
-- [ ] Items can be reordered by dragging.
-- [ ] The order is saved.
+- [x] Items can be reordered by dragging.
+- [x] The order is saved.
+- [x] A new item lands at the bottom.
+- [x] Checked items stay at the bottom and cannot be dragged.
+- [x] With the checked section open, checking an item does not scroll the view along with it.
 
 **Done when:** a moved item is still in its new place after an app restart.
 
@@ -69,7 +77,7 @@ Needs a schema migration.
 
 ## 6. Chat input: room for longer messages
 
-- [ ] The "Ask Helferle" field grows over several lines for longer text (currently one line).
-- [ ] Tapping into the field puts the cursor at the end of the text.
+- [x] The "Ask Helferle" field grows over several lines for longer text (currently one line).
+- [x] Tapping into the field puts the cursor at the end of the text.
 
 **Done when:** a long message is fully readable while typing, and typing after a tap continues at the end.

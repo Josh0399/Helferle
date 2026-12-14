@@ -216,6 +216,51 @@ class AgentRunnerTest {
             assertEquals(emptyList(), provider.requests.single().tools)
         }
 
+    /** One request with three changes in it, followed by a new message. */
+    private suspend fun sentHistory(dataAccess: Boolean): List<String> {
+        val card = ActionCard("change", JsonObject(emptyMap()), ActionStatus.DONE)
+
+        fun typed(
+            text: String,
+            fromUser: Boolean,
+        ) = ChatMessage(text, text, fromUser, MessageOrigin.AI)
+
+        fun change(name: String) = ChatMessage(name, name, false, MessageOrigin.ACTION, card)
+
+        val provider = ScriptedProvider(answer)
+        val chat =
+            listOf(
+                typed("add three", true),
+                change("Add a"),
+                change("Add b"),
+                change("Add c"),
+                typed("done", false),
+                typed("thanks", true),
+            )
+        AgentRunner(provider, toolbox, Settings(dataAccess = dataAccess)) { LocalDateTime(2026, 12, 13, 9, 0) }
+            .run(chat)
+
+        return provider.requests
+            .single()
+            .messages
+            .filterIsInstance<LlmMessage.Chat>()
+            .map { it.text }
+    }
+
+    @Test
+    fun theChangesOfOneAnswerAreSentAsOneRecord() =
+        runTest {
+            val record = "[Add a: done; Add b: done; Add c: done]"
+
+            assertEquals(listOf("add three", record, "done", "thanks"), sentHistory(dataAccess = true))
+        }
+
+    @Test
+    fun withoutAccessNoRecordIsSent() =
+        runTest {
+            assertEquals(listOf("add three", "done", "thanks"), sentHistory(dataAccess = false))
+        }
+
     @Test
     fun confirmAllOnlyCoversTheLatestAnswer() {
         val open = ActionCard("change", JsonObject(emptyMap()), ActionStatus.OPEN)

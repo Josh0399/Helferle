@@ -10,8 +10,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -24,33 +22,48 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.josh.helferle.core.ui.FanMenu
 import dev.josh.helferle.core.ui.FanMenuItem
 import dev.josh.helferle.feature.assistant.domain.ChatMessage
-import dev.josh.helferle.feature.assistant.domain.MessageOrigin
 import dev.josh.helferle.feature.assistant.domain.openCardsOfLastAnswer
 import helferle.shared.generated.resources.Res
 import helferle.shared.generated.resources.ic_history
 import helferle.shared.generated.resources.ic_new_chat
 import helferle.shared.generated.resources.ic_send
 import helferle.shared.generated.resources.ic_settings
-import helferle.shared.generated.resources.ic_sparkle_off
+import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.painterResource
+
+/** The chat input grows up to this many lines, then scrolls. */
+private const val CHAT_INPUT_MAX_LINES = 5
 
 /** What the buttons on a card do, by message id. */
 private class CardActions(
@@ -84,6 +97,8 @@ fun StartScreen(
     }
 }
 
+// The replacement, LocalClipboard, needs platform code to build a clip; plain text does not warrant that.
+@Suppress("DEPRECATION")
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun StartContent(
@@ -98,7 +113,19 @@ private fun StartContent(
     onOpenSettings: () -> Unit,
 ) {
     val messages = state.messages
+    val clipboard = LocalClipboardManager.current
+    val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    val copy: (String) -> Unit = { text ->
+        clipboard.setText(AnnotatedString(text))
+        scope.launch {
+            snackbarHostState.currentSnackbarData?.dismiss()
+            snackbarHostState.showSnackbar("Copied", duration = SnackbarDuration.Short)
+        }
+    }
     Scaffold(
+        // Above the input row, so it never covers what is being typed.
+        snackbarHost = { SnackbarHost(snackbarHostState, Modifier.imePadding().padding(bottom = 88.dp)) },
         topBar = {
             TopAppBar(
                 title = { Text("Helferle") },
@@ -128,7 +155,12 @@ private fun StartContent(
             if (messages.isEmpty()) {
                 Greeting(modifier = Modifier.weight(1f))
             } else {
-                MessageList(messages = messages, cardActions = cardActions, modifier = Modifier.weight(1f))
+                MessageList(
+                    messages = messages,
+                    cardActions = cardActions,
+                    onCopy = copy,
+                    modifier = Modifier.weight(1f),
+                )
             }
             val openCards = openCardsOfLastAnswer(messages).size
             if (openCards > 1) {
@@ -155,6 +187,7 @@ private fun StartContent(
 private fun MessageList(
     messages: List<ChatMessage>,
     cardActions: CardActions,
+    onCopy: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val listState = rememberLazyListState()
@@ -170,7 +203,7 @@ private fun MessageList(
         items(messages, key = { it.id }) { message ->
             val card = message.card
             if (card == null) {
-                MessageBubble(message)
+                MessageBubble(message, onCopy = onCopy)
             } else {
                 ActionCardBubble(
                     summary = message.text,
@@ -179,40 +212,6 @@ private fun MessageList(
                     onDiscard = { cardActions.discard(message.id) },
                     onUndo = { cardActions.undo(message.id) },
                 )
-            }
-        }
-    }
-}
-
-@Composable
-private fun MessageBubble(message: ChatMessage) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = if (message.fromUser) Arrangement.End else Arrangement.Start,
-    ) {
-        Surface(
-            shape = MaterialTheme.shapes.large,
-            color =
-                if (message.fromUser) {
-                    MaterialTheme.colorScheme.primaryContainer
-                } else {
-                    MaterialTheme.colorScheme.surfaceContainerHigh
-                },
-            modifier = Modifier.widthIn(max = 280.dp),
-        ) {
-            Column(
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                horizontalAlignment = Alignment.End,
-            ) {
-                Text(text = message.text, style = MaterialTheme.typography.bodyLarge)
-                if (message.origin == MessageOrigin.LOCAL) {
-                    Icon(
-                        painter = painterResource(Res.drawable.ic_sparkle_off),
-                        contentDescription = "Sent while AI was off",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(14.dp),
-                    )
-                }
             }
         }
     }
@@ -230,26 +229,51 @@ private fun ChatInput(
         onSend(text)
         onTextChange("")
     }
+    var field by remember { mutableStateOf(TextFieldValue(text, TextRange(text.length))) }
+    // The draft can change from outside (cleared after sending); the field then follows it.
+    val value = if (field.text == text) field else TextFieldValue(text, TextRange(text.length))
+    var focused by remember { mutableStateOf(false) }
+    // Runs after the tap that gave focus has placed its cursor, so the end position wins.
+    // Later taps keep the cursor where the finger is.
+    LaunchedEffect(focused) {
+        if (focused) field = field.copy(selection = TextRange(field.text.length))
+    }
     Row(
         modifier = modifier,
-        verticalAlignment = Alignment.CenterVertically,
+        verticalAlignment = Alignment.Bottom,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        OutlinedTextField(
-            value = text,
-            onValueChange = onTextChange,
+        TextField(
+            value = value,
+            onValueChange = {
+                field = it
+                onTextChange(it.text)
+            },
             placeholder = { Text("Ask Helferle") },
-            singleLine = true,
+            maxLines = CHAT_INPUT_MAX_LINES,
+            // A filled pill without the underline, in the same colour as the answer bubbles.
             shape = MaterialTheme.shapes.extraLarge,
+            colors =
+                TextFieldDefaults.colors(
+                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    focusedIndicatorColor = Color.Transparent,
+                    unfocusedIndicatorColor = Color.Transparent,
+                ),
             keyboardOptions =
                 KeyboardOptions(
                     capitalization = KeyboardCapitalization.Sentences,
                     imeAction = ImeAction.Send,
                 ),
             keyboardActions = KeyboardActions(onSend = { if (canSend && text.isNotBlank()) send() }),
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.weight(1f).onFocusChanged { focused = it.isFocused },
         )
-        FilledIconButton(onClick = send, enabled = canSend && text.isNotBlank()) {
+        FilledIconButton(
+            onClick = send,
+            enabled = canSend && text.isNotBlank(),
+            // Centres the button on a one-line field and keeps it at the bottom when the field grows.
+            modifier = Modifier.padding(bottom = 8.dp),
+        ) {
             Icon(painter = painterResource(Res.drawable.ic_send), contentDescription = "Send")
         }
     }

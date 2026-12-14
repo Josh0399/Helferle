@@ -96,6 +96,11 @@ class AddShoppingItem(
             }
             val amount = if (active != null) active.quantity + draft.quantity else draft.quantity
             if (active == null) repository.restoreItems(listOf(known.id), now)
+            // Back on the list counts as new, so it goes to the end. An open item keeps its place.
+            if (active == null || active.checked) {
+                val last = repository.loadAllItems(listId).maxOf { it.sortKey }
+                repository.setSortKeys(mapOf(known.id to last + 1), now)
+            }
             repository.updateItem(known.id, ShoppingItemDraft(known.name, amount, unit ?: known.unit), now)
             repository.setChecked(known.id, null, now)
             val before = ItemState(known.quantity, known.unit, known.checkedAt, trashed = active == null)

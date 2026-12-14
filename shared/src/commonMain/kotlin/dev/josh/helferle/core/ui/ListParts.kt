@@ -12,8 +12,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.Badge
-import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -90,16 +88,11 @@ fun QuickAddField(
     }
 }
 
-/** Top bar trash icon with a count badge. */
+/** Top bar trash icon. */
 @Composable
-fun TrashButton(
-    count: Int,
-    onClick: () -> Unit,
-) {
+fun TrashButton(onClick: () -> Unit) {
     IconButton(onClick = onClick) {
-        BadgedBox(badge = { if (count > 0) Badge { Text("$count") } }) {
-            Icon(painter = painterResource(Res.drawable.ic_delete), contentDescription = "Trash")
-        }
+        Icon(painter = painterResource(Res.drawable.ic_delete), contentDescription = "Trash")
     }
 }
 

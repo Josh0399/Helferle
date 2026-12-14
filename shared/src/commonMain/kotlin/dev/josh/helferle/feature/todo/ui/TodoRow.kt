@@ -37,13 +37,18 @@ fun TodoRow(
     onClick: () -> Unit,
     onDelete: () -> Unit,
     modifier: Modifier = Modifier,
+    /** The drag grip, or the space for it; null when the list is sorted by date. */
+    dragHandle: (@Composable () -> Unit)? = null,
 ) {
     SwipeToTrashBox(onDelete = onDelete, modifier = modifier) {
         ListItem(
             modifier = Modifier.clickable(onClick = onClick),
             colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surface),
             leadingContent = {
-                Checkbox(checked = todo.completed, onCheckedChange = onCompletedChange)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    dragHandle?.invoke()
+                    Checkbox(checked = todo.completed, onCheckedChange = onCompletedChange)
+                }
             },
             supportingContent = supportingContent(todo, today),
             trailingContent =

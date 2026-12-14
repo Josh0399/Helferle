@@ -17,7 +17,8 @@ CREATE TABLE shopping_item (
     checked_at INTEGER,
     created_at INTEGER NOT NULL,
     updated_at INTEGER NOT NULL,
-    deleted_at INTEGER
+    deleted_at INTEGER,
+    sort_key REAL NOT NULL DEFAULT 0
 );
 
 CREATE INDEX shopping_item_list ON shopping_item(list_id);
@@ -78,20 +79,29 @@ DELETE FROM shopping_list WHERE id = ? AND deleted_at IS NOT NULL;
 
 -- Items ----------------------------------------------------------------------
 
--- Open items in the order they were added, then checked items (most recently checked first).
+-- Open items in their manual order, then checked items (most recently checked first).
 selectActiveItems:
 SELECT * FROM shopping_item
 WHERE list_id = ? AND deleted_at IS NULL
-ORDER BY checked_at IS NOT NULL, checked_at DESC, created_at;
+ORDER BY checked_at IS NOT NULL, checked_at DESC, sort_key, created_at;
 
 selectDeletedItems:
 SELECT * FROM shopping_item
 WHERE list_id = ? AND deleted_at IS NOT NULL
 ORDER BY deleted_at DESC;
 
+-- Every row of a list, for working out a new position.
+selectAllItems:
+SELECT * FROM shopping_item WHERE list_id = ? ORDER BY sort_key, created_at;
+
+-- A new item goes to the end of the list.
 insertItem:
-INSERT INTO shopping_item (id, list_id, name, quantity, unit, created_at, updated_at)
-VALUES (?, ?, ?, ?, ?, ?, ?);
+INSERT INTO shopping_item (id, list_id, name, quantity, unit, created_at, updated_at, sort_key)
+VALUES (:id, :list_id, :name, :quantity, :unit, :created_at, :updated_at,
+    (SELECT COALESCE(MAX(sort_key), 0) + 1 FROM shopping_item WHERE list_id = :list_id));
+
+setItemSortKey:
+UPDATE shopping_item SET sort_key = ?, updated_at = ? WHERE id = ?;
 
 updateItem:
 UPDATE shopping_item SET name = ?, quantity = ?, unit = ?, updated_at = ? WHERE id = ?;

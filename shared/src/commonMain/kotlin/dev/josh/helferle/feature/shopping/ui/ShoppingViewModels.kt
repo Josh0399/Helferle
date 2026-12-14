@@ -96,6 +96,12 @@ class ShoppingListViewModel(
         delta: Double,
     ) = perform { shopping.changeQuantity(id, delta) }
 
+    /** Drop after dragging: [afterId] is the item now above, null at the top. */
+    fun move(
+        id: String,
+        afterId: String?,
+    ) = perform { shopping.moveItem(listId, id, afterId) }
+
     fun setChecked(
         id: String,
         checked: Boolean,

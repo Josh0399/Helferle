@@ -39,6 +39,49 @@ class ShoppingUseCasesTest {
         name: String,
     ) = shopping.addItem(listId, name).id
 
+    // Order
+
+    @Test
+    fun movedItemsKeepTheirPlaceAndNewOnesGoToTheEnd() =
+        runTest {
+            val list = shopping.addList("Weekly")
+            val milk = addItem(list, "Milk")
+            addItem(list, "Bread")
+            val eggs = addItem(list, "Eggs")
+
+            shopping.moveItem(list, eggs, afterId = null)
+            shopping.moveItem(list, milk, afterId = eggs)
+            addItem(list, "Salt")
+
+            assertEquals(listOf("Eggs", "Milk", "Bread", "Salt"), names(list))
+        }
+
+    @Test
+    fun uncheckedItemReturnsToItsPlace() =
+        runTest {
+            val list = shopping.addList("Weekly")
+            val milk = addItem(list, "Milk")
+            addItem(list, "Bread")
+
+            shopping.setChecked(milk, true)
+            shopping.setChecked(milk, false)
+
+            assertEquals(listOf("Milk", "Bread"), names(list))
+        }
+
+    @Test
+    fun anItemFromTheMemoryGoesToTheEnd() =
+        runTest {
+            val list = shopping.addList("Weekly")
+            val milk = addItem(list, "Milk")
+            addItem(list, "Bread")
+
+            shopping.deleteItem(milk)
+            addItem(list, "Milk")
+
+            assertEquals(listOf("Bread", "Milk"), names(list))
+        }
+
     // Lists
 
     @Test

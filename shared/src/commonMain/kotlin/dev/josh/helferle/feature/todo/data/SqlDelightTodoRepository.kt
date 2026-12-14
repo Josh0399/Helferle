@@ -35,6 +35,18 @@ class SqlDelightTodoRepository(
             .asFlow()
             .mapToList(dispatcher)
 
+    override suspend fun loadAll(): List<TodoItem> =
+        withContext(dispatcher) { queries.selectAllTodos(::mapTodo).executeAsList() }
+
+    override suspend fun setSortKeys(
+        keys: Map<String, Double>,
+        now: Long,
+    ) = write {
+        queries.transaction {
+            keys.forEach { (id, key) -> queries.setSortKey(sort_key = key, updated_at = now, id = id) }
+        }
+    }
+
     override suspend fun insert(
         id: String,
         draft: TodoDraft,
@@ -118,6 +130,7 @@ private fun mapTodo(
     createdAt: Long,
     updatedAt: Long,
     deletedAt: Long?,
+    sortKey: Double,
 ): TodoItem =
     TodoItem(
         id = id,
@@ -130,4 +143,5 @@ private fun mapTodo(
         createdAt = createdAt,
         updatedAt = updatedAt,
         deletedAt = deletedAt,
+        sortKey = sortKey,
     )

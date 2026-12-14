@@ -76,6 +76,18 @@ class SqlDelightShoppingRepository(
     override fun observeDeletedItems(listId: String): Flow<List<ShoppingItem>> =
         queries.selectDeletedItems(listId, ::mapItem).asFlow().mapToList(dispatcher)
 
+    override suspend fun loadAllItems(listId: String): List<ShoppingItem> =
+        withContext(dispatcher) { queries.selectAllItems(listId, ::mapItem).executeAsList() }
+
+    override suspend fun setSortKeys(
+        keys: Map<String, Double>,
+        now: Long,
+    ) = write {
+        queries.transaction {
+            keys.forEach { (id, key) -> queries.setItemSortKey(sort_key = key, updated_at = now, id = id) }
+        }
+    }
+
     override suspend fun insertItem(
         id: String,
         listId: String,
@@ -186,6 +198,7 @@ private fun mapItem(
     createdAt: Long,
     updatedAt: Long,
     deletedAt: Long?,
+    sortKey: Double,
 ): ShoppingItem =
     ShoppingItem(
         id = id,
@@ -197,4 +210,5 @@ private fun mapItem(
         createdAt = createdAt,
         updatedAt = updatedAt,
         deletedAt = deletedAt,
+        sortKey = sortKey,
     )

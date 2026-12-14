@@ -15,6 +15,8 @@ data class TodoItem(
     val createdAt: Long,
     val updatedAt: Long,
     val deletedAt: Long?,
+    /** Position in the manual order; smaller is further up. */
+    val sortKey: Double = 0.0,
 ) {
     val completed: Boolean get() = completedAt != null
 

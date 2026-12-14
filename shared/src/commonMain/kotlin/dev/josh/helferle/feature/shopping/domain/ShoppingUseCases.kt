@@ -1,7 +1,9 @@
 package dev.josh.helferle.feature.shopping.domain
 
 import dev.josh.helferle.core.model.IdGenerator
+import dev.josh.helferle.core.model.Ordered
 import dev.josh.helferle.core.model.TimeProvider
+import dev.josh.helferle.core.model.keysAfterMove
 import kotlinx.coroutines.flow.Flow
 
 /**
@@ -30,6 +32,7 @@ class ShoppingUseCases(
     val undoAddItem = UndoAddShoppingItem(repository, time)
     val updateItem = UpdateShoppingItem(repository, time)
     val changeQuantity = ChangeShoppingItemQuantity(repository, time)
+    val moveItem = MoveShoppingItem(repository, time)
     val setChecked = SetShoppingItemChecked(repository, time)
     val deleteItem = DeleteShoppingItem(repository, time)
     val restoreItems = RestoreShoppingItems(repository, time)
@@ -135,6 +138,25 @@ class ChangeShoppingItemQuantity(
     ) {
         require(delta.isFinite()) { "Delta must be a number" }
         repository.changeQuantity(id, delta, time.nowMillis())
+    }
+}
+
+/** Drag and drop: puts an open item right after [afterId], or at the top when that is null. */
+class MoveShoppingItem(
+    private val repository: ShoppingRepository,
+    private val time: TimeProvider,
+) {
+    suspend operator fun invoke(
+        listId: String,
+        id: String,
+        afterId: String?,
+    ) {
+        val rows =
+            repository.loadAllItems(listId).map {
+                Ordered(it.id, it.sortKey, movable = !it.checked && it.deletedAt == null)
+            }
+        val keys = keysAfterMove(rows, id, afterId)
+        if (keys.isNotEmpty()) repository.setSortKeys(keys, time.nowMillis())
     }
 }
 

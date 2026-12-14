@@ -23,6 +23,7 @@ chooses it.
 - AI stays off until the user turns it on (ADR 0006). Turning it on shows what
   is sent and to which provider.
 - Only messages typed while AI is on are sent, at most the newest 10.
+  (The limit is now 10 turns, see ADR 0020.)
 
 ## Consequences
 - Request and response types are maintained by hand.

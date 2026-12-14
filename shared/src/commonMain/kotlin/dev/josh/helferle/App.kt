@@ -33,6 +33,7 @@ import dev.josh.helferle.feature.shopping.ui.ShoppingListsScreen
 import dev.josh.helferle.feature.shopping.ui.ShoppingListsViewModel
 import dev.josh.helferle.feature.todo.ai.TodoAgentTools
 import dev.josh.helferle.feature.todo.data.SqlDelightTodoRepository
+import dev.josh.helferle.feature.todo.domain.TodoPreferences
 import dev.josh.helferle.feature.todo.domain.TodoUseCases
 import dev.josh.helferle.feature.todo.ui.TodoScreen
 import dev.josh.helferle.feature.todo.ui.TodoViewModel
@@ -53,6 +54,7 @@ import kotlin.time.Clock
 fun App(
     database: HelferleDatabase,
     aiSettings: AiSettings,
+    todoPreferences: TodoPreferences,
     /** Null where the app cannot control backups (iOS). */
     backupSettings: BackupSettings? = null,
 ) {
@@ -127,6 +129,7 @@ fun App(
                         TodoViewModel(
                             todos = todos,
                             today = { Clock.System.todayIn(TimeZone.currentSystemDefault()) },
+                            preferences = todoPreferences,
                         )
                     }
                 TodoScreen(todoViewModel, onBack = navigator::back)

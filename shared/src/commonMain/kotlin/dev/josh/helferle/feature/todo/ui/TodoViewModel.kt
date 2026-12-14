@@ -3,8 +3,12 @@ package dev.josh.helferle.feature.todo.ui
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.josh.helferle.feature.todo.domain.TodoDraft
+import dev.josh.helferle.feature.todo.domain.TodoGroup
 import dev.josh.helferle.feature.todo.domain.TodoItem
+import dev.josh.helferle.feature.todo.domain.TodoPreferences
 import dev.josh.helferle.feature.todo.domain.TodoUseCases
+import dev.josh.helferle.feature.todo.domain.groupTodos
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -13,7 +17,8 @@ import kotlinx.coroutines.launch
 import kotlinx.datetime.LocalDate
 
 data class TodoUiState(
-    val open: List<TodoItem> = emptyList(),
+    val groups: List<TodoGroup> = emptyList(),
+    val sortByDate: Boolean = true,
     val completed: List<TodoItem> = emptyList(),
     val trash: List<TodoItem> = emptyList(),
     val today: LocalDate? = null,
@@ -23,12 +28,16 @@ data class TodoUiState(
 class TodoViewModel(
     private val todos: TodoUseCases,
     private val today: () -> LocalDate,
+    private val preferences: TodoPreferences,
 ) : ViewModel() {
+    private val sortByDate = MutableStateFlow(preferences.sortByDate)
+
     val state: StateFlow<TodoUiState> =
-        combine(todos.observeTodos(), todos.observeTrash()) { active, trash ->
+        combine(todos.observeTodos(), todos.observeTrash(), sortByDate) { active, trash, byDate ->
             val (completed, open) = active.partition { it.completed }
             TodoUiState(
-                open = open,
+                groups = groupTodos(open, byDate),
+                sortByDate = byDate,
                 completed = completed,
                 trash = trash,
                 today = today(),
@@ -50,6 +59,18 @@ class TodoViewModel(
         id: String,
         completed: Boolean,
     ) = perform { todos.setCompleted(id, completed) }
+
+    fun toggleSortByDate() {
+        val byDate = !sortByDate.value
+        preferences.sortByDate = byDate
+        sortByDate.value = byDate
+    }
+
+    /** Drop after dragging: [afterId] is the todo now above in the same group, null at its top. */
+    fun move(
+        id: String,
+        afterId: String?,
+    ) = perform { todos.move(id, afterId) }
 
     fun delete(id: String) = perform { todos.delete(id) }
 
