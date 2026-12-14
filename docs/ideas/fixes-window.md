@@ -4,14 +4,14 @@ A small window before the workout import. Added on 2026-12-14.
 
 ## 1. Agent chat: copy text as raw text
 
-- [ ] Text in the agent chat can be copied.
-- [ ] Copying gives the raw Markdown source, not the rendered text.
+- [x] Text in the agent chat can be copied.
+- [x] Copying gives the raw Markdown source, not the rendered text.
 
 **Done when:** pasting a copied message into a text editor shows the original Markdown.
 
 ## 2. Agent chat: render Markdown
 
-- [ ] Messages are displayed as rendered Markdown (headings, lists, bold, code, tables).
+- [x] Messages are displayed as rendered Markdown (headings, lists, bold, code, tables).
 
 **Done when:** no raw `**`, `#` or `-` syntax is visible in formatted messages.
 

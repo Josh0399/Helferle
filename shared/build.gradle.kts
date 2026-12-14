@@ -75,6 +75,7 @@ kotlin {
             implementation(libs.kotlinx.datetime)
             implementation(libs.ktor.client.core)
             implementation(libs.kotlinx.serialization.json)
+            implementation(libs.markdown.renderer.m3) // chat answers
             implementation(libs.navigationevent.compose) // back button handling, same version Compose UI 1.13 uses
         }
         iosMain.dependencies {
