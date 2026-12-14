@@ -36,15 +36,20 @@ data class ShoppingItemDraft(
     val unit: ShoppingUnit = ShoppingUnit.PCS,
 )
 
-/** Units are stored by [code], so renaming an enum entry never breaks old rows. */
+/**
+ * Units are stored by [code], so renaming an enum entry never breaks old rows. The user sees [label].
+ * [step] is what one tap on plus or minus changes.
+ */
 enum class ShoppingUnit(
     val code: String,
+    val label: String = code,
+    val step: Double = 1.0,
 ) {
     PCS("pcs"),
-    G("g"),
+    G("g", step = 100.0),
     KG("kg"),
-    ML("ml"),
-    L("l"),
+    ML("ml", step = 100.0),
+    L("l", label = "L"),
     PACK("pack"),
     ;
 
@@ -54,11 +59,32 @@ enum class ShoppingUnit(
     }
 }
 
-/** "1 pcs", "0.5 kg", "2.25 l". */
+/** "1 pcs", "0.5 kg", "2.25 L". Large g and ml amounts are shown in kg and L. */
 fun formatQuantity(
     quantity: Double,
     unit: ShoppingUnit,
-): String = "${formatAmount(quantity)} ${unit.code}"
+): String {
+    val (amount, shownUnit) = toDisplayAmount(quantity, unit)
+    return "${formatAmount(amount)} ${shownUnit.label}"
+}
+
+/** The amount and unit to show. For display only: the stored value is never changed. */
+private fun toDisplayAmount(
+    quantity: Double,
+    unit: ShoppingUnit,
+): Pair<Double, ShoppingUnit> {
+    var roundedQuantity = quantity
+    var cleanedUnit = unit
+    if (quantity > 1000 && (unit == ShoppingUnit.G || unit == ShoppingUnit.ML)) {
+        roundedQuantity = (roundedQuantity / 100).roundToLong() * 100 / 1000.0
+        cleanedUnit =
+            when (unit) {
+                ShoppingUnit.G -> ShoppingUnit.KG
+                ShoppingUnit.ML -> ShoppingUnit.L
+            }
+    }
+    return roundedQuantity to cleanedUnit
+}
 
 /** "1", "0.5", "2.25": up to three decimals, trailing zeros dropped. */
 fun formatAmount(quantity: Double): String {

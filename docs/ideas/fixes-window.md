@@ -44,3 +44,32 @@ With tool calls etc., the chat history sent to the model fills up and context ge
 | 1260 ml | 1.3 L |
 
 **Note:** round only for display and keep the exact value in the database.
+
+Added while doing it: plus and minus step by 100 for g and ml.
+
+## 5. Todos: priority groups and drag and drop
+
+- [ ] Todos are grouped by priority, with a small separator between the groups.
+- [ ] Inside a group, todos can be reordered by dragging.
+- [ ] A group can be sorted by date instead.
+- [ ] The manual order is saved.
+
+**Done when:** a moved todo is still in its new place in its group after an app restart.
+
+Needs a schema migration.
+
+## 5b. Shopping list: reorder by drag and drop
+
+- [ ] Items can be reordered by dragging.
+- [ ] The order is saved.
+
+**Done when:** a moved item is still in its new place after an app restart.
+
+Needs a schema migration.
+
+## 6. Chat input: room for longer messages
+
+- [ ] The "Ask Helferle" field grows over several lines for longer text (currently one line).
+- [ ] Tapping into the field puts the cursor at the end of the text.
+
+**Done when:** a long message is fully readable while typing, and typing after a tap continues at the end.

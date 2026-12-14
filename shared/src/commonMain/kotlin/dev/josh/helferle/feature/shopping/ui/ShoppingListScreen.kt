@@ -301,18 +301,19 @@ private fun ItemRow(
     }
 }
 
-/** "- 2 +" on open items: one tap per step, no editor needed. Minus stops at 1. */
+/** "- 2 +" on open items: one tap per step, no editor needed. Minus never goes down to zero. */
 @Composable
 private fun AmountStepper(
     item: ShoppingItem,
     onChangeQuantity: (delta: Double) -> Unit,
 ) {
+    val step = item.unit.step
     Row(verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onClick = { onChangeQuantity(-1.0) }, enabled = item.quantity > 1) {
+        IconButton(onClick = { onChangeQuantity(-step) }, enabled = item.quantity > step) {
             Icon(painter = painterResource(Res.drawable.ic_remove), contentDescription = "Less ${item.name}")
         }
         AmountText(item, modifier = Modifier.widthIn(min = 24.dp))
-        IconButton(onClick = { onChangeQuantity(1.0) }) {
+        IconButton(onClick = { onChangeQuantity(step) }) {
             Icon(painter = painterResource(Res.drawable.ic_add), contentDescription = "More ${item.name}")
         }
     }
