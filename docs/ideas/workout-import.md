@@ -1,4 +1,4 @@
-# Workout import (idea, next phase)
+# Workout import (idea, after the bugfix window)
 
 Not designed yet. Written down on 2026-12-13.
 

@@ -9,14 +9,17 @@ Order of phases. Each phase is one small, shippable step. Sizes are not estimate
    - 4a (done). Connect Claude: `LlmProvider` interface, API key entered in settings and stored on the device only (ADR 0015). Test with a separate test account. No key in the repo.
    - 4b (done). The chat works with the modules (ADR 0016). Tools call the same use cases as the UI (ADR 0005). Todo first, then shopping. The user confirms every change, or turns on auto mode.
    - Definition of done (4b): AI off by default; user can switch it on and see what is sent; a todo or shopping change proposed by the AI is saved only after the user confirms, unless auto mode is on; no AI hard deletes; unit tests for tool calls with a fake provider.
-5. **Workout import (next).** Read the existing workout database, mainly workouts and notes, and make
+5. **Bugfixes and improvements (next).** Small window before the next feature: render Markdown in the
+   chat, copy messages as raw text, send better history to the AI, show large amounts in kg and L.
+   Details: `docs/ideas/fixes-window.md`.
+6. **Workout import.** Read the existing workout database, mainly workouts and notes, and make
    them searchable for the user and the AI. Idea: `docs/ideas/workout-import.md`.
-6. **Later shopping extensions.**
+7. **Later shopping extensions.**
    - Meal planner link: list fills from planned meals.
    - Shops and locations: one list per shop, exact location.
    - Prices: manual first, optional fetch later (privacy and legal concerns in the agent-layer idea doc).
-7. **Cookbook.** Until then, recipes with estimated calories come from the chat, without saving them.
-8. **Food tracker.**
-9. **Calendar.** Moved to the end on 2026-12-13.
+8. **Cookbook.** Until then, recipes with estimated calories come from the chat, without saving them.
+9. **Food tracker.**
+10. **Calendar.** Moved to the end on 2026-12-13.
 
 Not scheduled: sync (file-based first, ADR 0008), encryption (postponed, ADR 0007), audit log (open question in the state doc).

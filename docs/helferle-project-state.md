@@ -82,6 +82,7 @@ Builds, tests and the Android app were run locally (emulator, API 37). iOS was n
 
 
 ## 7. Suggested next steps
-1. Workout import (roadmap phase 5, `docs/ideas/workout-import.md`): the table structure of the Strive backup is read (sample file outside the repo, `D:\Josh\dev\Strive-Backup-sample.db`). Before planning, Josh answers: may a few rows be read; what the notes contain; read-only at first or editable.
+0. Bugfixes and improvements (roadmap phase 5, `docs/ideas/fixes-window.md`): chat Markdown, raw copy, history sent to the AI, kg/L display.
+1. Workout import (roadmap phase 6, `docs/ideas/workout-import.md`): the table structure of the Strive backup is read (sample file outside the repo, `D:\Josh\dev\temp\Strive-Backup-sample.db`). Before planning, Josh answers: may a few rows be read; what the notes contain; read-only at first or editable.
 2. Check iOS on a Mac when one is available.
 3. Optional todo polish: localization via compose resources, app theme, ViewModel tests.
