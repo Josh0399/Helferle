@@ -1,6 +1,6 @@
 # Helferle project state (updated 2026-12-13)
 
-Source: git history, docs/decisions, build files, CI and code on `master` (PR #14 merged) and `feature/agent-shopping`.
+Source: git history, docs/decisions, build files, CI and code on `master` (PR #14 merged) (PR #17 merged).
 Builds, tests and the Android app were run locally (emulator, API 37). iOS was not built (no Mac); only its Kotlin metadata compiles.
 
 ## 1. Status
@@ -17,8 +17,8 @@ Builds, tests and the Android app were run locally (emulator, API 37). iOS was n
 - **Branch `feature/chat-history` (merged, PR #13):** chats saved in the database (schema v4, migration `3.sqm`), History screen, New chat button, reopen and continue, crossed sparkle on messages from while AI was off (ADR 0017).
 - **Branch `feature/delete-chats` (merged, PR #14):** swipe a chat in History to delete it, with Undo (soft delete, no trash screen). First step of phase 4b.
 - **Branch `feature/agent-core` (merged, PR #15):** the AI reads and changes todos through tools (ADR 0016): contract in `core/ai`, `AgentRunner`, `feature/todo/ai`, proposal and done cards, settings for access and auto mode, schema v5 (`4.sqm`).
-- **Branch `feature/agent-shopping` (manual testing pending):** shopping memory (ADR 0018) and AI tools for shopping lists.
-- **Branch `feature/backup-setting` (manual testing pending):** cloud backup is a setting, off by default (ADR 0019).
+- **Branch `feature/agent-shopping` (merged, PR #16):** shopping memory (ADR 0018) and AI tools for shopping lists.
+- **Branch `feature/backup-setting` (merged, PR #17):** cloud backup is a setting, off by default (ADR 0019), checked with `bmgr` on the emulator. The typed chat message is kept when leaving the start screen.
 - **Not started:** calendar, cookbook, food, workout, sync, encryption (postponed on purpose, ADR 0007).
 
 ## 2. Repo layout (master)
@@ -82,7 +82,7 @@ Builds, tests and the Android app were run locally (emulator, API 37). iOS was n
 
 
 ## 7. Suggested next steps
-1. Test and merge `feature/agent-shopping`, then `feature/backup-setting`.
-2. Calendar module (roadmap phase 5), added to the fan menu.
-3. Check iOS on a Mac when one is available.
-4. Optional todo polish: localization via compose resources, app theme, ViewModel tests.
+0. Bugfixes and improvements (roadmap phase 5, `docs/ideas/fixes-window.md`): chat Markdown, raw copy, history sent to the AI, kg/L display.
+1. Workout import (roadmap phase 6, `docs/ideas/workout-import.md`): the table structure of the Strive backup is read (sample file outside the repo, `D:\Josh\dev\temp\Strive-Backup-sample.db`). Before planning, Josh answers: may a few rows be read; what the notes contain; read-only at first or editable.
+2. Check iOS on a Mac when one is available.
+3. Optional todo polish: localization via compose resources, app theme, ViewModel tests.

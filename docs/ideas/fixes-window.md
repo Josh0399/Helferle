@@ -1,0 +1,46 @@
+# Bugfixes and improvements (next phase)
+
+A small window before the workout import. Added on 2026-12-14.
+
+## 1. Agent chat: copy text as raw text
+
+- [ ] Text in the agent chat can be copied.
+- [ ] Copying gives the raw Markdown source, not the rendered text.
+
+**Done when:** pasting a copied message into a text editor shows the original Markdown.
+
+## 2. Agent chat: render Markdown
+
+- [ ] Messages are displayed as rendered Markdown (headings, lists, bold, code, tables).
+
+**Done when:** no raw `**`, `#` or `-` syntax is visible in formatted messages.
+
+## 3. Agent loses context too quickly
+
+With tool calls etc., the chat history sent to the model fills up and context gets lost fast.
+
+- [ ] Rework what is sent to the model with each request (currently ADR 0015).
+
+**Possible approach:**
+
+- Always keep the user messages and the agent's final answers.
+- Replace old tool results with a one-line summary (e.g. "Added 3 items to the shopping list").
+- Send full tool calls and results only for the current turn.
+- When trimming, remove a tool call and its result together, never just one of them.
+- Let the agent re-read current data with a tool instead of relying on old results.
+
+**Done when:** after many tool calls, the agent still knows what was said earlier in the chat.
+
+## 4. Units: switch to kg / L
+
+- [ ] More than 1000 g is shown in kg.
+- [ ] More than 1000 ml is shown in L.
+- [ ] Converted values are rounded to the nearest 100 g / 100 ml.
+
+| Stored | Shown |
+|---|---|
+| 800 g | 800 g |
+| 1240 g | 1.2 kg |
+| 1260 ml | 1.3 L |
+
+**Note:** round only for display and keep the exact value in the database.
