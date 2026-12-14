@@ -100,7 +100,7 @@ fun ShoppingItemEditorSheet(
                     FilterChip(
                         selected = option == unit,
                         onClick = { unit = option },
-                        label = { Text(option.code) },
+                        label = { Text(option.label) },
                     )
                 }
             }

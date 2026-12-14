@@ -17,9 +17,26 @@ class QuantityTest {
     @Test
     fun decimalsDropTrailingZeros() {
         assertEquals("0.5 kg", formatQuantity(0.5, ShoppingUnit.KG))
-        assertEquals("2.25 l", formatQuantity(2.25, ShoppingUnit.L))
-        assertEquals("0.333 l", formatQuantity(1.0 / 3, ShoppingUnit.L))
+        assertEquals("2.25 L", formatQuantity(2.25, ShoppingUnit.L))
+        assertEquals("0.333 L", formatQuantity(1.0 / 3, ShoppingUnit.L))
         assertEquals("1.05 kg", formatQuantity(1.05, ShoppingUnit.KG))
+    }
+
+    @Test
+    fun moreThanAThousandIsShownInTheLargerUnit() {
+        assertEquals("1.2 kg", formatQuantity(1240.0, ShoppingUnit.G))
+        assertEquals("1.3 L", formatQuantity(1260.0, ShoppingUnit.ML))
+        assertEquals("1.3 kg", formatQuantity(1250.0, ShoppingUnit.G))
+        assertEquals("1 kg", formatQuantity(1001.0, ShoppingUnit.G))
+        assertEquals("12 kg", formatQuantity(12000.0, ShoppingUnit.G))
+    }
+
+    @Test
+    fun upToAThousandStaysAsEntered() {
+        assertEquals("800 g", formatQuantity(800.0, ShoppingUnit.G))
+        assertEquals("1000 g", formatQuantity(1000.0, ShoppingUnit.G))
+        assertEquals("1000 ml", formatQuantity(1000.0, ShoppingUnit.ML))
+        assertEquals("1500 pcs", formatQuantity(1500.0, ShoppingUnit.PCS))
     }
 
     @Test
