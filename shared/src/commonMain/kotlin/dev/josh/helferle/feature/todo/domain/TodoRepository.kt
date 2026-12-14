@@ -9,6 +9,15 @@ interface TodoRepository {
 
     fun observeDeleted(): Flow<List<TodoItem>>
 
+    /** Every todo, completed and trashed ones too, in manual order. */
+    suspend fun loadAll(): List<TodoItem>
+
+    /** Writes new positions (todo id to sort key) in one go. */
+    suspend fun setSortKeys(
+        keys: Map<String, Double>,
+        now: Long,
+    )
+
     suspend fun insert(
         id: String,
         draft: TodoDraft,

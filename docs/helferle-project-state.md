@@ -1,4 +1,4 @@
-# Helferle project state (updated 2026-12-13)
+# Helferle project state (updated 2026-12-14)
 
 Source: git history, docs/decisions, build files, CI and code on `master` (PR #14 merged) (PR #17 merged).
 Builds, tests and the Android app were run locally (emulator, API 37). iOS was not built (no Mac); only its Kotlin metadata compiles.
@@ -19,6 +19,7 @@ Builds, tests and the Android app were run locally (emulator, API 37). iOS was n
 - **Branch `feature/agent-core` (merged, PR #15):** the AI reads and changes todos through tools (ADR 0016): contract in `core/ai`, `AgentRunner`, `feature/todo/ai`, proposal and done cards, settings for access and auto mode, schema v5 (`4.sqm`).
 - **Branch `feature/agent-shopping` (merged, PR #16):** shopping memory (ADR 0018) and AI tools for shopping lists.
 - **Branch `feature/backup-setting` (merged, PR #17):** cloud backup is a setting, off by default (ADR 0019), checked with `bmgr` on the emulator. The typed chat message is kept when leaving the start screen.
+- **Fix window (roadmap phase 5, `docs/ideas/fixes-window.md`):** built, device testing open. kg/L display is merged (PR #19). Stacked branches, in this order: `feature/chat-input` (multi-line, cursor at end), `feature/chat-markdown` (rendered answers, long press copies the source), `feature/ai-history` (last 10 turns, ADR 0020), `feature/shopping-reorder` (drag and drop, schema v6), `feature/todo-groups` (priority groups, manual order or by date, schema v7).
 - **Not started:** calendar, cookbook, food, workout, sync, encryption (postponed on purpose, ADR 0007).
 
 ## 2. Repo layout (master)
@@ -27,12 +28,14 @@ Builds, tests and the Android app were run locally (emulator, API 37). iOS was n
   - `core/navigation/`: `Route` (sealed, string encode/decode), `Navigator` (saveable back stack, `NavigationBackHandler`).
   - `core/ui/`: `FanMenu`, `BackButton`, `SwipeToTrashBox`, `TrashSheet` + `ConfirmDeleteDialog`, `ListParts` (QuickAddField, TrashButton, CollapsibleHeader, EmptyState).
   - `feature/assistant/`: domain (`LlmProvider`, `AgentRunner`, `decideAction`, chat and card use cases), data (`ClaudeProvider`, `Chat.sq`), ui (start screen, cards, history).
+  - `core/model/ManualOrder.kt`: `keysAfterMove`, the sort keys for drag and drop (todo and shopping).
+  - `core/ui/Reorder.kt`: `DragHandle`, `DragOrder`, `Lifted`, `KeepScrollPosition`.
   - `core/ai/`: `AgentTool`, `ActionHandler`, `AgentToolbox`: what a module offers to the AI.
   - `feature/shopping/`: domain (`ShoppingList`, `ShoppingItem`, `ShoppingUnit`, `formatQuantity`/`parseQuantity`, `ShoppingUseCases`), data (`Shopping.sq`, `SqlDelightShoppingRepository`), ui (lists screen, list screen, item editor sheet, ViewModels).
   - `core/database/DriverFactory.kt`: `DriverFactory`, `createDatabase()`, `DATABASE_NAME = "helferle.db"`.
   - `core/model/IdsAndTime.kt`: `IdGenerator`, `TimeProvider`, `RandomIdGenerator` (UUID), `SystemTimeProvider` (epoch ms).
   - `commonMain/sqldelight/.../feature/todo/data/Todo.sq`: table `todo` (current schema) and all todo queries.
-  - `commonMain/sqldelight/migrations/1.sqm`: v1 -> v2 (table rebuild, drops `todo_list`). `2.sqm`: v2 -> v3 (shopping tables). `3.sqm`: v3 -> v4 (`chat`, `chat_message`). `4.sqm`: v4 -> v5 (card columns). Schema version is now 5.
+  - `commonMain/sqldelight/migrations/1.sqm`: v1 -> v2 (table rebuild, drops `todo_list`). `2.sqm`: v2 -> v3 (shopping tables). `3.sqm`: v3 -> v4 (`chat`, `chat_message`). `4.sqm`: v4 -> v5 (card columns). `5.sqm`: v5 -> v6 (`shopping_item.sort_key`). `6.sqm`: v6 -> v7 (`todo.sort_key`). Schema version is now 7.
   - `feature/todo/domain/`: `TodoItem` (typed: `LocalDate`, `LocalTime`, `TodoPriority`, timestamps), `TodoDraft`, `TodoRepository`, `TodoUseCases.kt` (bundle class `TodoUseCases` plus ObserveTodos, ObserveTrash, AddTodo, UpdateTodo, SetTodoCompleted, SetTodoDue, DeleteTodo, RestoreTodo, DeleteTodoForever, EmptyTrash). Validation lives here.
   - `feature/todo/data/SqlDelightTodoRepository.kt`: maps rows to `TodoItem`, dates as ISO text, `Dispatchers.IO`.
   - `feature/todo/ui/`: `TodoViewModel` (androidx ViewModel, `StateFlow<TodoUiState>`), `TodoScreen` (stateful wrapper + stateless `TodoContent`), `TodoRow`, `TodoEditorSheet` (date/time pickers, priority), `DueLabel` (pure label logic).
@@ -41,12 +44,12 @@ Builds, tests and the Android app were run locally (emulator, API 37). iOS was n
   - Tests (83 in total, partly listed here): `TodoUseCasesTest` (13), `ShoppingUseCasesTest` (16), `MigrationTest` (3) in `androidHostTest` (in-memory SQLite); `DueLabelTest` (5), `QuantityTest` (5), `NavigatorTest` (5), `FanMenuTest` (2) in `commonTest`.
 - `androidApp/`: `MainActivity` creates the DB lazily and calls `App(database)`. Manifest uses `windowSoftInputMode=adjustResize`. minSdk 26, targetSdk 37.
 - `iosApp/`: Xcode project from template. Not verified.
-- `docs/decisions/`: ADR 0001-0019 accepted (see section 5).
+- `docs/decisions/`: ADR 0001-0020 accepted (see section 5).
 - `docs/roadmap.md`: phases (AI interface is next, then calendar). `docs/ideas/`: feature ideas not yet scheduled (`agent-layer.md` is the AI brainstorm).
 - `.github/workflows/ci.yml`: JDK 17, runs `spotlessCheck`, `:shared:testAndroidHostTest`, `:androidApp:assembleDebug` on push to master/main and on PRs.
 
 ## 3. Environment and versions (from `gradle/libs.versions.toml`)
-- Gradle wrapper 9.9.3. AGP 9.5.3, Kotlin 2.5.0, Compose Multiplatform 1.13.0, Material3 1.13.0 (androidx material3 1.5.0 underneath), SQLDelight 2.4.1, kotlinx-coroutines 1.11.0, kotlinx-datetime 0.8.0 (checked on Maven Central 2026-12-11), navigationevent-compose 1.1.0 (`org.jetbrains.androidx.navigationevent`, the version Compose UI 1.13.0 depends on), Spotless 8.12.0, androidx lifecycle 2.11.1. compileSdk 37 (minor 1), minSdk 26.
+- Gradle wrapper 9.9.3. AGP 9.5.3, Kotlin 2.5.0, Compose Multiplatform 1.13.0, Material3 1.13.0 (androidx material3 1.5.0 underneath), SQLDelight 2.4.1, kotlinx-coroutines 1.11.0, kotlinx-datetime 0.8.0 (checked on Maven Central 2026-12-11), navigationevent-compose 1.1.0 (`org.jetbrains.androidx.navigationevent`, the version Compose UI 1.13.0 depends on), Spotless 8.12.0, androidx lifecycle 2.11.1, multiplatform-markdown-renderer-m3 0.46.0, reorderable (`sh.calvin.reorderable`) 3.1.0. compileSdk 37 (minor 1), minSdk 26.
 - KMP library plugin `com.android.kotlin.multiplatform.library` with `withHostTest`; test task `:shared:testAndroidHostTest`.
 - JVM target 11 in modules; CI and README use JDK 17.
 - Windows dev machine, Android Studio, emulator AVD `Medium_Phone_API_37.0`. Local path `D:\Josh\dev\helferle`.
@@ -65,9 +68,12 @@ Builds, tests and the Android app were run locally (emulator, API 37). iOS was n
 - iOS is not in CI; iOS-only code can break unnoticed (ADR 0010).
 - "Today" for due labels is computed when the todo list emits; it does not refresh at midnight while the app stays open.
 - UI strings are hardcoded English; no localization yet.
+- **LazyColumn follows the first visible row** when it moves. `KeepScrollPosition` prevents this on check off.
+- **Markdown in the chat** is parsed with `immediate = true`; parsed in the background, the empty first frame breaks the auto scroll.
+- Todos sort by date by default, so drag handles only show after turning off the "By date" chip.
 
 ## 5. Decisions (ADRs in `docs/decisions/`)
-0001 KMP + Compose, Android first. 0002 Local-first, one SQLite file. 0003 Sync-ready schema. 0004 Feature packages in the shared module. 0005 UI and AI use the same use cases. 0006 AI optional and off by default (soft delete and confirmation; auto mode deletes without asking, no AI hard deletes). 0007 Encryption postponed. 0008 Sync file-based first. 0009 Time handling (UTC epoch ms for moments, `LocalDate`/`LocalTime` as ISO text for calendar values, kotlinx-datetime). 0010 Testing and CI. 0011 SQLDelight for persistence. 0012 Manual dependency wiring. 0013 Shopping list uses its own tables. 0014 Hand-written navigation. All accepted. 0015 AI provider and API key on device: accepted. 0016 agent tools, bounded loop and confirmation cards: accepted. 0017 chat history stored on the device: accepted. 0018 the shopping trash is the memory: accepted. 0019 cloud backup is opt-in: accepted.
+0001 KMP + Compose, Android first. 0002 Local-first, one SQLite file. 0003 Sync-ready schema. 0004 Feature packages in the shared module. 0005 UI and AI use the same use cases. 0006 AI optional and off by default (soft delete and confirmation; auto mode deletes without asking, no AI hard deletes). 0007 Encryption postponed. 0008 Sync file-based first. 0009 Time handling (UTC epoch ms for moments, `LocalDate`/`LocalTime` as ISO text for calendar values, kotlinx-datetime). 0010 Testing and CI. 0011 SQLDelight for persistence. 0012 Manual dependency wiring. 0013 Shopping list uses its own tables. 0014 Hand-written navigation. All accepted. 0015 AI provider and API key on device: accepted. 0016 agent tools, bounded loop and confirmation cards: accepted. 0017 chat history stored on the device: accepted. 0018 the shopping trash is the memory: accepted. 0019 cloud backup is opt-in: accepted. 0020 the AI history is cut by turns: accepted.
 
 ## 6. Open questions
 - Review ADRs 0004-0012: details beyond the original topic list were filled in (see their text).
@@ -82,7 +88,7 @@ Builds, tests and the Android app were run locally (emulator, API 37). iOS was n
 
 
 ## 7. Suggested next steps
-0. Bugfixes and improvements (roadmap phase 5, `docs/ideas/fixes-window.md`): chat Markdown, raw copy, history sent to the AI, kg/L display.
+0. Test the fix window on a device and merge its branches.
 1. Workout import (roadmap phase 6, `docs/ideas/workout-import.md`): the table structure of the Strive backup is read (sample file outside the repo, `D:\Josh\dev\temp\Strive-Backup-sample.db`). Before planning, Josh answers: may a few rows be read; what the notes contain; read-only at first or editable.
 2. Check iOS on a Mac when one is available.
 3. Optional todo polish: localization via compose resources, app theme, ViewModel tests.

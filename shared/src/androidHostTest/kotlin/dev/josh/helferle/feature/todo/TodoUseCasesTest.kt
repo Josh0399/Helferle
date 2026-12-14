@@ -8,6 +8,7 @@ import dev.josh.helferle.feature.todo.data.SqlDelightTodoRepository
 import dev.josh.helferle.feature.todo.domain.TodoDraft
 import dev.josh.helferle.feature.todo.domain.TodoPriority
 import dev.josh.helferle.feature.todo.domain.TodoUseCases
+import dev.josh.helferle.feature.todo.domain.groupTodos
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.LocalDate
@@ -44,6 +45,62 @@ class TodoUseCasesTest {
             assertEquals("Buy milk", item.title)
             assertNull(item.notes)
             assertEquals(item.createdAt, item.updatedAt)
+        }
+
+    private suspend fun manualOrder(priority: TodoPriority = TodoPriority.NONE) =
+        groupTodos(todos.observeTodos().first(), byDate = false)
+            .first { it.priority == priority }
+            .todos
+            .map { it.title }
+
+    @Test
+    fun movedTodosKeepTheirPlaceAndNewOnesGoToTheEnd() =
+        runTest {
+            val a = add("a")
+            add("b")
+            val c = add("c")
+
+            todos.move(c, afterId = null)
+            todos.move(a, afterId = c)
+            add("d")
+
+            assertEquals(listOf("c", "a", "b", "d"), manualOrder())
+        }
+
+    @Test
+    fun aNewPriorityPutsTheTodoAtTheEndOfThatGroup() =
+        runTest {
+            val moved = add("first")
+            todos.add(TodoDraft("urgent", priority = TodoPriority.HIGH))
+
+            todos.update(moved, TodoDraft("first", priority = TodoPriority.HIGH))
+
+            assertEquals(listOf("urgent", "first"), manualOrder(TodoPriority.HIGH))
+        }
+
+    @Test
+    fun editingATodoKeepsItsPlace() =
+        runTest {
+            val a = add("a")
+            add("b")
+
+            todos.update(a, TodoDraft("a2"))
+
+            assertEquals(listOf("a2", "b"), manualOrder())
+        }
+
+    @Test
+    fun groupsGoFromHighToNoneAndSortByDate() =
+        runTest {
+            add("someday")
+            todos.add(TodoDraft("later", dueDate = LocalDate(2026, 12, 31)))
+            todos.add(TodoDraft("soon", dueDate = LocalDate(2026, 12, 20)))
+            todos.add(TodoDraft("urgent", priority = TodoPriority.HIGH))
+
+            val groups = groupTodos(todos.observeTodos().first(), byDate = true)
+
+            assertEquals(listOf(TodoPriority.HIGH, TodoPriority.NONE), groups.map { it.priority })
+            assertEquals(listOf("soon", "later", "someday"), groups.last().todos.map { it.title })
         }
 
     @Test

@@ -9,7 +9,8 @@ CREATE TABLE todo (
     priority INTEGER NOT NULL DEFAULT 0,
     created_at INTEGER NOT NULL,
     updated_at INTEGER NOT NULL,
-    deleted_at INTEGER
+    deleted_at INTEGER,
+    sort_key REAL NOT NULL DEFAULT 0
 );
 
 CREATE INDEX todo_due ON todo(due_date) WHERE deleted_at IS NULL;
@@ -29,16 +30,30 @@ ORDER BY
     priority DESC,
     created_at;
 
+-- Every row, for working out a new position.
+selectAllTodos:
+SELECT * FROM todo ORDER BY sort_key, created_at;
+
 selectDeletedTodos:
 SELECT * FROM todo WHERE deleted_at IS NOT NULL ORDER BY deleted_at DESC;
 
+-- A new todo goes to the end of the manual order.
 insertTodo:
-INSERT INTO todo (id, title, notes, due_date, due_time, priority, created_at, updated_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?);
+INSERT INTO todo (id, title, notes, due_date, due_time, priority, created_at, updated_at, sort_key)
+VALUES (:id, :title, :notes, :due_date, :due_time, :priority, :created_at, :updated_at,
+    (SELECT COALESCE(MAX(sort_key), 0) + 1 FROM todo));
 
+-- A new priority means a new group, so the todo goes to its end.
 updateTodo:
-UPDATE todo SET title = ?, notes = ?, due_date = ?, due_time = ?, priority = ?, updated_at = ?
-WHERE id = ?;
+UPDATE todo SET
+    sort_key = CASE WHEN priority = :priority THEN sort_key
+        ELSE (SELECT COALESCE(MAX(sort_key), 0) + 1 FROM todo) END,
+    title = :title, notes = :notes, due_date = :due_date, due_time = :due_time, priority = :priority,
+    updated_at = :updated_at
+WHERE id = :id;
+
+setSortKey:
+UPDATE todo SET sort_key = ?, updated_at = ? WHERE id = ?;
 
 setCompleted:
 UPDATE todo SET completed_at = ?, updated_at = ? WHERE id = ?;

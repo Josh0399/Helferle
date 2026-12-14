@@ -9,7 +9,7 @@ Order of phases. Each phase is one small, shippable step. Sizes are not estimate
    - 4a (done). Connect Claude: `LlmProvider` interface, API key entered in settings and stored on the device only (ADR 0015). Test with a separate test account. No key in the repo.
    - 4b (done). The chat works with the modules (ADR 0016). Tools call the same use cases as the UI (ADR 0005). Todo first, then shopping. The user confirms every change, or turns on auto mode.
    - Definition of done (4b): AI off by default; user can switch it on and see what is sent; a todo or shopping change proposed by the AI is saved only after the user confirms, unless auto mode is on; no AI hard deletes; unit tests for tool calls with a fake provider.
-5. **Bugfixes and improvements (next).** Small window before the next feature: render Markdown in the
+5. **Bugfixes and improvements (built, device testing open).** Small window before the next feature: render Markdown in the
    chat, copy messages as raw text, send better history to the AI, show large amounts in kg and L,
    todos grouped by priority, drag and drop reordering for todos and shopping items, a chat input
    that fits longer messages.

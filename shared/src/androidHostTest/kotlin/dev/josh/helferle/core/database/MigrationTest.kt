@@ -74,6 +74,7 @@ class MigrationTest {
             HelferleDatabase.Schema.migrate(driver, oldVersion = 1, newVersion = 2)
 
             assertEquals(listOf("todo"), tableNames())
+            HelferleDatabase.Schema.migrate(driver, oldVersion = 2, newVersion = HelferleDatabase.Schema.version)
 
             val repository = SqlDelightTodoRepository(HelferleDatabase(driver))
             val active = repository.observeActive().first().single()
@@ -130,6 +131,7 @@ class MigrationTest {
                 listOf("chat", "chat_message", "shopping_item", "shopping_list", "todo"),
                 tableNames(),
             )
+            HelferleDatabase.Schema.migrate(driver, oldVersion = 4, newVersion = HelferleDatabase.Schema.version)
             val database = HelferleDatabase(driver)
             assertEquals(
                 "Pay rent",
@@ -139,8 +141,6 @@ class MigrationTest {
                     .single()
                     .title,
             )
-
-            HelferleDatabase.Schema.migrate(driver, oldVersion = 4, newVersion = 5)
 
             val chats = SqlDelightChatRepository(database)
             chats.insertChat("c", "Dinner", now = 1)
@@ -162,6 +162,21 @@ class MigrationTest {
 
             val shopping = SqlDelightShoppingRepository(HelferleDatabase(driver))
             assertEquals(listOf("Milk", "Bread"), shopping.observeItems("l").first().map { it.name })
+        }
+
+    @Test
+    fun version6To7KeepsTheOrderOfTodos() =
+        runTest {
+            createVersion1()
+            HelferleDatabase.Schema.migrate(driver, oldVersion = 1, newVersion = 6)
+            listOf("'b', 'Second', 3, 3", "'a', 'First', 2, 2").forEach {
+                execute("INSERT INTO todo (id, title, created_at, updated_at) VALUES ($it)")
+            }
+
+            HelferleDatabase.Schema.migrate(driver, oldVersion = 6, newVersion = 7)
+
+            val repository = SqlDelightTodoRepository(HelferleDatabase(driver))
+            assertEquals(listOf("First", "Second"), repository.loadAll().map { it.title })
         }
 
     @Test

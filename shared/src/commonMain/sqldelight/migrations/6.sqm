@@ -1,0 +1,4 @@
+-- v6 -> v7: todos can be put in any order inside their priority. They start in the order they were added.
+ALTER TABLE todo ADD COLUMN sort_key REAL NOT NULL DEFAULT 0;
+
+UPDATE todo SET sort_key = created_at;

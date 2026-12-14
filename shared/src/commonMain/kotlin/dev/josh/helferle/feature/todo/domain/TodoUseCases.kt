@@ -1,7 +1,9 @@
 package dev.josh.helferle.feature.todo.domain
 
 import dev.josh.helferle.core.model.IdGenerator
+import dev.josh.helferle.core.model.Ordered
 import dev.josh.helferle.core.model.TimeProvider
+import dev.josh.helferle.core.model.keysAfterMove
 import kotlinx.coroutines.flow.Flow
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalTime
@@ -21,6 +23,7 @@ class TodoUseCases(
     val update = UpdateTodo(repository, time)
     val setCompleted = SetTodoCompleted(repository, time)
     val setDue = SetTodoDue(repository, time)
+    val move = MoveTodo(repository, time)
     val delete = DeleteTodo(repository, time)
     val restore = RestoreTodo(repository, time)
     val deleteForever = DeleteTodoForever(repository)
@@ -37,6 +40,27 @@ class ObserveTrash(
     private val repository: TodoRepository,
 ) {
     operator fun invoke(): Flow<List<TodoItem>> = repository.observeDeleted()
+}
+
+/** Drag and drop: puts an open todo right after [afterId] in its priority group, or at its top when null. */
+class MoveTodo(
+    private val repository: TodoRepository,
+    private val time: TimeProvider,
+) {
+    suspend operator fun invoke(
+        id: String,
+        afterId: String?,
+    ) {
+        val all = repository.loadAll()
+        val priority = all.firstOrNull { it.id == id }?.priority ?: return
+        val rows =
+            all.map {
+                val movable = it.priority == priority && !it.completed && it.deletedAt == null
+                Ordered(it.id, it.sortKey, movable)
+            }
+        val keys = keysAfterMove(rows, id, afterId)
+        if (keys.isNotEmpty()) repository.setSortKeys(keys, time.nowMillis())
+    }
 }
 
 class AddTodo(

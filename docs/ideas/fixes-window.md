@@ -33,9 +33,9 @@ With tool calls etc., the chat history sent to the model fills up and context ge
 
 ## 4. Units: switch to kg / L
 
-- [ ] More than 1000 g is shown in kg.
-- [ ] More than 1000 ml is shown in L.
-- [ ] Converted values are rounded to the nearest 100 g / 100 ml.
+- [x] More than 1000 g is shown in kg.
+- [x] More than 1000 ml is shown in L.
+- [x] Converted values are rounded to the nearest 100 g / 100 ml.
 
 | Stored | Shown |
 |---|---|
@@ -49,15 +49,15 @@ Added while doing it: plus and minus step by 100 for g and ml.
 
 ## 5. Todos: priority groups and drag and drop
 
-- [ ] Todos are grouped by priority, with a small separator between the groups.
-- [ ] Inside a group, todos can be reordered by dragging.
-- [ ] A group can be sorted by date instead.
-- [ ] The manual order is saved.
-- [ ] Dragging stays inside the priority group; the priority changes only in the editor.
-- [ ] One switch sorts every group by date. The manual order is kept for switching back.
-- [ ] A new todo lands at the bottom of its group.
-- [ ] Completed todos stay at the bottom and cannot be dragged.
-- [ ] With the completed section open, completing a todo does not scroll the view along with it.
+- [x] Todos are grouped by priority, with a small separator between the groups.
+- [x] Inside a group, todos can be reordered by dragging.
+- [x] A group can be sorted by date instead.
+- [x] The manual order is saved.
+- [x] Dragging stays inside the priority group; the priority changes only in the editor.
+- [x] One switch sorts every group by date. The manual order is kept for switching back.
+- [x] A new todo lands at the bottom of its group.
+- [x] Completed todos stay at the bottom and cannot be dragged.
+- [x] With the completed section open, completing a todo does not scroll the view along with it.
 
 **Done when:** a moved todo is still in its new place in its group after an app restart.
 
