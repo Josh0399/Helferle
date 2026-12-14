@@ -14,13 +14,9 @@ Order of phases. Each phase is one small, shippable step. Sizes are not estimate
    todos grouped by priority, drag and drop reordering for todos and shopping items, a chat input
    that fits longer messages.
    Details: `docs/ideas/fixes-window.md`.
-6. **Workouts.** Bring in the data of the old workout app, mainly workouts and notes. Editable, not
-   read-only. Idea: `docs/ideas/workout-import.md`.
-   - 6a (built, device testing open). Tables and import of a Strive backup (ADR 0021).
-   - 6b. Browse and search workouts and notes; add, edit and trash notes.
-   - 6c. Create and edit workouts, sets and own exercises.
-   - 6d. Routines and plans (also "routine from this workout").
-   - 6e. AI access: only the tools of the modules a message needs, workout tools, own consent.
+6. **Workouts (built, device testing open).** Import of a Strive backup (ADR 0021), a Workout tool
+   with an overview, and read access for the AI (ADR 0022). Idea: `docs/ideas/workout-import.md`.
+   Browsing, editing, routines and plans were dropped from this phase on 2026-12-14.
 7. **Later shopping extensions.**
    - Meal planner link: list fills from planned meals.
    - Shops and locations: one list per shop, exact location.

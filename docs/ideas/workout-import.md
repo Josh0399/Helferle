@@ -1,4 +1,4 @@
-# Workout import (import built, rest planned)
+# Workouts (import, overview and AI access built)
 
 Written down on 2026-12-13, decided on 2026-12-14. Import: ADR 0021. Phases: `docs/roadmap.md`.
 
@@ -11,7 +11,8 @@ Written down on 2026-12-13, decided on 2026-12-14. Import: ADR 0021. Phases: `do
 
 ## Decided on 2026-12-14
 - Uploading again: the file wins for imported rows; what was trashed in Helferle stays trashed.
-- Workouts will be editable, with own routines, plans and exercises.
+- For now no browsing and no editing: an overview, and the AI can read everything.
+- Later ideas: browse and search, edit workouts, own routines, plans and exercises.
 - The notes are mostly BJJ training notes and are worth extracting content from later.
 
 ## Open questions
