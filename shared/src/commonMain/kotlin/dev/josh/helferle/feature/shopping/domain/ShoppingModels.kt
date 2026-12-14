@@ -36,15 +36,19 @@ data class ShoppingItemDraft(
     val unit: ShoppingUnit = ShoppingUnit.PCS,
 )
 
-/** Units are stored by [code], so renaming an enum entry never breaks old rows. The user sees [label]. */
+/**
+ * Units are stored by [code], so renaming an enum entry never breaks old rows. The user sees [label].
+ * [step] is what one tap on plus or minus changes.
+ */
 enum class ShoppingUnit(
     val code: String,
     val label: String = code,
+    val step: Double = 1.0,
 ) {
     PCS("pcs"),
-    G("g"),
+    G("g", step = 100.0),
     KG("kg"),
-    ML("ml"),
+    ML("ml", step = 100.0),
     L("l", label = "L"),
     PACK("pack"),
     ;

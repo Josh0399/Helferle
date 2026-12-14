@@ -40,6 +40,14 @@ class QuantityTest {
     }
 
     @Test
+    fun gramsAndMillilitresStepByAHundred() {
+        assertEquals(100.0, ShoppingUnit.G.step)
+        assertEquals(100.0, ShoppingUnit.ML.step)
+        assertEquals(1.0, ShoppingUnit.PCS.step)
+        assertEquals(1.0, ShoppingUnit.KG.step)
+    }
+
+    @Test
     fun parseAcceptsDotAndComma() {
         assertEquals(0.5, parseQuantity("0,5"))
         assertEquals(2.0, parseQuantity(" 2 "))
