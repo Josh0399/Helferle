@@ -1,10 +1,12 @@
 package dev.josh.helferle.feature.shopping.ui
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -70,9 +72,11 @@ fun PriceSheet(
         remember(book) {
             book.products
                 .filter { it.deletedAt == null }
-                .map { it.group }
-                .distinct()
-                .sorted()
+                .groupingBy { it.group }
+                .eachCount()
+                .entries
+                .sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key.lowercase() })
+                .map { it.key }
         }
 
     ModalBottomSheet(
@@ -257,17 +261,7 @@ private fun RememberPrice(
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
             modifier = Modifier.fillMaxWidth(),
         )
-        if (groups.isNotEmpty()) {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                groups.forEach { existing ->
-                    FilterChip(
-                        selected = group.equals(existing, ignoreCase = true),
-                        onClick = { group = existing },
-                        label = { Text(existing) },
-                    )
-                }
-            }
-        }
+        GroupSuggestions(groups = groups, typed = group, onPick = { group = it })
         Button(
             onClick = { cents?.let { onSave(name, group, it, unit) } },
             enabled = cents != null && name.isNotBlank(),
@@ -307,3 +301,32 @@ private fun historyText(
 }
 
 private fun centsToText(cents: Int): String = "${cents / 100},${(cents % 100).toString().padStart(2, '0')}"
+
+private const val MAX_GROUP_CHIPS = 6
+
+/**
+ * Quick picks for the group. Empty field: the most used groups. While typing: only groups that contain the
+ * text. Never more than [MAX_GROUP_CHIPS], in one row that scrolls sideways, so many groups cannot crowd the sheet.
+ * [groups] is sorted by use, most used first.
+ */
+@Composable
+private fun GroupSuggestions(
+    groups: List<String>,
+    typed: String,
+    onPick: (String) -> Unit,
+) {
+    val text = typed.trim()
+    val shown =
+        groups
+            .filter { text.isEmpty() || (it.contains(text, ignoreCase = true) && !it.equals(text, ignoreCase = true)) }
+            .take(MAX_GROUP_CHIPS)
+    if (shown.isEmpty()) return
+    Row(
+        modifier = Modifier.horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        shown.forEach { existing ->
+            FilterChip(selected = false, onClick = { onPick(existing) }, label = { Text(existing) })
+        }
+    }
+}
