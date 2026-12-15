@@ -23,20 +23,36 @@ import kotlinx.datetime.LocalDate
 
 private const val STOP_TIMEOUT_MS = 5_000L
 
+/** What a whole import did, shown at the end. */
+data class ImportSummary(
+    val saved: Int = 0,
+    val prices: Int = 0,
+    val duplicates: Int = 0,
+    val skipped: Int = 0,
+    val unreadable: Int = 0,
+)
+
 sealed interface ReceiptImportState {
     data object Idle : ReceiptImportState
 
-    data object Reading : ReceiptImportState
+    /** [done] of [total] images have been read. */
+    data class Reading(
+        val done: Int,
+        val total: Int,
+    ) : ReceiptImportState
 
-    /** Nothing is saved yet: the user checks the lines first. */
+    /** Nothing is saved yet: the user checks the lines of receipt [position] of [count] first. */
     data class Review(
         val review: ReceiptReview,
+        val position: Int,
+        val count: Int,
+        val error: String? = null,
     ) : ReceiptImportState
 
     data object Saving : ReceiptImportState
 
     data class Done(
-        val result: ReceiptImportResult,
+        val summary: ImportSummary,
     ) : ReceiptImportState
 
     data class Failed(
@@ -44,7 +60,10 @@ sealed interface ReceiptImportState {
     ) : ReceiptImportState
 }
 
-/** Picks a screenshot, reads it, shows the review and saves what the user confirms. */
+/**
+ * Picks one or more screenshots, reads them all, then shows one receipt after the other for review. Every
+ * receipt is saved or skipped on its own, so nothing is stored that the user has not seen.
+ */
 class ReceiptImportViewModel(
     private val scanner: ReceiptScanner,
     private val shopping: ShoppingUseCases,
@@ -56,27 +75,53 @@ class ReceiptImportViewModel(
     val shops: StateFlow<List<Shop>> =
         shopping.observeShops().stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), emptyList())
 
-    fun filePicked(file: String?) {
-        if (file == null || mutableState.value == ReceiptImportState.Reading) return
-        mutableState.value = ReceiptImportState.Reading
+    private var queue: List<ReceiptReview> = emptyList()
+    private var position = 0
+    private var summary = ImportSummary()
+
+    // The shop chosen last. A receipt without a shop of its own starts with it, so a batch from one shop is quick.
+    private var lastShopId: String? = null
+
+    fun filesPicked(files: List<String>) {
+        if (files.isEmpty() || mutableState.value is ReceiptImportState.Reading) return
+        mutableState.value = ReceiptImportState.Reading(0, files.size)
         viewModelScope.launch {
-            mutableState.value =
+            val shops = shopping.observeShops().first()
+            val reviews = mutableListOf<ReceiptReview>()
+            var unreadable = 0
+            files.forEachIndexed { index, file ->
+                mutableState.value = ReceiptImportState.Reading(index, files.size)
                 try {
                     val parsed = parseLidlReceipt(scanner.readRows(file))
-                    if (parsed.lines.isEmpty()) {
-                        ReceiptImportState.Failed("No products found. Is this a Lidl Plus receipt?")
-                    } else {
-                        ReceiptImportState.Review(buildReview(parsed, shopping.observeShops().first(), today()))
-                    }
+                    if (parsed.lines.isEmpty()) unreadable++ else reviews += buildReview(parsed, shops, today())
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (_: Exception) {
-                    ReceiptImportState.Failed("The image could not be read. Nothing was saved.")
+                    unreadable++
                 }
+            }
+            if (reviews.isEmpty()) {
+                mutableState.value =
+                    ReceiptImportState.Failed(
+                        if (files.size == 1) {
+                            "No products found. Is this a Lidl Plus receipt?"
+                        } else {
+                            "None of the ${files.size} images could be read as a receipt."
+                        },
+                    )
+                return@launch
+            }
+            queue = reviews
+            position = 0
+            summary = ImportSummary(unreadable = unreadable)
+            showCurrent()
         }
     }
 
-    fun setShop(shopId: String?) = change { it.copy(shopId = shopId) }
+    fun setShop(shopId: String?) {
+        lastShopId = shopId
+        change { it.copy(shopId = shopId) }
+    }
 
     fun setIncluded(
         index: Int,
@@ -90,33 +135,60 @@ class ReceiptImportViewModel(
         unit: PriceUnit,
     ) = changeLine(index) { it.copy(name = name, unitCents = unitCents, unit = unit) }
 
+    /** Saves the receipt on screen, then shows the next one. */
     fun save() {
-        val review = (mutableState.value as? ReceiptImportState.Review)?.review ?: return
+        val current = mutableState.value as? ReceiptImportState.Review ?: return
+        val review = current.review
         val rows = review.priceRows()
         if (rows.isEmpty()) return
         mutableState.value = ReceiptImportState.Saving
         viewModelScope.launch {
-            mutableState.value =
-                try {
-                    ReceiptImportState.Done(
-                        shopping.importReceipt(review.shopId, review.boughtOn, review.totalCents, rows),
-                    )
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (_: Exception) {
-                    // Storing is one transaction, so a failure leaves the data as it was.
-                    ReceiptImportState.Failed("The receipt could not be saved. Nothing was changed.")
+            try {
+                when (val result = shopping.importReceipt(review.shopId, review.boughtOn, review.totalCents, rows)) {
+                    is ReceiptImportResult.Imported -> {
+                        summary = summary.copy(saved = summary.saved + 1, prices = summary.prices + result.prices)
+                    }
+
+                    ReceiptImportResult.Duplicate -> {
+                        summary = summary.copy(duplicates = summary.duplicates + 1)
+                    }
                 }
+                advance()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                // Storing is one transaction, so a failure leaves the data as it was. The user can try again.
+                mutableState.value = current.copy(error = "The receipt could not be saved. Nothing was changed.")
+            }
         }
     }
 
+    /** Leaves the receipt on screen unsaved and shows the next one. */
+    fun skip() {
+        if (mutableState.value !is ReceiptImportState.Review) return
+        summary = summary.copy(skipped = summary.skipped + 1)
+        advance()
+    }
+
     fun reset() {
+        queue = emptyList()
         mutableState.value = ReceiptImportState.Idle
+    }
+
+    private fun advance() {
+        position++
+        if (position < queue.size) showCurrent() else mutableState.value = ReceiptImportState.Done(summary)
+    }
+
+    private fun showCurrent() {
+        val review = queue[position]
+        val withShop = if (review.shopId == null && lastShopId != null) review.copy(shopId = lastShopId) else review
+        mutableState.value = ReceiptImportState.Review(withShop, position + 1, queue.size)
     }
 
     private fun change(transform: (ReceiptReview) -> ReceiptReview) {
         val current = mutableState.value as? ReceiptImportState.Review ?: return
-        mutableState.value = ReceiptImportState.Review(transform(current.review))
+        mutableState.value = current.copy(review = transform(current.review), error = null)
     }
 
     private fun changeLine(

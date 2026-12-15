@@ -26,6 +26,8 @@ printed total ("zu zahlen"). Nothing may leave the device (principle 1).
   numbers, no branch address, no raw OCR text.
 - **Duplicates**: a receipt with the same shop, day and total is refused (`ReceiptImportResult.Duplicate`),
   so importing the same screenshot twice changes nothing.
+- **Several screenshots at once**: all are read first, then each receipt is reviewed on its own and saved or skipped.
+  The shop chosen last is kept for the next receipt. Nothing is saved without a review, even in a batch.
 - The AI gets no receipt tool (ADR 0022 tool limit).
 
 ## Consequences

@@ -45,7 +45,6 @@ import dev.josh.helferle.feature.shopping.domain.Shop
 import dev.josh.helferle.feature.shopping.price.PriceUnit
 import dev.josh.helferle.feature.shopping.price.formatCents
 import dev.josh.helferle.feature.shopping.price.parseCents
-import dev.josh.helferle.feature.shopping.receipt.ReceiptImportResult
 import dev.josh.helferle.feature.shopping.receipt.ReceiptReview
 import dev.josh.helferle.feature.shopping.receipt.ReceiptScanner
 import dev.josh.helferle.feature.shopping.receipt.ReviewLine
@@ -63,7 +62,7 @@ fun ReceiptImportScreen(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val shops by viewModel.shops.collectAsStateWithLifecycle()
-    val pick = scanner.rememberPicker(viewModel::filePicked)
+    val pick = scanner.rememberPicker(viewModel::filesPicked)
 
     Scaffold(
         topBar = {
@@ -76,31 +75,39 @@ fun ReceiptImportScreen(
                     Intro(onPick = pick)
                 }
 
-                ReceiptImportState.Reading, ReceiptImportState.Saving -> {
+                is ReceiptImportState.Reading -> {
+                    CenteredBox {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            CircularProgressIndicator()
+                            Text(
+                                "Reading receipt ${minOf(current.done + 1, current.total)} of ${current.total}",
+                                modifier = Modifier.padding(top = 16.dp),
+                            )
+                        }
+                    }
+                }
+
+                ReceiptImportState.Saving -> {
                     CenteredBox { CircularProgressIndicator() }
                 }
 
                 is ReceiptImportState.Review -> {
                     ReviewContent(
                         review = current.review,
+                        position = current.position,
+                        count = current.count,
+                        error = current.error,
                         shops = shops,
                         onShop = viewModel::setShop,
                         onInclude = viewModel::setIncluded,
                         onEdit = viewModel::editLine,
                         onSave = viewModel::save,
+                        onSkip = viewModel::skip,
                     )
                 }
 
                 is ReceiptImportState.Done -> {
-                    Message(
-                        text =
-                            when (val result = current.result) {
-                                is ReceiptImportResult.Imported -> "Saved ${result.prices} prices."
-                                ReceiptImportResult.Duplicate -> "Already imported. Nothing was changed."
-                            },
-                        action = "Import another",
-                        onAction = viewModel::reset,
-                    )
+                    Message(text = summaryText(current.summary), action = "Import more", onAction = viewModel::reset)
                 }
 
                 is ReceiptImportState.Failed -> {
@@ -117,13 +124,13 @@ private fun Intro(onPick: () -> Unit) {
         modifier = Modifier.fillMaxWidth().padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Text("Learn prices from a receipt", style = MaterialTheme.typography.titleLarge)
+        Text("Learn prices from receipts", style = MaterialTheme.typography.titleLarge)
         Text(
-            "Pick a screenshot of a Lidl Plus receipt. The text is read on this phone, the image is not sent " +
-                "anywhere. You check every line before anything is saved.",
+            "Pick one or more screenshots of Lidl Plus receipts. The text is read on this phone, the images are " +
+                "not sent anywhere. You check every receipt before anything is saved.",
             style = MaterialTheme.typography.bodyMedium,
         )
-        Button(onClick = onPick) { Text("Choose a screenshot") }
+        Button(onClick = onPick) { Text("Choose screenshots") }
     }
 }
 
@@ -145,17 +152,31 @@ private fun Message(
 @Composable
 private fun ReviewContent(
     review: ReceiptReview,
+    position: Int,
+    count: Int,
+    error: String?,
     shops: List<Shop>,
     onShop: (String?) -> Unit,
     onInclude: (Int, Boolean) -> Unit,
     onEdit: (index: Int, name: String, unitCents: Int, unit: PriceUnit) -> Unit,
     onSave: () -> Unit,
+    onSkip: () -> Unit,
 ) {
     var editing by remember { mutableStateOf<Int?>(null) }
     val saveCount = review.priceRows().size
 
     Column(modifier = Modifier.fillMaxSize()) {
+        if (count > 1) {
+            Text(
+                "Receipt $position of $count",
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+            )
+        }
         CheckBanner(review)
+        error?.let {
+            Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 16.dp))
+        }
         ShopChips(shops = shops, selectedId = review.shopId, onSelect = onShop)
         LazyColumn(modifier = Modifier.weight(1f), contentPadding = PaddingValues(bottom = 8.dp)) {
             itemsIndexed(review.lines) { index, line ->
@@ -166,12 +187,14 @@ private fun ReviewContent(
                 )
             }
         }
-        Button(
-            onClick = onSave,
-            enabled = saveCount > 0,
+        Row(
             modifier = Modifier.fillMaxWidth().padding(16.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Text(if (saveCount == 1) "Save 1 price" else "Save $saveCount prices")
+            if (count > 1) OutlinedButton(onClick = onSkip) { Text("Skip") }
+            Button(onClick = onSave, enabled = saveCount > 0, modifier = Modifier.weight(1f)) {
+                Text(if (saveCount == 1) "Save 1 price" else "Save $saveCount prices")
+            }
         }
     }
 
@@ -297,3 +320,12 @@ private fun EditLineDialog(
 
 /** "1,35" from cents, for a text field. */
 private fun centsText(cents: Int): String = "${cents / 100},${(cents % 100).toString().padStart(2, '0')}"
+
+/** The end of an import: what was saved and what was not. */
+private fun summaryText(summary: ImportSummary): String =
+    buildList {
+        add("Saved ${summary.prices} prices from ${summary.saved} receipts.")
+        if (summary.duplicates > 0) add("${summary.duplicates} already imported.")
+        if (summary.skipped > 0) add("${summary.skipped} skipped.")
+        if (summary.unreadable > 0) add("${summary.unreadable} could not be read.")
+    }.joinToString(" ")

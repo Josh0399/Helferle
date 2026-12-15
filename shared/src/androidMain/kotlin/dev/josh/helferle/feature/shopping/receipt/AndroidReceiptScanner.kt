@@ -20,10 +20,10 @@ class AndroidReceiptScanner(
     private val context: Context,
 ) : ReceiptScanner {
     @Composable
-    override fun rememberPicker(onPicked: (String?) -> Unit): () -> Unit {
+    override fun rememberPicker(onPicked: (List<String>) -> Unit): () -> Unit {
         val launcher =
-            rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-                onPicked(uri?.toString())
+            rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+                onPicked(uris.map { it.toString() })
             }
         return { launcher.launch(arrayOf("image/*")) }
     }

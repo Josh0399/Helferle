@@ -12,9 +12,9 @@ data class TextFragment(
 
 /** The platform part of the receipt import: picking a screenshot and reading its text on the device. */
 interface ReceiptScanner {
-    /** Returns a function that opens the system picker for an image. [onPicked] gets null if nothing was picked. */
+    /** Returns a function that opens the system picker for one or more images. [onPicked] gets an empty list if nothing was picked. */
     @Composable
-    fun rememberPicker(onPicked: (String?) -> Unit): () -> Unit
+    fun rememberPicker(onPicked: (List<String>) -> Unit): () -> Unit
 
     /** Reads the picked image and returns its text as rows, top to bottom (see [joinRows]). */
     suspend fun readRows(file: String): List<String>
