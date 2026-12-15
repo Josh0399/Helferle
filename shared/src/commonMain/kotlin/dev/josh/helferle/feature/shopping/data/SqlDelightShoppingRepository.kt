@@ -12,11 +12,17 @@ import dev.josh.helferle.feature.shopping.domain.ShoppingItemDraft
 import dev.josh.helferle.feature.shopping.domain.ShoppingList
 import dev.josh.helferle.feature.shopping.domain.ShoppingRepository
 import dev.josh.helferle.feature.shopping.domain.ShoppingUnit
+import dev.josh.helferle.feature.shopping.price.Price
+import dev.josh.helferle.feature.shopping.price.PriceBook
+import dev.josh.helferle.feature.shopping.price.PriceSource
+import dev.josh.helferle.feature.shopping.price.Product
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.withContext
+import kotlinx.datetime.LocalDate
 
 class SqlDelightShoppingRepository(
     database: HelferleDatabase,
@@ -106,6 +112,60 @@ class SqlDelightShoppingRepository(
         shopId: String?,
         now: Long,
     ) = write { queries.setListShop(shop_id = shopId, updated_at = now, id = listId) }
+
+    override fun observePriceBook(): Flow<PriceBook> =
+        combine(
+            queries.selectProducts(::mapProduct).asFlow().mapToList(dispatcher),
+            queries.selectPrices(::mapPrice).asFlow().mapToList(dispatcher),
+        ) { products, prices -> PriceBook(products, prices) }
+
+    override suspend fun insertPrice(
+        newProductId: String,
+        productName: String,
+        group: String,
+        priceId: String,
+        shopId: String?,
+        amountCents: Int,
+        boughtOn: LocalDate,
+        source: PriceSource,
+        now: Long,
+    ): String =
+        withContext(dispatcher) {
+            // One transaction: a price never points to a product that was not saved.
+            queries.transactionWithResult {
+                val existing = queries.selectProductByName(productName, group).executeAsOneOrNull()
+                val productId = existing?.id ?: newProductId
+                if (existing == null) queries.insertProduct(productId, productName, group, now, now)
+                queries.insertPrice(
+                    priceId,
+                    productId,
+                    shopId,
+                    amountCents.toLong(),
+                    boughtOn.toString(),
+                    source.code,
+                    now,
+                    now,
+                )
+                productId
+            }
+        }
+
+    override suspend fun softDeleteProduct(
+        id: String,
+        now: Long,
+    ) = write { queries.softDeleteProduct(deleted_at = now, updated_at = now, id = id) }
+
+    override suspend fun softDeletePrice(
+        id: String,
+        now: Long,
+    ) = write { queries.softDeletePrice(deleted_at = now, updated_at = now, id = id) }
+
+    override suspend fun setItemPricing(
+        itemId: String,
+        productId: String?,
+        customPriceCents: Int?,
+        now: Long,
+    ) = write { queries.setItemPricing(productId, customPriceCents?.toLong(), now, itemId) }
 
     override fun observeItems(listId: String): Flow<List<ShoppingItem>> =
         queries.selectActiveItems(listId, ::mapItem).asFlow().mapToList(dispatcher)
@@ -266,6 +326,8 @@ private fun mapItem(
     updatedAt: Long,
     deletedAt: Long?,
     sortKey: Double,
+    productId: String?,
+    customPriceCents: Long?,
 ): ShoppingItem =
     ShoppingItem(
         id = id,
@@ -278,4 +340,38 @@ private fun mapItem(
         updatedAt = updatedAt,
         deletedAt = deletedAt,
         sortKey = sortKey,
+        productId = productId,
+        customPriceCents = customPriceCents?.toInt(),
+    )
+
+private fun mapProduct(
+    id: String,
+    name: String,
+    groupName: String,
+    createdAt: Long,
+    updatedAt: Long,
+    deletedAt: Long?,
+): Product = Product(id, name, groupName, createdAt, updatedAt, deletedAt)
+
+private fun mapPrice(
+    id: String,
+    productId: String,
+    shopId: String?,
+    amountCents: Long,
+    boughtOn: String,
+    source: String,
+    createdAt: Long,
+    updatedAt: Long,
+    deletedAt: Long?,
+): Price =
+    Price(
+        id = id,
+        productId = productId,
+        shopId = shopId,
+        amountCents = amountCents.toInt(),
+        boughtOn = LocalDate.parse(boughtOn),
+        source = PriceSource.fromCode(source),
+        createdAt = createdAt,
+        updatedAt = updatedAt,
+        deletedAt = deletedAt,
     )

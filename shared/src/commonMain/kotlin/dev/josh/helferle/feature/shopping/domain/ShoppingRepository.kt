@@ -1,6 +1,9 @@
 package dev.josh.helferle.feature.shopping.domain
 
+import dev.josh.helferle.feature.shopping.price.PriceBook
+import dev.josh.helferle.feature.shopping.price.PriceSource
 import kotlinx.coroutines.flow.Flow
+import kotlinx.datetime.LocalDate
 
 /** Storage for shopping lists and items. Only the use cases call this (ADR 0005). */
 interface ShoppingRepository {
@@ -63,6 +66,41 @@ interface ShoppingRepository {
     suspend fun setListShop(
         listId: String,
         shopId: String?,
+        now: Long,
+    )
+
+    fun observePriceBook(): Flow<PriceBook>
+
+    /** Adds a price. Reuses the product with the same name and group, or creates it as [newProductId].
+     * Returns the id of the product the price belongs to.
+     */
+    suspend fun insertPrice(
+        newProductId: String,
+        productName: String,
+        group: String,
+        priceId: String,
+        shopId: String?,
+        amountCents: Int,
+        boughtOn: LocalDate,
+        source: PriceSource,
+        now: Long,
+    ): String
+
+    suspend fun softDeleteProduct(
+        id: String,
+        now: Long,
+    )
+
+    suspend fun softDeletePrice(
+        id: String,
+        now: Long,
+    )
+
+    /** Sets a chosen product or a typed price on an item. Both null means automatic. */
+    suspend fun setItemPricing(
+        itemId: String,
+        productId: String?,
+        customPriceCents: Int?,
         now: Long,
     )
 

@@ -1,0 +1,230 @@
+package dev.josh.helferle.feature.shopping
+
+import dev.josh.helferle.feature.shopping.domain.ShoppingItem
+import dev.josh.helferle.feature.shopping.domain.ShoppingUnit
+import dev.josh.helferle.feature.shopping.price.EstimateSource
+import dev.josh.helferle.feature.shopping.price.Price
+import dev.josh.helferle.feature.shopping.price.PriceBook
+import dev.josh.helferle.feature.shopping.price.PriceSource
+import dev.josh.helferle.feature.shopping.price.Product
+import dev.josh.helferle.feature.shopping.price.estimatePrice
+import dev.josh.helferle.feature.shopping.price.formatCents
+import dev.josh.helferle.feature.shopping.price.listTotal
+import dev.josh.helferle.feature.shopping.price.parseCents
+import kotlinx.datetime.LocalDate
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+class PriceEstimatorTest {
+    private val lidl = "shop-lidl"
+    private val rewe = "shop-rewe"
+
+    private fun item(
+        name: String,
+        quantity: Double = 1.0,
+        unit: ShoppingUnit = ShoppingUnit.PCS,
+        productId: String? = null,
+        customPriceCents: Int? = null,
+    ) = ShoppingItem("i", "l", name, quantity, unit, null, 1, 1, null, 0.0, productId, customPriceCents)
+
+    private fun product(
+        id: String,
+        name: String,
+        group: String,
+        deleted: Boolean = false,
+    ) = Product(id, name, group, 1, 1, if (deleted) 5 else null)
+
+    private var priceCounter = 0
+
+    private fun price(
+        productId: String,
+        cents: Int,
+        day: Int,
+        shopId: String? = lidl,
+    ) = Price("p${priceCounter++}", productId, shopId, cents, LocalDate(2026, 5, day), PriceSource.RECEIPT, 1, 1, null)
+
+    private val milk = product("fresh", "Biol. Fri.Milch 3,8%", "Milch")
+    private val milkLow = product("low", "Frische Milch 1,5%", "Milch")
+    private val oat = product("oat", "Oatly Barista", "Pflanzendrink")
+
+    @Test
+    fun noDataGivesNoPrice() {
+        assertNull(estimatePrice(item("Milch"), lidl, PriceBook()))
+    }
+
+    @Test
+    fun anItemWithoutAMatchingProductGivesNoPrice() {
+        val book = PriceBook(listOf(milk), listOf(price("fresh", 135, 1)))
+        assertNull(estimatePrice(item("Schrauben"), lidl, book))
+    }
+
+    @Test
+    fun theUsualProductOfTheGroupWins() {
+        // 3 purchases of the 3,8 % milk, 1 of the 1,5 % milk: the group "Milch" has a usual one.
+        val book =
+            PriceBook(
+                listOf(milk, milkLow),
+                listOf(price("fresh", 135, 1), price("fresh", 135, 8), price("fresh", 135, 15), price("low", 125, 10)),
+            )
+
+        val estimate = estimatePrice(item("Milch"), lidl, book)
+
+        assertEquals(135, estimate?.lineCents)
+        assertEquals("Biol. Fri.Milch 3,8%", estimate?.productName)
+        assertEquals(EstimateSource.USUAL, estimate?.source)
+        assertFalse(estimate!!.otherShop)
+    }
+
+    @Test
+    fun theGroupIsTriedBeforeTheProductNames() {
+        // "Milch" must not pick the oat drink just because a word of its name could fit.
+        val oatMilk = product("hafer", "Hafermilch", "Pflanzendrink")
+        val book = PriceBook(listOf(oatMilk, milk), listOf(price("hafer", 199, 1), price("fresh", 135, 2)))
+
+        assertEquals("Biol. Fri.Milch 3,8%", estimatePrice(item("Milch"), lidl, book)?.productName)
+    }
+
+    @Test
+    fun theMedianOfTheLastThreePricesIgnoresAnOutlierOffer() {
+        val book =
+            PriceBook(
+                listOf(milk),
+                listOf(price("fresh", 99, 20), price("fresh", 135, 10), price("fresh", 135, 5), price("fresh", 500, 1)),
+            )
+
+        // last three by date: 99 (day 20), 135, 135 -> median 135
+        assertEquals(135, estimatePrice(item("Milch"), lidl, book)?.unitCents)
+    }
+
+    @Test
+    fun twoPricesGiveTheirAverage() {
+        val book = PriceBook(listOf(milk), listOf(price("fresh", 100, 1), price("fresh", 150, 2)))
+
+        assertEquals(125, estimatePrice(item("Milch"), lidl, book)?.unitCents)
+    }
+
+    @Test
+    fun pricesOfTheListsShopComeFirst() {
+        val book = PriceBook(listOf(milk), listOf(price("fresh", 135, 1, lidl), price("fresh", 99, 2, rewe)))
+
+        val estimate = estimatePrice(item("Milch"), lidl, book)
+
+        assertEquals(135, estimate?.unitCents)
+        assertFalse(estimate!!.otherShop)
+    }
+
+    @Test
+    fun anotherShopIsAFallbackAndMarkedAsSuch() {
+        val book = PriceBook(listOf(milk), listOf(price("fresh", 99, 2, rewe)))
+
+        val estimate = estimatePrice(item("Milch"), lidl, book)
+
+        assertEquals(99, estimate?.unitCents)
+        assertTrue(estimate!!.otherShop)
+    }
+
+    @Test
+    fun aListWithoutAShopUsesEveryPriceAndNeverSaysOtherShop() {
+        val book = PriceBook(listOf(milk), listOf(price("fresh", 99, 2, rewe)))
+
+        val estimate = estimatePrice(item("Milch"), null, book)
+
+        assertEquals(99, estimate?.unitCents)
+        assertFalse(estimate!!.otherShop)
+    }
+
+    @Test
+    fun aChosenProductBeatsTheUsualOne() {
+        val book =
+            PriceBook(
+                listOf(milk, milkLow),
+                listOf(price("fresh", 135, 1), price("fresh", 135, 2), price("low", 125, 3)),
+            )
+
+        val estimate = estimatePrice(item("Milch", productId = "low"), lidl, book)
+
+        assertEquals(125, estimate?.unitCents)
+        assertEquals(EstimateSource.CHOSEN, estimate?.source)
+    }
+
+    @Test
+    fun aDeletedChosenProductFallsBackToTheUsualOne() {
+        val gone = product("low", "Frische Milch 1,5%", "Milch", deleted = true)
+        val book = PriceBook(listOf(milk, gone), listOf(price("fresh", 135, 1), price("low", 125, 3)))
+
+        val estimate = estimatePrice(item("Milch", productId = "low"), lidl, book)
+
+        assertEquals(135, estimate?.unitCents)
+        assertEquals(EstimateSource.USUAL, estimate?.source)
+    }
+
+    @Test
+    fun aTypedPriceBeatsEverythingEvenWithoutData() {
+        val book = PriceBook(listOf(milk), listOf(price("fresh", 135, 1)))
+
+        val estimate = estimatePrice(item("Milch", productId = "fresh", customPriceCents = 80), lidl, book)
+
+        assertEquals(80, estimate?.unitCents)
+        assertEquals(EstimateSource.TYPED, estimate?.source)
+        assertEquals(80, estimatePrice(item("Schrauben", customPriceCents = 80), lidl, PriceBook())?.lineCents)
+    }
+
+    @Test
+    fun piecesAndPacksAreMultipliedByTheQuantity() {
+        val book = PriceBook(listOf(milk), listOf(price("fresh", 135, 1)))
+
+        assertEquals(270, estimatePrice(item("Milch", quantity = 2.0), lidl, book)?.lineCents)
+        assertEquals(405, estimatePrice(item("Milch", quantity = 3.0, unit = ShoppingUnit.PACK), lidl, book)?.lineCents)
+    }
+
+    @Test
+    fun weightsAndVolumesUseThePriceOnce() {
+        val book = PriceBook(listOf(milk), listOf(price("fresh", 135, 1)))
+
+        assertEquals(135, estimatePrice(item("Milch", quantity = 500.0, unit = ShoppingUnit.ML), lidl, book)?.lineCents)
+    }
+
+    @Test
+    fun aGermanCompoundFindsItsGroup() {
+        val book = PriceBook(listOf(milk), listOf(price("fresh", 135, 1)))
+
+        assertEquals(135, estimatePrice(item("Vollmilch"), lidl, book)?.unitCents)
+    }
+
+    @Test
+    fun deletedPricesAreIgnored() {
+        val gone = price("fresh", 50, 9).copy(deletedAt = 7)
+        val book = PriceBook(listOf(milk), listOf(price("fresh", 135, 1), gone))
+
+        assertEquals(135, estimatePrice(item("Milch"), lidl, book)?.unitCents)
+    }
+
+    @Test
+    fun theTotalCountsItemsWithoutAPrice() {
+        val book = PriceBook(listOf(milk), listOf(price("fresh", 135, 1)))
+        val estimates =
+            listOf(item("Milch", quantity = 2.0), item("Schrauben")).map { estimatePrice(it, lidl, book) }
+
+        val total = listTotal(estimates)
+
+        assertEquals(270, total.cents)
+        assertEquals(1, total.known)
+        assertEquals(1, total.unknown)
+    }
+
+    @Test
+    fun centsAreFormattedAndParsed() {
+        assertEquals("1,15 €", formatCents(115))
+        assertEquals("0,05 €", formatCents(5))
+        assertEquals("12,00 €", formatCents(1200))
+        assertEquals(115, parseCents("1,15"))
+        assertEquals(115, parseCents(" 1.15 "))
+        assertEquals(200, parseCents("2"))
+        assertNull(parseCents("0"))
+        assertNull(parseCents("-1"))
+        assertNull(parseCents("abc"))
+    }
+}
