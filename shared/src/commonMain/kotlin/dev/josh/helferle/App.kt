@@ -4,6 +4,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.lifecycle.viewmodel.compose.viewModel
+import dev.josh.helferle.core.ai.AgentModule
 import dev.josh.helferle.core.ai.AgentToolbox
 import dev.josh.helferle.core.backup.BackupSettings
 import dev.josh.helferle.core.database.HelferleDatabase
@@ -37,8 +38,17 @@ import dev.josh.helferle.feature.todo.domain.TodoPreferences
 import dev.josh.helferle.feature.todo.domain.TodoUseCases
 import dev.josh.helferle.feature.todo.ui.TodoScreen
 import dev.josh.helferle.feature.todo.ui.TodoViewModel
+import dev.josh.helferle.feature.workout.ai.WorkoutAgentTools
+import dev.josh.helferle.feature.workout.data.SqlDelightWorkoutRepository
+import dev.josh.helferle.feature.workout.domain.WorkoutUseCases
+import dev.josh.helferle.feature.workout.strive.StriveFiles
+import dev.josh.helferle.feature.workout.strive.StriveImport
+import dev.josh.helferle.feature.workout.ui.WorkoutImportViewModel
+import dev.josh.helferle.feature.workout.ui.WorkoutScreen
+import dev.josh.helferle.feature.workout.ui.WorkoutViewModel
 import helferle.shared.generated.resources.Res
 import helferle.shared.generated.resources.ic_checklist
+import helferle.shared.generated.resources.ic_fitness
 import helferle.shared.generated.resources.ic_shopping_cart
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
@@ -57,6 +67,8 @@ fun App(
     todoPreferences: TodoPreferences,
     /** Null where the app cannot control backups (iOS). */
     backupSettings: BackupSettings? = null,
+    /** Null where no backup file can be picked yet (iOS). */
+    striveFiles: StriveFiles? = null,
 ) {
     MaterialTheme {
         val navigator = rememberNavigator()
@@ -73,15 +85,40 @@ fun App(
             remember(
                 database,
             ) { ShoppingUseCases(SqlDelightShoppingRepository(database), RandomIdGenerator, SystemTimeProvider) }
+        val workoutRepository = remember(database) { SqlDelightWorkoutRepository(database) }
+        val workouts = remember(workoutRepository) { WorkoutUseCases(workoutRepository) }
         // Each module adds its AI tools, handlers and prompt hint here.
         val toolbox =
-            remember(todos, shopping) {
+            remember(todos, shopping, workouts, aiSettings) {
                 val todoTools = TodoAgentTools(todos)
                 val shoppingTools = ShoppingAgentTools(shopping)
+                val workoutTools = WorkoutAgentTools(workouts)
                 AgentToolbox(
-                    tools = todoTools.tools + shoppingTools.tools,
-                    handlers = todoTools.handlers + shoppingTools.handlers,
-                    instructions = listOf(todoTools.instructions, shoppingTools.instructions),
+                    listOf(
+                        AgentModule(
+                            name = "todo",
+                            summary = "todos with due dates and priorities",
+                            tools = todoTools.tools,
+                            handlers = todoTools.handlers,
+                            instructions = todoTools.instructions,
+                            allowed = { aiSettings.dataAccess },
+                        ),
+                        AgentModule(
+                            name = "shopping",
+                            summary = "shopping lists and what was bought before",
+                            tools = shoppingTools.tools,
+                            handlers = shoppingTools.handlers,
+                            instructions = shoppingTools.instructions,
+                            allowed = { aiSettings.dataAccess },
+                        ),
+                        AgentModule(
+                            name = "workout",
+                            summary = "training history, exercises, weights and training notes",
+                            tools = workoutTools.tools,
+                            instructions = workoutTools.instructions,
+                            allowed = { aiSettings.workoutAccess },
+                        ),
+                    ),
                 )
             }
         // Above the `when`, because the history screen also needs it to reopen a chat.
@@ -121,6 +158,26 @@ fun App(
 
             Route.Settings -> {
                 AiSettingsScreen(settings = aiSettings, backup = backupSettings, onBack = navigator::back)
+            }
+
+            Route.Workout -> {
+                val importViewModel =
+                    striveFiles?.let { files ->
+                        viewModel {
+                            WorkoutImportViewModel(
+                                StriveImport(files, workoutRepository, RandomIdGenerator, SystemTimeProvider),
+                            )
+                        }
+                    }
+                WorkoutScreen(
+                    viewModel =
+                        viewModel {
+                            WorkoutViewModel(workouts) { Clock.System.todayIn(TimeZone.currentSystemDefault()) }
+                        },
+                    importViewModel = importViewModel,
+                    files = striveFiles,
+                    onBack = navigator::back,
+                )
             }
 
             Route.Todo -> {
@@ -166,4 +223,5 @@ private fun toolMenu(navigator: Navigator): List<FanMenuItem> =
             "Shopping",
             painterResource(Res.drawable.ic_shopping_cart),
         ) { navigator.navigate(Route.ShoppingLists) },
+        FanMenuItem("Workout", painterResource(Res.drawable.ic_fitness)) { navigator.navigate(Route.Workout) },
     )

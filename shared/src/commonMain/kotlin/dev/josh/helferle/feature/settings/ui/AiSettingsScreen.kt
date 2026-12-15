@@ -46,15 +46,19 @@ import org.jetbrains.compose.resources.painterResource
 
 private const val PRIVACY_NOTICE =
     "While AI is on, the messages you type in the chat are sent to Anthropic (Claude). " +
-        "Your todos and shopping lists are only sent if you allow access below."
+        "Your todos, shopping lists and workouts are only sent if you allow access below."
 
 private const val ACCESS_NOTICE =
     "The AI can read your todos and shopping lists, including their trash, and suggest changes. " +
         "What it reads to answer you, such as titles, notes, due dates and items, is sent to " +
         "Anthropic (Claude)."
 
+private const val WORKOUT_NOTICE =
+    "The AI can read your workouts and training notes, but not change them. What it reads to answer " +
+        "you, such as exercises, weights, dates and note texts, is sent to Anthropic (Claude)."
+
 private const val BACKUP_NOTICE =
-    "Lets Android save your todos, lists and chats to your Google account, so a new phone can " +
+    "Lets Android save your todos, lists, chats and workouts to your Google account, so a new phone can " +
         "restore them. Your API key is never included. Turning it off does not delete an existing " +
         "backup."
 
@@ -72,6 +76,8 @@ fun AiSettingsScreen(
     var dataAccess by remember { mutableStateOf(settings.dataAccess) }
     var autoMode by remember { mutableStateOf(settings.autoMode) }
     var askForAccess by remember { mutableStateOf(false) }
+    var workoutAccess by remember { mutableStateOf(settings.workoutAccess) }
+    var askForWorkouts by remember { mutableStateOf(false) }
     var maxActions by remember { mutableStateOf(settings.maxActions) }
     var maxToolRounds by remember { mutableStateOf(settings.maxToolRounds) }
     var cloudBackup by remember { mutableStateOf(backup?.cloudBackup == true) }
@@ -90,10 +96,18 @@ fun AiSettingsScreen(
         setAutoMode(false)
     }
 
+    fun setWorkoutAccess(value: Boolean) {
+        settings.workoutAccess = value
+        workoutAccess = value
+    }
+
     fun setEnabled(value: Boolean) {
         settings.enabled = value
         enabled = value
-        if (!value) setDataAccess(false)
+        if (!value) {
+            setDataAccess(false)
+            setWorkoutAccess(false)
+        }
     }
 
     fun setKey(value: String?) {
@@ -128,6 +142,12 @@ fun AiSettingsScreen(
                 onChange = { if (it) askForAccess = true else setDataAccess(false) },
             )
             SettingSwitch(
+                title = "Access to workouts",
+                checked = workoutAccess,
+                enabled = enabled,
+                onChange = { if (it) askForWorkouts = true else setWorkoutAccess(false) },
+            )
+            SettingSwitch(
                 title = "Auto mode",
                 checked = autoMode,
                 enabled = dataAccess,
@@ -152,7 +172,7 @@ fun AiSettingsScreen(
                 title = "Tool rounds per message",
                 value = maxToolRounds,
                 range = TOOL_ROUNDS_RANGE,
-                enabled = dataAccess,
+                enabled = dataAccess || workoutAccess,
                 onChange = {
                     settings.maxToolRounds = it
                     maxToolRounds = it
@@ -203,6 +223,21 @@ fun AiSettingsScreen(
                 }) { Text("Turn on") }
             },
             dismissButton = { TextButton(onClick = { askToEnable = false }) { Text("Cancel") } },
+        )
+    }
+
+    if (askForWorkouts) {
+        AlertDialog(
+            onDismissRequest = { askForWorkouts = false },
+            title = { Text("Allow access to your workouts?") },
+            text = { Text(WORKOUT_NOTICE) },
+            confirmButton = {
+                TextButton(onClick = {
+                    setWorkoutAccess(true)
+                    askForWorkouts = false
+                }) { Text("Allow") }
+            },
+            dismissButton = { TextButton(onClick = { askForWorkouts = false }) { Text("Cancel") } },
         )
     }
 

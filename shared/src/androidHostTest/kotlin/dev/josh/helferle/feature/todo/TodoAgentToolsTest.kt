@@ -1,6 +1,7 @@
 package dev.josh.helferle.feature.todo
 
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
+import dev.josh.helferle.core.ai.AgentModule
 import dev.josh.helferle.core.ai.AgentToolbox
 import dev.josh.helferle.core.ai.ToolOutcome
 import dev.josh.helferle.core.database.HelferleDatabase
@@ -30,7 +31,11 @@ class TodoAgentToolsTest {
             RandomIdGenerator,
             TimeProvider { 1 },
         )
-    private val toolbox = TodoAgentTools(todos).let { AgentToolbox(it.tools, it.handlers) }
+    private val module = TodoAgentTools(todos)
+    private val toolbox =
+        module.let {
+            AgentToolbox(listOf(AgentModule("todo", "todos", it.tools, it.handlers)))
+        }
 
     private fun input(vararg fields: Pair<String, String>) =
         JsonObject(fields.associate { it.first to JsonPrimitive(it.second) })
@@ -38,7 +43,7 @@ class TodoAgentToolsTest {
     private suspend fun call(
         name: String,
         input: JsonObject,
-    ) = toolbox.tool(name)!!.run(input)
+    ) = module.tools.first { it.spec.name == name }.run(input)
 
     private suspend fun titles() = todos.observeTodos().first().map { it.title }
 

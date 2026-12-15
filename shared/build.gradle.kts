@@ -57,6 +57,7 @@ kotlin {
         androidMain.dependencies {
             implementation(libs.compose.uiToolingPreview)
             implementation(libs.compose.uiTooling)
+            implementation(libs.androidx.activity.compose) // file picker for the workout import
             implementation(libs.sqldelight.android.driver)
             implementation(libs.ktor.client.okhttp)
         }

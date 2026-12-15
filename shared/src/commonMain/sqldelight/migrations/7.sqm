@@ -1,0 +1,75 @@
+-- v7 -> v8: workouts (ADR 0021). source_id is the id in an imported backup, NULL for rows made here.
+CREATE TABLE workout_exercise (
+    id TEXT NOT NULL PRIMARY KEY,
+    source_id TEXT,
+    name TEXT NOT NULL,
+    category TEXT,
+    body_parts TEXT,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    deleted_at INTEGER
+);
+
+CREATE UNIQUE INDEX workout_exercise_source ON workout_exercise(source_id);
+
+CREATE TABLE workout_session (
+    id TEXT NOT NULL PRIMARY KEY,
+    source_id TEXT,
+    name TEXT NOT NULL,
+    started_at INTEGER NOT NULL,
+    ended_at INTEGER,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    deleted_at INTEGER
+);
+
+CREATE UNIQUE INDEX workout_session_source ON workout_session(source_id);
+
+CREATE TABLE workout_session_exercise (
+    id TEXT NOT NULL PRIMARY KEY,
+    source_id TEXT,
+    session_id TEXT NOT NULL REFERENCES workout_session(id),
+    exercise_id TEXT NOT NULL REFERENCES workout_exercise(id),
+    sort_key REAL NOT NULL,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    deleted_at INTEGER
+);
+
+CREATE UNIQUE INDEX workout_session_exercise_source ON workout_session_exercise(source_id);
+CREATE INDEX workout_session_exercise_session ON workout_session_exercise(session_id);
+
+CREATE TABLE workout_set (
+    id TEXT NOT NULL PRIMARY KEY,
+    source_id TEXT,
+    session_exercise_id TEXT NOT NULL REFERENCES workout_session_exercise(id),
+    sort_key REAL NOT NULL,
+    reps INTEGER,
+    weight_kg REAL,
+    distance REAL,
+    is_distance_metric INTEGER NOT NULL DEFAULT 1,
+    kcal REAL,
+    rpe REAL,
+    is_warmup INTEGER NOT NULL DEFAULT 0,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    deleted_at INTEGER
+);
+
+CREATE UNIQUE INDEX workout_set_source ON workout_set(source_id);
+CREATE INDEX workout_set_session_exercise ON workout_set(session_exercise_id);
+
+CREATE TABLE workout_note (
+    id TEXT NOT NULL PRIMARY KEY,
+    source_id TEXT,
+    kind TEXT NOT NULL,
+    owner_id TEXT,
+    title TEXT NOT NULL,
+    body TEXT NOT NULL,
+    noted_at INTEGER NOT NULL,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    deleted_at INTEGER
+);
+
+CREATE UNIQUE INDEX workout_note_source ON workout_note(source_id);

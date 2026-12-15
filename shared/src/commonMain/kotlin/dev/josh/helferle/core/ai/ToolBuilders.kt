@@ -18,11 +18,12 @@ fun agentTool(
     name: String,
     description: String,
     required: List<String> = emptyList(),
+    strict: Boolean = true,
     properties: JsonObjectBuilder.() -> Unit,
     run: suspend (JsonObject) -> ToolOutcome,
 ): AgentTool =
     object : AgentTool {
-        override val spec = ToolSpec(name, description, objectSchema(required, properties))
+        override val spec = ToolSpec(name, description, objectSchema(required, properties), strict)
 
         override suspend fun run(input: JsonObject) = run(input)
     }

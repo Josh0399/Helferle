@@ -2,6 +2,7 @@ package dev.josh.helferle.feature.assistant
 
 import dev.josh.helferle.core.ai.ActionHandler
 import dev.josh.helferle.core.ai.AgentAction
+import dev.josh.helferle.core.ai.AgentModule
 import dev.josh.helferle.core.ai.AgentTool
 import dev.josh.helferle.core.ai.AgentToolbox
 import dev.josh.helferle.core.ai.ToolOutcome
@@ -10,6 +11,7 @@ import dev.josh.helferle.feature.assistant.domain.ActionCard
 import dev.josh.helferle.feature.assistant.domain.ActionDecision
 import dev.josh.helferle.feature.assistant.domain.ActionStatus
 import dev.josh.helferle.feature.assistant.domain.AgentRunner
+import dev.josh.helferle.feature.assistant.domain.AgentTurn
 import dev.josh.helferle.feature.assistant.domain.AiSettings
 import dev.josh.helferle.feature.assistant.domain.ChatMessage
 import dev.josh.helferle.feature.assistant.domain.DEFAULT_MAX_ACTIONS
@@ -35,6 +37,7 @@ private class Settings(
     override var autoMode: Boolean = false,
     override var dataAccess: Boolean = true,
 ) : AiSettings {
+    override var workoutAccess = false
     override var enabled = true
     override var maxActions = 5
     override var maxToolRounds = 4
@@ -96,15 +99,23 @@ private class CountingHandler : ActionHandler {
 
 class AgentRunnerTest {
     private val handler = CountingHandler()
+    private var access = true
     private val toolbox =
         AgentToolbox(
-            tools =
-                listOf(
-                    FakeTool("read", ToolOutcome.Data(JsonPrimitive("data"))),
-                    FakeTool("add", action()),
-                    FakeTool("delete", action()),
+            listOf(
+                AgentModule(
+                    name = "things",
+                    summary = "things",
+                    tools =
+                        listOf(
+                            FakeTool("read", ToolOutcome.Data(JsonPrimitive("data"))),
+                            FakeTool("add", action()),
+                            FakeTool("delete", action()),
+                        ),
+                    handlers = listOf(handler),
+                    allowed = { access },
                 ),
-            handlers = listOf(handler),
+            ),
         )
 
     private fun action() = ToolOutcome.Action(AgentAction("change", JsonObject(emptyMap()), "Change"))
@@ -112,8 +123,11 @@ class AgentRunnerTest {
     private suspend fun run(
         provider: ScriptedProvider,
         settings: Settings = Settings(),
-    ) = AgentRunner(provider, toolbox, settings) { LocalDateTime(2026, 12, 13, 9, 0) }
-        .run(listOf(ChatMessage("1", "hello", true, MessageOrigin.AI)))
+    ): AgentTurn {
+        access = settings.dataAccess
+        return AgentRunner(provider, toolbox, settings) { LocalDateTime(2026, 12, 13, 9, 0) }
+            .run(listOf(ChatMessage("1", "hello", true, MessageOrigin.AI)))
+    }
 
     @Test
     fun policy() {
@@ -214,6 +228,55 @@ class AgentRunnerTest {
             run(provider, Settings(dataAccess = false))
 
             assertEquals(emptyList(), provider.requests.single().tools)
+        }
+
+    private fun opening(vararg modules: String) =
+        LlmResult.Success(
+            text = "",
+            toolCalls =
+                listOf(
+                    ToolCall(
+                        "open",
+                        "open_modules",
+                        JsonObject(mapOf("modules" to JsonArray(modules.map { JsonPrimitive(it) }))),
+                    ),
+                ),
+            turn = LlmMessage.ModelTurn(JsonArray(emptyList())),
+        )
+
+    @Test
+    fun moduleToolsAreSentDeferredAndLoadedOnRequest() =
+        runTest {
+            val provider = ScriptedProvider(opening("things"), answer)
+
+            run(provider)
+
+            val sent = provider.requests.first().tools
+            assertEquals(listOf("open_modules", "read", "add", "delete"), sent.map { it.name })
+            assertEquals(listOf(false, true, true, true), sent.map { it.deferred })
+            // The same list every time, so earlier thinking stays valid.
+            assertEquals(sent, provider.requests.last().tools)
+            assertEquals(listOf("read", "add", "delete"), provider.lastToolResults().single().loadedTools)
+        }
+
+    @Test
+    fun openingAModuleIsNotAToolRoundButRepeatingItIs() =
+        runTest {
+            val provider = ScriptedProvider(opening("things"))
+
+            run(provider, Settings().apply { maxToolRounds = 2 })
+
+            assertEquals(4, provider.requests.size)
+        }
+
+    @Test
+    fun anUnknownModuleIsAnError() =
+        runTest {
+            val provider = ScriptedProvider(opening("nope"), answer)
+
+            run(provider)
+
+            assertTrue(provider.lastToolResults().single().isError)
         }
 
     /** One request with three changes in it, followed by a new message. */

@@ -22,6 +22,9 @@ interface AiSettings {
     /** Lets the AI read and change todos and shopping lists. Off by default. */
     var dataAccess: Boolean
 
+    /** Lets the AI read workouts and training notes. Off by default. */
+    var workoutAccess: Boolean
+
     /** Lets the AI change and delete without asking; every change can be undone. Off by default. */
     var autoMode: Boolean
 

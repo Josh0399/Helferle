@@ -20,6 +20,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 
 private const val OK_BODY =
     """{"content":[{"type":"thinking","thinking":""},{"type":"text","text":"Hello"}],"stop_reason":"end_turn"}"""
@@ -82,6 +83,22 @@ class ClaudeProviderTest {
                 next,
                 """{"role":"user","content":[{"type":"tool_result","tool_use_id":"t1","content":"none","is_error":true}]}""",
             )
+        }
+
+    @Test
+    fun deferredToolsAndLoadedToolsAreSentAsTheApiExpects() =
+        runTest {
+            val provider = provider(OK_BODY)
+            val tool = ToolSpec("workout_notes", "Notes", JsonObject(emptyMap()), strict = false, deferred = true)
+            val loaded = ToolResult("t1", "", loadedTools = listOf("workout_notes"))
+            val messages = history.messages + LlmMessage.ToolResults(listOf(loaded))
+
+            provider.reply(history.copy(messages = messages, tools = listOf(tool)))
+
+            val body = sent!!.body.toByteArray().decodeToString()
+            assertContains(body, """"defer_loading":true""")
+            assertFalse(body.contains(""""strict""""))
+            assertContains(body, """"content":[{"type":"tool_reference","tool_name":"workout_notes"}]""")
         }
 
     @Test

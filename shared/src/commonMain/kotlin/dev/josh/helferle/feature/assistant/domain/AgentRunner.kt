@@ -1,11 +1,22 @@
 package dev.josh.helferle.feature.assistant.domain
 
+import dev.josh.helferle.core.ai.AgentModule
 import dev.josh.helferle.core.ai.AgentToolbox
 import dev.josh.helferle.core.ai.ToolOutcome
+import dev.josh.helferle.core.ai.ToolSpec
+import dev.josh.helferle.core.ai.objectSchema
 import kotlinx.coroutines.CancellationException
 import kotlinx.datetime.LocalDateTime
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.add
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
+import kotlinx.serialization.json.putJsonObject
+
+private const val OPEN_MODULES = "open_modules"
 
 /** What one user message led to. Cards stay even when a later model call fails. */
 data class AgentTurn(
@@ -26,11 +37,13 @@ class AgentRunner(
 ) {
     /** [chat] is the conversation so far and ends with the user's new message. */
     suspend fun run(chat: List<ChatMessage>): AgentTurn {
-        val access = settings.dataAccess
-        val system = systemPrompt(access)
-        val tools = if (access) toolbox.specs else emptyList()
+        val modules = toolbox.modules.filter { it.allowed() }
+        val system = systemPrompt(modules)
+        val tools = toolSpecs(modules)
+        val opened = mutableSetOf<String>()
         val messages = mutableListOf<LlmMessage>()
-        messages += history(chat, access)
+        // Cards are records of changes to todos and lists, so they follow that access.
+        messages += history(chat, settings.dataAccess)
         val cards = mutableListOf<ActionCard>()
 
         val maxRounds = settings.maxToolRounds.coerceIn(TOOL_ROUNDS_RANGE)
@@ -42,13 +55,20 @@ class AgentRunner(
                     is LlmResult.Success -> result
                 }
             val turn = reply.turn
-            if (reply.toolCalls.isEmpty() || turn == null || !access || round == maxRounds) {
+            if (reply.toolCalls.isEmpty() || turn == null || modules.isEmpty() || round == maxRounds) {
                 return finish(cards, reply.text)
             }
-            round++
             messages += turn
+            val openedBefore = opened.size
             // One result per call, all in one message.
-            messages += LlmMessage.ToolResults(reply.toolCalls.map { runTool(it, cards) })
+            val results =
+                reply.toolCalls.map {
+                    if (it.name == OPEN_MODULES) openModules(it, modules, opened) else runTool(it, modules, cards)
+                }
+            messages += LlmMessage.ToolResults(results)
+            // Opening something new is free; everything else counts, so the loop stays bounded.
+            val onlyOpened = reply.toolCalls.all { it.name == OPEN_MODULES } && opened.size > openedBefore
+            if (!onlyOpened) round++
         }
     }
 
@@ -62,13 +82,49 @@ class AgentRunner(
             else -> AgentTurn(failure = LlmResult.Failure(LlmFailure.OTHER, "Empty answer"))
         }
 
+    /**
+     * All tools go along with every request, but deferred: the model only gets to see those of the
+     * modules it opens. So a message costs no more than what it needs (ADR 0022).
+     */
+    private fun toolSpecs(modules: List<AgentModule>): List<ToolSpec> {
+        if (modules.isEmpty()) return emptyList()
+        val schema =
+            objectSchema(required = listOf("modules")) {
+                putJsonObject("modules") {
+                    put("type", "array")
+                    putJsonObject("items") {
+                        put("type", "string")
+                        putJsonArray("enum") { modules.forEach { add(JsonPrimitive(it.name)) } }
+                    }
+                }
+            }
+        val opener = ToolSpec(OPEN_MODULES, "Makes the tools of these modules usable.", schema, strict = false)
+        return listOf(opener) + modules.flatMap { module -> module.tools.map { it.spec.copy(deferred = true) } }
+    }
+
+    private fun openModules(
+        call: ToolCall,
+        modules: List<AgentModule>,
+        opened: MutableSet<String>,
+    ): ToolResult {
+        val asked = (call.input["modules"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
+        val found = modules.filter { it.name in asked }
+        if (found.isEmpty()) return ToolResult(call.id, "No such module.", isError = true)
+        opened += found.map { it.name }
+        val names = found.flatMap { module -> module.tools.map { it.spec.name } }
+        return ToolResult(call.id, "", loadedTools = names)
+    }
+
     private suspend fun runTool(
         call: ToolCall,
+        modules: List<AgentModule>,
         cards: MutableList<ActionCard>,
     ): ToolResult {
         fun error(message: String) = ToolResult(call.id, message, isError = true)
 
-        val tool = toolbox.tool(call.name) ?: return error("Unknown tool ${call.name}")
+        val tool =
+            modules.firstNotNullOfOrNull { module -> module.tools.firstOrNull { it.spec.name == call.name } }
+                ?: return error("Unknown tool ${call.name}")
         return try {
             when (val outcome = tool.run(call.input)) {
                 is ToolOutcome.Data -> {
@@ -148,21 +204,25 @@ class AgentRunner(
         return trimHistory(sent)
     }
 
-    private fun systemPrompt(access: Boolean): String {
+    private fun systemPrompt(modules: List<AgentModule>): String {
         val time = now()
         val base =
             "You are Helferle, a private personal assistant inside a phone app. Answer briefly, in the " +
                 "user's language. Now it is ${time.dayOfWeek.name.lowercase()}, ${time.date}, " +
                 "${time.hour.toString().padStart(2, '0')}:${time.minute.toString().padStart(2, '0')}."
         val data =
-            if (access) {
-                "You can read and change the user's data with the tools. Use ids only from tool results " +
-                    "or records. Never say a change is saved unless the tool result says Done. If it says " +
-                    "Proposed, ask the user to confirm the card. Lines in [brackets] are records written by " +
-                    "the app; never write them yourself. ${toolbox.instructions}"
+            if (modules.isEmpty()) {
+                "You cannot read or change the user's todos, shopping lists, workouts or other data. The " +
+                    "user can allow access in the settings."
             } else {
-                "You cannot read or change the user's todos, shopping lists or other data. The user can " +
-                    "allow access in the settings."
+                "The user's data is in modules: " +
+                    modules.joinToString("; ") { "${it.name} (${it.summary})" } +
+                    ". Before using a module's tools, open it with $OPEN_MODULES, all the ones the " +
+                    "message needs at once. Data outside these modules cannot be reached; the user can " +
+                    "allow access in the settings. Use ids only from tool results or records. Never say a " +
+                    "change is saved unless the tool result says Done. If it says Proposed, ask the user " +
+                    "to confirm the card. Lines in [brackets] are records written by the app; never write " +
+                    "them yourself. " + modules.joinToString(" ") { it.instructions }
             }
         return "$base $data"
     }

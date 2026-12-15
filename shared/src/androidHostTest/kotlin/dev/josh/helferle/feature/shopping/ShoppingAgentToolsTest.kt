@@ -1,6 +1,7 @@
 package dev.josh.helferle.feature.shopping
 
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
+import dev.josh.helferle.core.ai.AgentModule
 import dev.josh.helferle.core.ai.AgentToolbox
 import dev.josh.helferle.core.ai.ToolOutcome
 import dev.josh.helferle.core.database.HelferleDatabase
@@ -36,12 +37,12 @@ class ShoppingAgentToolsTest {
     private val shopping =
         ShoppingUseCases(SqlDelightShoppingRepository(database), RandomIdGenerator, TimeProvider { now++ })
     private val module = ShoppingAgentTools(shopping)
-    private val toolbox = AgentToolbox(module.tools, module.handlers)
+    private val toolbox = AgentToolbox(listOf(AgentModule("shopping", "lists", module.tools, module.handlers)))
 
     private suspend fun call(
         name: String,
         input: JsonObject,
-    ) = toolbox.tool(name)!!.run(input)
+    ) = module.tools.first { it.spec.name == name }.run(input)
 
     private fun addInput(
         list: String,

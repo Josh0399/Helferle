@@ -8,6 +8,8 @@ import dev.josh.helferle.feature.assistant.domain.MessageOrigin
 import dev.josh.helferle.feature.shopping.data.SqlDelightShoppingRepository
 import dev.josh.helferle.feature.shopping.domain.ShoppingItemDraft
 import dev.josh.helferle.feature.todo.data.SqlDelightTodoRepository
+import dev.josh.helferle.feature.workout.data.SqlDelightWorkoutRepository
+import dev.josh.helferle.feature.workout.domain.WorkoutRows
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.LocalDate
@@ -177,6 +179,28 @@ class MigrationTest {
 
             val repository = SqlDelightTodoRepository(HelferleDatabase(driver))
             assertEquals(listOf("First", "Second"), repository.loadAll().map { it.title })
+        }
+
+    @Test
+    fun version7To8AddsWorkoutTables() =
+        runTest {
+            createVersion1()
+            HelferleDatabase.Schema.migrate(driver, oldVersion = 1, newVersion = 7)
+
+            HelferleDatabase.Schema.migrate(driver, oldVersion = 7, newVersion = 8)
+
+            assertEquals(
+                listOf(
+                    "workout_exercise",
+                    "workout_note",
+                    "workout_session",
+                    "workout_session_exercise",
+                    "workout_set",
+                ),
+                tableNames().filter { it.startsWith("workout_") },
+            )
+            val workouts = SqlDelightWorkoutRepository(HelferleDatabase(driver))
+            assertEquals(WorkoutRows(), workouts.loadAll())
         }
 
     @Test

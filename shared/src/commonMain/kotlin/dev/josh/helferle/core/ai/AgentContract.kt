@@ -12,6 +12,10 @@ data class ToolSpec(
     val description: String,
     /** JSON Schema of the input. */
     val inputSchema: JsonObject,
+    /** Guarantees inputs that match the schema. The API allows 20 strict tools per request. */
+    val strict: Boolean = true,
+    /** Sent along, but only shown to the model once it is loaded (ADR 0022). */
+    val deferred: Boolean = false,
 )
 
 /** Something the model may call. It reads data or describes a change; it never writes. */
@@ -59,21 +63,26 @@ interface ActionHandler {
     )
 }
 
+/** What one module offers to the AI. */
+class AgentModule(
+    /** Short id the model uses to open the module. */
+    val name: String,
+    /** A few words on what is in it, so the model knows when to open it. */
+    val summary: String,
+    val tools: List<AgentTool>,
+    val handlers: List<ActionHandler> = emptyList(),
+    /** A hint for the system prompt. */
+    val instructions: String = "",
+    /** Whether the user lets the AI into this module right now. */
+    val allowed: () -> Boolean = { true },
+)
+
 /** Everything the modules offer to the AI. */
 class AgentToolbox(
-    tools: List<AgentTool> = emptyList(),
-    handlers: List<ActionHandler> = emptyList(),
-    /** One hint per module for the system prompt. */
-    instructions: List<String> = emptyList(),
+    val modules: List<AgentModule> = emptyList(),
 ) {
-    private val toolsByName = tools.associateBy { it.spec.name }
-    private val handlersByType = handlers.associateBy { it.type }
-
-    val specs: List<ToolSpec> = tools.map { it.spec }
-
-    val instructions: String = instructions.joinToString(" ")
-
-    fun tool(name: String): AgentTool? = toolsByName[name]
+    // Also of modules that are not allowed: an old card can still be confirmed or undone.
+    private val handlersByType = modules.flatMap { it.handlers }.associateBy { it.type }
 
     fun handler(type: String): ActionHandler = requireNotNull(handlersByType[type]) { "Unknown action $type" }
 }
