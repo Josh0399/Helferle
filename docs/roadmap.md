@@ -18,9 +18,11 @@ Order of phases. Each phase is one small, shippable step. Sizes are not estimate
    with an overview, and read access for the AI (ADR 0022). Idea: `docs/ideas/workout-import.md`.
    Browsing, editing, routines and plans were dropped from this phase on 2026-12-14.
 7. **Later shopping extensions.**
-   - Meal planner link: list fills from planned meals.
-   - Shops and locations: one list per shop, exact location.
-   - Prices: manual first, optional fetch later (privacy and legal concerns in the agent-layer idea doc).
+   - 7a (in progress). Shops: a list can belong to a shop (name, chain, postal code only, no address or map).
+   - 7b. REWE offers, a private experiment: the user imports the REWE client certificate, off by default.
+     Only the market id leaves the device, offers are matched to list items locally. Lidl dropped for now
+     (no free, clean source). Details in the agent-layer idea doc ("Price fetcher").
+   - Meal planner link: list fills from planned meals. Waits for the cookbook (phase 8).
 8. **Cookbook.** Until then, recipes with estimated calories come from the chat, without saving them.
 9. **Food tracker.**
 10. **Calendar.** Moved to the end on 2026-12-13.

@@ -42,6 +42,12 @@ Rule of thumb from ADR 0004: features own their tables. The "rule of three" from
 2. Checked items stay on the list. "Shopping done" clears the list: all items go to the trash (soft delete, with undo). If some are still unchecked, a dialog asks first.
 3. Several lists right away.
 
+## Answered for phase 7 (Josh, 2026-12-15)
+- Shop location: postal code only, no street address and no map point.
+- Prices: REWE market offers first, through the unofficial `rewerse-engineering` API. The user imports the
+  client certificate; it never goes into the repo. Only the market id leaves the device.
+- Lidl: dropped for now. Lidl Plus tools only read your own receipts; the free offer API (PrijsProfeet)
+  covers Lidl only in NL and BE. Aldi and Netto could come later through it.
+
 ## Still open
-- Shop and location: with the later shop features?
-- Price data: manual entry first, automatic fetch later? Which shops or sources?
+- Manual prices per item: later, if the REWE offers are not enough.
