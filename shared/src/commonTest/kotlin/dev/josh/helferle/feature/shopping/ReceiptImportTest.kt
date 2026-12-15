@@ -88,6 +88,84 @@ class ReceiptImportTest {
     }
 
     @Test
+    fun theBranchIsReadFromTheHeaderAndTheFooterAndTheMostSeenPostalCodeWins() {
+        val receipt =
+            parseLidlReceipt(
+                listOf(
+                    "Schwabstr. 91",
+                    "70182 Stuttgart -West", // misread in the header
+                    "Milch 1,35 A",
+                    "zu zahlen 1,35",
+                    "Einkauf getätigt in",
+                    "Stuttgart-West",
+                    "Schwabstr. 91",
+                    "70193 Stuttgart-West",
+                ),
+            )
+
+        // One vote each: the footer wins the tie.
+        assertEquals("70193", receipt.postalCode)
+        assertEquals("Stuttgart-West", receipt.city)
+    }
+
+    @Test
+    fun aCutOffCityInTheFooterDoesNotShortenTheName() {
+        val receipt =
+            parseLidlReceipt(
+                listOf(
+                    "70197 Stuttgart-West",
+                    "Milch 1,35 A",
+                    "zu zahlen 1,35",
+                    "Einkauf getätigt in",
+                    "70197 Stuttgart",
+                ),
+            )
+
+        assertEquals("70197", receipt.postalCode)
+        assertEquals("Stuttgart-West", receipt.city)
+    }
+
+    @Test
+    fun aWordSplitByTheRecogniserIsNotPreferredOverTheWholeWord() {
+        val receipt =
+            parseLidlReceipt(
+                listOf(
+                    "70771 Leinfelden-Echterdingen",
+                    "Milch 1,35 A",
+                    "zu zahlen 1,35",
+                    "Einkauf getätigt in",
+                    "70771 Lein felden-Echterdingen",
+                ),
+            )
+
+        assertEquals("Leinfelden-Echterdingen", receipt.city)
+    }
+
+    @Test
+    fun aBranchWithoutAShopIsProposedAsANewLidlShop() {
+        val parsed = ParsedReceipt(today, "70771", 135, listOf(line("Milch", 135)), city = "Leinfelden-Echterdingen")
+
+        val review = buildReview(parsed, listOf(shop("a", "70193")), today)
+
+        assertNull(review.shopId)
+        assertTrue(review.createProposed)
+        assertEquals("Lidl Leinfelden-Echterdingen", review.proposedShop?.name)
+        assertEquals(ShopChain.LIDL, review.proposedShop?.chain)
+        assertEquals("70771", review.proposedShop?.postalCode)
+    }
+
+    @Test
+    fun anExistingShopIsNotProposedAgain() {
+        val parsed = ParsedReceipt(today, "70771", 135, listOf(line("Milch", 135)), city = "Leinfelden-Echterdingen")
+
+        val review = buildReview(parsed, listOf(shop("a", "70771")), today)
+
+        assertEquals("a", review.shopId)
+        assertNull(review.proposedShop)
+        assertFalse(review.createProposed)
+    }
+
+    @Test
     fun theReviewSaysHowFarTheLinesAreFromTheTotal() {
         val parsed = ParsedReceipt(LocalDate(2026, 10, 12), null, 500, listOf(line("Milch", 135), line("Eier", 299)))
 

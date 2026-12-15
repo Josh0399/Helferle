@@ -120,8 +120,11 @@ class ReceiptImportViewModel(
 
     fun setShop(shopId: String?) {
         lastShopId = shopId
-        change { it.copy(shopId = shopId) }
+        change { it.copy(shopId = shopId, createProposed = false) }
     }
+
+    /** Chooses the branch printed on the receipt as a new shop. It is only created when the receipt is saved. */
+    fun useProposedShop() = change { it.copy(shopId = null, createProposed = it.proposedShop != null) }
 
     fun setIncluded(
         index: Int,
@@ -144,7 +147,8 @@ class ReceiptImportViewModel(
         mutableState.value = ReceiptImportState.Saving
         viewModelScope.launch {
             try {
-                when (val result = shopping.importReceipt(review.shopId, review.boughtOn, review.totalCents, rows)) {
+                val shopId = shopIdFor(review)
+                when (val result = shopping.importReceipt(shopId, review.boughtOn, review.totalCents, rows)) {
                     is ReceiptImportResult.Imported -> {
                         summary = summary.copy(saved = summary.saved + 1, prices = summary.prices + result.prices)
                     }
@@ -180,9 +184,32 @@ class ReceiptImportViewModel(
         if (position < queue.size) showCurrent() else mutableState.value = ReceiptImportState.Done(summary)
     }
 
+    /**
+     * The shop to store the receipt with. A proposed shop is created now, unless one with its postal code exists
+     * by now (made for an earlier receipt of the same batch), so a batch from one new shop creates it once.
+     */
+    private suspend fun shopIdFor(review: ReceiptReview): String? {
+        val proposed = review.proposedShop?.takeIf { review.createProposed } ?: return review.shopId
+        val existing = shopping.observeShops().first().firstOrNull { it.postalCode == proposed.postalCode }
+        val id = existing?.id ?: shopping.addShop(proposed)
+        lastShopId = id
+        return id
+    }
+
     private fun showCurrent() {
         val review = queue[position]
-        val withShop = if (review.shopId == null && lastShopId != null) review.copy(shopId = lastShopId) else review
+        // A shop made for an earlier receipt of this batch is not "new" any more.
+        val madeSince =
+            review.proposedShop
+                ?.takeIf { review.createProposed }
+                ?.let { proposed -> shops.value.singleOrNull { it.postalCode == proposed.postalCode } }
+        val withShop =
+            when {
+                madeSince != null -> review.copy(shopId = madeSince.id, createProposed = false)
+                review.createProposed -> review
+                review.shopId == null && lastShopId != null -> review.copy(shopId = lastShopId)
+                else -> review
+            }
         mutableState.value = ReceiptImportState.Review(withShop, position + 1, queue.size)
     }
 

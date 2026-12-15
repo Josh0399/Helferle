@@ -30,6 +30,8 @@ data class ParsedReceipt(
     val totalCents: Int?,
     val lines: List<ReceiptLine>,
     val depositCents: Int = 0,
+    /** The city printed next to the postal code, for naming a new shop. */
+    val city: String? = null,
 ) {
     val itemsCents: Int get() = lines.sumOf { it.netCents }
     val balanced: Boolean get() = totalCents != null && itemsCents + depositCents == totalCents

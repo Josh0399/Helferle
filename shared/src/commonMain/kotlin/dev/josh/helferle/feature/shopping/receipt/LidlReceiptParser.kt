@@ -33,11 +33,16 @@ private val COUNT_DETAIL = Regex("^-?\\d+\\s*[xX×]\\s*\\d{1,5},\\d{2}$")
 // in a negative amount counts, so a misread "Preisorteil" still lowers the line above.
 private val DISCOUNT = Regex("^(.*?)\\s+(-\\d{1,5},\\d{2})\\s*[AB]?$")
 
-// "05.10.26 11:49" or "05.10.2026 11:49"
-private val DATE_TIME = Regex("(\\d{2})\\.(\\d{2})\\.(\\d{2}|\\d{4})\\s+\\d{2}:\\d{2}")
+// "05.10.26 11:49" or "05.10.2026 11:49". The recogniser sometimes adds a space: "24.11. 26 10: 56"
+private val DATE_TIME = Regex("(\\d{2})\\.(\\d{2})\\.\\s*(\\d{2}|\\d{4})\\s+\\d{1,2}\\s*:\\s*\\d{2}")
 
 // "70193 Stuttgart-West"
-private val POSTAL = Regex("\\b(\\d{5})\\s+\\p{L}")
+private val POSTAL = Regex("\\b(\\d{5})\\s+(\\p{L}[\\p{L} -]*)")
+
+// "Einkauf getätigt in" starts the branch block at the end of the receipt
+private val BRANCH_FOOTER = Regex("einkauf get", RegexOption.IGNORE_CASE)
+
+private val AROUND_HYPHEN = Regex("\\s*-\\s*")
 
 /**
  * Reads a Lidl Plus receipt. [rows] are the text rows of the receipt as the OCR step returns them, top to
@@ -54,7 +59,6 @@ fun parseLidlReceipt(rows: List<String>): ParsedReceipt {
 
     val lines = mutableListOf<ReceiptLine>()
     var deposit = 0
-    var postal: String? = null
 
     for (row in itemRows) {
         val multi = MULTI.matchEntire(row)
@@ -114,23 +118,45 @@ fun parseLidlReceipt(rows: List<String>): ParsedReceipt {
                     lines += ReceiptLine(single.groupValues[1], 1.0, PriceUnit.PIECE, amount, amount)
                 }
             }
-
-            lines.isEmpty() && postal == null -> {
-                postal = POSTAL.find(row)?.groupValues?.get(1)
-            }
         }
     }
 
+    val place = findPlace(cleaned)
     return ParsedReceipt(
         boughtOn = findDate(cleaned.drop(maxOf(totalAt, 0))),
-        postalCode = postal ?: cleaned.take(HEADER_ROWS).firstNotNullOfOrNull { POSTAL.find(it)?.groupValues?.get(1) },
+        postalCode = place?.first,
         totalCents = if (totalAt >= 0) cents(TOTAL.find(cleaned[totalAt])!!.groupValues[1]) else null,
         lines = lines,
         depositCents = deposit,
+        city = place?.second,
     )
 }
 
 private const val HEADER_ROWS = 8
+
+/**
+ * The postal code and city of the branch. The code is printed in the header and again in the footer, and the
+ * recogniser misreads one of them now and then ("70182" for "70193"), so the code seen most often wins. On a
+ * tie the footer wins, as it is the larger print.
+ */
+private fun findPlace(rows: List<String>): Pair<String, String>? {
+    val footerAt = rows.indexOfFirst { BRANCH_FOOTER.containsMatchIn(it) }
+    val footer = if (footerAt >= 0) rows.drop(footerAt) else emptyList()
+    val seen = (rows.take(HEADER_ROWS) + footer).mapNotNull { POSTAL.find(it) }
+    val best =
+        seen
+            .groupBy { it.groupValues[1] }
+            .entries
+            .maxWithOrNull(compareBy({ it.value.size }, { seen.lastIndexOf(it.value.last()) }))
+            ?: return null
+    // A cut-off print ("Stuttgart" for "Stuttgart-West") is shorter, so the longest spelling is the whole name.
+    // The recogniser also splits words ("Lein felden"): equally long spellings prefer the one with fewer spaces.
+    val city =
+        best.value
+            .map { it.groupValues[2].trim().replace(AROUND_HYPHEN, "-") }
+            .maxWith(compareBy({ it.replace(" ", "").length }, { -it.count { c -> c == ' ' } }))
+    return best.key to city
+}
 
 /** "Pfand 0,25 M", "Pfandrückgabe": deposit rows, not products. */
 private fun isDeposit(name: String): Boolean = name.trim().startsWith("pfand", ignoreCase = true)

@@ -207,6 +207,15 @@ class LidlReceiptParserTest {
     }
 
     @Test
+    fun theDateIsFoundEvenWhenTheRecogniserAddsSpaces() {
+        val spaced = parseLidlReceipt(listOf("Milch 1,35 A", "zu zahlen 1,35", "5057 168079/81 24.11. 26 10: 56"))
+        val spacedYear = parseLidlReceipt(listOf("Milch 1,35 A", "zu zahlen 1,35", "24.11. 2026 10:59 T-ID 60153416"))
+
+        assertEquals(LocalDate(2026, 11, 24), spaced.boughtOn)
+        assertEquals(LocalDate(2026, 11, 24), spacedYear.boughtOn)
+    }
+
+    @Test
     fun textWithoutATotalGivesNothingToTrust() {
         val receipt = parseLidlReceipt(listOf("hello", "world"))
 

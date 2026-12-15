@@ -99,6 +99,7 @@ fun ReceiptImportScreen(
                         error = current.error,
                         shops = shops,
                         onShop = viewModel::setShop,
+                        onProposedShop = viewModel::useProposedShop,
                         onInclude = viewModel::setIncluded,
                         onEdit = viewModel::editLine,
                         onSave = viewModel::save,
@@ -157,6 +158,7 @@ private fun ReviewContent(
     error: String?,
     shops: List<Shop>,
     onShop: (String?) -> Unit,
+    onProposedShop: () -> Unit,
     onInclude: (Int, Boolean) -> Unit,
     onEdit: (index: Int, name: String, unitCents: Int, unit: PriceUnit) -> Unit,
     onSave: () -> Unit,
@@ -177,7 +179,14 @@ private fun ReviewContent(
         error?.let {
             Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 16.dp))
         }
-        ShopChips(shops = shops, selectedId = review.shopId, onSelect = onShop)
+        ShopChips(
+            shops = shops,
+            selectedId = review.shopId,
+            proposed = review.proposedShop?.name,
+            proposedSelected = review.createProposed,
+            onSelect = onShop,
+            onSelectProposed = onProposedShop,
+        )
         LazyColumn(modifier = Modifier.weight(1f), contentPadding = PaddingValues(bottom = 8.dp)) {
             itemsIndexed(review.lines) { index, line ->
                 LineRow(
@@ -244,14 +253,28 @@ private fun CheckBanner(review: ReceiptReview) {
 private fun ShopChips(
     shops: List<Shop>,
     selectedId: String?,
+    proposed: String?,
+    proposedSelected: Boolean,
     onSelect: (String?) -> Unit,
+    onSelectProposed: () -> Unit,
 ) {
     Row(
         modifier = Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        FilterChip(selected = selectedId == null, onClick = { onSelect(null) }, label = { Text("No shop") })
+        if (proposed != null) {
+            FilterChip(
+                selected = proposedSelected,
+                onClick = onSelectProposed,
+                label = { Text("New: $proposed", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            )
+        }
+        FilterChip(
+            selected = selectedId == null && !proposedSelected,
+            onClick = { onSelect(null) },
+            label = { Text("No shop") },
+        )
         shops.forEach { shop ->
             FilterChip(
                 selected = shop.id == selectedId,

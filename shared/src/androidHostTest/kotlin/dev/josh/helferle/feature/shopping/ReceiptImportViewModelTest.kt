@@ -52,11 +52,15 @@ class ReceiptImportViewModelTest {
         total: String,
     ) = listOf("Milch 1,35 A", "Eier 1,99 A", "zu zahlen $total", "$day 11:49")
 
+    private val branch = listOf("Teststr. 1", "70771 Leinfelden-Echterdingen")
+
     private val files =
         mapOf(
             "a" to receipt("05.10.26", "3,34"),
             "b" to receipt("12.10.26", "3,34"),
             "bad" to listOf("a photo of a cat"),
+            "new1" to branch + receipt("05.10.26", "3,34"),
+            "new2" to branch + receipt("12.10.26", "3,34"),
         )
 
     private val scanner =
@@ -198,6 +202,55 @@ class ReceiptImportViewModelTest {
             model.settle()
 
             assertEquals(shop, model.review().review.shopId)
+        }
+
+    @Test
+    fun aNewBranchIsCreatedAsAShopWhenSavedAndOnlyOncePerBatch() =
+        runTest {
+            val model = viewModel()
+            model.filesPicked(listOf("new1", "new2"))
+            model.settle()
+            assertEquals(
+                "Lidl Leinfelden-Echterdingen",
+                model
+                    .review()
+                    .review.proposedShop
+                    ?.name,
+            )
+            // Nothing is created before the user saves.
+            assertEquals(emptyList(), shopping.observeShops().first())
+
+            model.save()
+            model.settle()
+            model.save()
+            model.settle()
+
+            val shops = shopping.observeShops().first()
+            assertEquals(listOf("Lidl Leinfelden-Echterdingen"), shops.map { it.name })
+            assertEquals("70771", shops.single().postalCode)
+            assertEquals(
+                setOf(shops.single().id),
+                shopping
+                    .observePriceBook()
+                    .first()
+                    .prices
+                    .map { it.shopId }
+                    .toSet(),
+            )
+        }
+
+    @Test
+    fun choosingNoShopDoesNotCreateTheProposedOne() =
+        runTest {
+            val model = viewModel()
+            model.filesPicked(listOf("new1"))
+            model.settle()
+
+            model.setShop(null)
+            model.save()
+            model.settle()
+
+            assertEquals(emptyList(), shopping.observeShops().first())
         }
 
     @Test
