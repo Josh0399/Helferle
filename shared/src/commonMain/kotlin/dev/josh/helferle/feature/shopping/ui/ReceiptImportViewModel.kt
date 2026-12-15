@@ -254,11 +254,13 @@ class ReceiptImportViewModel(
             viewModelScope.launch {
                 val result =
                     try {
+                        // A product that is its own group (the import default) is no real group to suggest.
                         val groups =
                             shopping
                                 .observePriceBook()
                                 .first()
                                 .products
+                                .filter { !it.group.equals(it.name, ignoreCase = true) }
                                 .map { it.group }
                                 .distinct()
                         val lines = review.lines.mapIndexed { i, l -> TidyInput(i, l.name, l.unit, l.unitCents) }
