@@ -5,6 +5,7 @@ import dev.josh.helferle.feature.shopping.domain.ShoppingUnit
 import dev.josh.helferle.feature.shopping.price.EstimateSource
 import dev.josh.helferle.feature.shopping.price.Price
 import dev.josh.helferle.feature.shopping.price.PriceBook
+import dev.josh.helferle.feature.shopping.price.PriceIndex
 import dev.josh.helferle.feature.shopping.price.PriceSource
 import dev.josh.helferle.feature.shopping.price.PriceUnit
 import dev.josh.helferle.feature.shopping.price.Product
@@ -63,6 +64,22 @@ class PriceEstimatorTest {
     private val milk = product("fresh", "Biol. Fri.Milch 3,8%", "Milch")
     private val milkLow = product("low", "Frische Milch 1,5%", "Milch")
     private val oat = product("oat", "Oatly Barista", "Pflanzendrink")
+
+    @Test
+    fun oneIndexForManyItemsGivesTheSameEstimatesAsOneBookPerItem() {
+        val book =
+            PriceBook(
+                listOf(milk, milkLow, oat),
+                listOf(price("fresh", 135, 1), price("fresh", 135, 2), price("low", 109, 3), price("oat", 255, 4)),
+            )
+        val index = PriceIndex(book)
+        val items = listOf(item("Milch", 2.0), item("Vollmilch"), item("Oatly"), item("Schrauben"), item("milch "))
+
+        // The second "Milch" comes from the index memo and must not differ from a fresh calculation.
+        repeat(2) {
+            items.forEach { assertEquals(estimatePrice(it, lidl, book), estimatePrice(it, lidl, index)) }
+        }
+    }
 
     @Test
     fun noDataGivesNoPrice() {

@@ -50,37 +50,72 @@ fun estimatePrice(
     item: ShoppingItem,
     shopId: String?,
     book: PriceBook,
+): PriceEstimate? = estimatePrice(item, shopId, PriceIndex(book))
+
+/**
+ * The same, for many items: build the [PriceIndex] once per price book and reuse it for every item. Cutting the
+ * product names into word stems is the expensive part, and it does not depend on the item.
+ */
+fun estimatePrice(
+    item: ShoppingItem,
+    shopId: String?,
+    index: PriceIndex,
 ): PriceEstimate? {
     val (basis, amount) = basisOf(item)
     item.customPriceCents?.let {
         return estimate(it, basis, basis, amount, EstimateSource.TYPED, null, otherShop = false)
     }
 
-    val products = book.products.filter { it.deletedAt == null }
-    // Only prices that can price this item: its own unit, or a price per piece.
-    val byProduct =
-        book.prices
-            .filter { it.deletedAt == null && (it.unit == basis || it.unit == PriceUnit.PIECE) }
-            .groupBy { it.productId }
-
-    val chosen = item.productId?.let { id -> products.firstOrNull { it.id == id } }
+    val chosen = item.productId?.let { id -> index.byId[id] }
     val candidates =
         if (chosen != null) {
             listOf(chosen)
         } else {
-            matchingProducts(item.name, products)
+            index.matching(item.name)
         }
     if (candidates.isEmpty()) return null
 
+    // Only prices that can price this item: its own unit, or a price per piece.
+    val pricesOf = { product: Product ->
+        index.pricesByProduct[product.id].orEmpty().filter { it.unit == basis || it.unit == PriceUnit.PIECE }
+    }
     val source = if (chosen != null) EstimateSource.CHOSEN else EstimateSource.USUAL
-    val atShop = candidates.mapNotNull { usualPick(it, byProduct[it.id].orEmpty(), shopId, onlyShop = true) }
+    val atShop = candidates.mapNotNull { usualPick(it, pricesOf(it), shopId, onlyShop = true) }
     pickBest(atShop)?.let {
         return estimate(it.cents, it.unit, basis, amount, source, it.product.name, otherShop = false)
     }
-    val anywhere = candidates.mapNotNull { usualPick(it, byProduct[it.id].orEmpty(), shopId, onlyShop = false) }
+    val anywhere = candidates.mapNotNull { usualPick(it, pricesOf(it), shopId, onlyShop = false) }
     return pickBest(anywhere)?.let {
         estimate(it.cents, it.unit, basis, amount, source, it.product.name, otherShop = shopId != null)
     }
+}
+
+/** A product with its group and name already cut into word stems (see [matchingProducts]). */
+internal class IndexedProduct(
+    val product: Product,
+) {
+    val groupStems: List<String> = stems(product.group)
+    val nameStems: List<String> = stems(product.name)
+}
+
+/**
+ * A price book prepared for many estimates: the active products with their word stems, and the active prices
+ * grouped by product. Build it once per price book (it only changes when a price or product changes).
+ */
+class PriceIndex(
+    book: PriceBook,
+) {
+    internal val indexed: List<IndexedProduct> = book.products.filter { it.deletedAt == null }.map(::IndexedProduct)
+    internal val byId: Map<String, Product> = indexed.associate { it.product.id to it.product }
+    internal val pricesByProduct: Map<String, List<Price>> =
+        book.prices.filter { it.deletedAt == null }.groupBy { it.productId }
+
+    // The products an item name matches. A name gives the same answer until the book changes, so a tap on + or -
+    // (which only changes an amount) finds it here. Not thread safe: use one index from one coroutine at a time.
+    private val matches = HashMap<String, List<Product>>()
+
+    internal fun matching(itemName: String): List<Product> =
+        matches.getOrPut(itemName.trim().lowercase()) { matchingIndexed(itemName, indexed) }
 }
 
 /** Sums the line prices. Items without an estimate are counted, not guessed. */
@@ -167,19 +202,27 @@ private fun median(values: List<Int>): Int {
 internal fun matchingProducts(
     itemName: String,
     products: List<Product>,
+): List<Product> = matchingIndexed(itemName, products.map(::IndexedProduct))
+
+internal fun matchingIndexed(
+    itemName: String,
+    products: List<IndexedProduct>,
 ): List<Product> {
     val wanted = words(itemName).map(::stem)
     if (wanted.isEmpty()) return emptyList()
-    val steps: List<(Product) -> Boolean> =
+    val steps: List<(IndexedProduct) -> Boolean> =
         listOf(
-            { fits(wanted, stems(it.group)) },
-            { fits(wanted, stems(it.name)) },
-            { endsWithKnown(wanted, stems(it.group)) },
-            { endsWithKnown(wanted, stems(it.name)) },
-            { closeTo(wanted, stems(it.group)) },
-            { closeTo(wanted, stems(it.name)) },
+            { fits(wanted, it.groupStems) },
+            { fits(wanted, it.nameStems) },
+            { endsWithKnown(wanted, it.groupStems) },
+            { endsWithKnown(wanted, it.nameStems) },
+            { closeTo(wanted, it.groupStems) },
+            { closeTo(wanted, it.nameStems) },
         )
-    return steps.firstNotNullOfOrNull { step -> products.filter(step).ifEmpty { null } }.orEmpty()
+    return steps
+        .firstNotNullOfOrNull { step -> products.filter(step).ifEmpty { null } }
+        .orEmpty()
+        .map { it.product }
 }
 
 private fun stems(text: String): List<String> = words(text).map(::stem)
