@@ -1,5 +1,6 @@
 package dev.josh.helferle.feature.shopping.domain
 
+import dev.josh.helferle.feature.shopping.price.PackSize
 import dev.josh.helferle.feature.shopping.price.PriceBook
 import dev.josh.helferle.feature.shopping.price.PriceSource
 import dev.josh.helferle.feature.shopping.price.PriceUnit
@@ -109,6 +110,20 @@ interface ShoppingRepository {
 
     suspend fun softDeleteProduct(
         id: String,
+        now: Long,
+    )
+
+    suspend fun restoreProduct(
+        id: String,
+        now: Long,
+    )
+
+    /** Changes a product. Throws [IllegalArgumentException] if another active product has this name. */
+    suspend fun updateProduct(
+        id: String,
+        name: String,
+        group: String,
+        packSize: PackSize?,
         now: Long,
     )
 

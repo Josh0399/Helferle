@@ -7,6 +7,8 @@ import dev.josh.helferle.core.model.TimeProvider
 import dev.josh.helferle.feature.shopping.data.SqlDelightShoppingRepository
 import dev.josh.helferle.feature.shopping.domain.ShopDraft
 import dev.josh.helferle.feature.shopping.domain.ShoppingUseCases
+import dev.josh.helferle.feature.shopping.price.PackSize
+import dev.josh.helferle.feature.shopping.price.PackUnit
 import dev.josh.helferle.feature.shopping.price.PriceSource
 import dev.josh.helferle.feature.shopping.price.PriceUnit
 import dev.josh.helferle.feature.shopping.price.estimatePrice
@@ -79,6 +81,72 @@ class ShoppingPricesTest {
                     .products
                     .single()
                     .group,
+            )
+        }
+
+    @Test
+    fun aProductCanBeRenamedRegroupedAndGivenAPackSize() =
+        runTest {
+            val id = shopping.addPrice("Skyr Nat", "", 229, null, day)
+
+            shopping.updateProduct(id, " Skyr natur ", " Skyr ", PackSize(450.0, PackUnit.G))
+
+            val product =
+                shopping
+                    .observePriceBook()
+                    .first()
+                    .products
+                    .single()
+            assertEquals("Skyr natur", product.name)
+            assertEquals("Skyr", product.group)
+            assertEquals(PackSize(450.0, PackUnit.G), product.packSize)
+
+            // A blank group means the product is its own group again; no pack size clears it.
+            shopping.updateProduct(id, "Skyr natur", " ", null)
+            val cleared =
+                shopping
+                    .observePriceBook()
+                    .first()
+                    .products
+                    .single()
+            assertEquals("Skyr natur", cleared.group)
+            assertNull(cleared.packSize)
+        }
+
+    @Test
+    fun aProductCannotTakeTheNameOfAnotherOne() =
+        runTest {
+            shopping.addPrice("Milch", "", 135, null, day)
+            val skyr = shopping.addPrice("Skyr", "", 129, null, day)
+
+            assertFailsWith<IllegalArgumentException> { shopping.updateProduct(skyr, "milch", "", null) }
+            // Keeping its own name (in other letters) is fine.
+            shopping.updateProduct(skyr, "SKYR", "", null)
+        }
+
+    @Test
+    fun aDeletedProductCanBeRestored() =
+        runTest {
+            val id = shopping.addPrice("Skyr", "", 129, null, day)
+
+            shopping.deleteProduct(id)
+            assertEquals(
+                0,
+                shopping
+                    .observePriceBook()
+                    .first()
+                    .products.size,
+            )
+            shopping.restoreProduct(id)
+
+            assertEquals(
+                "Skyr",
+                shopping
+                    .observePriceBook()
+                    .first()
+                    .products
+                    .single()
+                    .name,
             )
         }
 

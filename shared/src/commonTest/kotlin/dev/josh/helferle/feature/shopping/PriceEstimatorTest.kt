@@ -16,6 +16,7 @@ import dev.josh.helferle.feature.shopping.price.formatCents
 import dev.josh.helferle.feature.shopping.price.listTotal
 import dev.josh.helferle.feature.shopping.price.parseCents
 import dev.josh.helferle.feature.shopping.price.productChoices
+import dev.josh.helferle.feature.shopping.price.productGroups
 import kotlinx.datetime.LocalDate
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -155,6 +156,36 @@ class PriceEstimatorTest {
         assertNull(PackSize.of(Double.NaN, PackUnit.ML))
         assertNull(PackSize.of(450.0, null))
         assertEquals(PackSize(450.0, PackUnit.G), PackSize.of(450.0, PackUnit.G))
+    }
+
+    @Test
+    fun productsAreListedByGroupAndCanBeLimitedToAShop() {
+        val book =
+            PriceBook(
+                listOf(milk, milkLow, oat, product("gone", "Altes", "Milch", deleted = true)),
+                listOf(price("fresh", 135, 1, lidl), price("low", 109, 2, rewe), price("oat", 255, 3, rewe)),
+            )
+
+        val all = productGroups(book)
+        assertEquals(listOf("Milch", "Pflanzendrink"), all.map { it.name })
+        assertEquals(listOf("Biol. Fri.Milch 3,8%", "Frische Milch 1,5%"), all.first().products.map { it.product.name })
+
+        val atRewe = productGroups(book, rewe)
+        assertEquals(listOf("Milch", "Pflanzendrink"), atRewe.map { it.name })
+        assertEquals(listOf("Frische Milch 1,5%"), atRewe.first().products.map { it.product.name })
+        assertTrue(productGroups(book, "shop-unknown").isEmpty())
+    }
+
+    @Test
+    fun productsThatAreTheirOwnGroupAreCollectedAtTheEnd() {
+        val skyr = product("skyr", "Skyr", "Skyr")
+        val apple = product("apple", "Apfel", "apfel")
+        val book = PriceBook(listOf(skyr, apple, milk, milkLow), emptyList())
+
+        val groups = productGroups(book)
+
+        assertEquals(listOf("Milch", "Not grouped"), groups.map { it.name })
+        assertEquals(listOf("Apfel", "Skyr"), groups.last().products.map { it.product.name })
     }
 
     @Test

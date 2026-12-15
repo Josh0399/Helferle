@@ -30,6 +30,8 @@ import dev.josh.helferle.feature.shopping.data.ClaudeReceiptTidier
 import dev.josh.helferle.feature.shopping.data.SqlDelightShoppingRepository
 import dev.josh.helferle.feature.shopping.domain.ShoppingUseCases
 import dev.josh.helferle.feature.shopping.receipt.ReceiptScanner
+import dev.josh.helferle.feature.shopping.ui.ProductsScreen
+import dev.josh.helferle.feature.shopping.ui.ProductsViewModel
 import dev.josh.helferle.feature.shopping.ui.ReceiptImportScreen
 import dev.josh.helferle.feature.shopping.ui.ReceiptImportViewModel
 import dev.josh.helferle.feature.shopping.ui.ShoppingListScreen
@@ -204,6 +206,14 @@ fun App(
                     onBack = navigator::back,
                     onOpenList = { navigator.navigate(Route.ShoppingList(it)) },
                     onImportReceipt = receiptScanner?.let { { navigator.navigate(Route.ReceiptImport) } },
+                    onOpenProducts = { navigator.navigate(Route.Products) },
+                )
+            }
+
+            Route.Products -> {
+                ProductsScreen(
+                    viewModel = viewModel { ProductsViewModel(shopping) },
+                    onBack = navigator::back,
                 )
             }
 

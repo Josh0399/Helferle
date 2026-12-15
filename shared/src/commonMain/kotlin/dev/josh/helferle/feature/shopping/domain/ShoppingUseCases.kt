@@ -4,6 +4,7 @@ import dev.josh.helferle.core.model.IdGenerator
 import dev.josh.helferle.core.model.Ordered
 import dev.josh.helferle.core.model.TimeProvider
 import dev.josh.helferle.core.model.keysAfterMove
+import dev.josh.helferle.feature.shopping.price.PackSize
 import dev.josh.helferle.feature.shopping.price.PriceBook
 import dev.josh.helferle.feature.shopping.price.PriceSource
 import dev.josh.helferle.feature.shopping.price.PriceUnit
@@ -47,6 +48,8 @@ class ShoppingUseCases(
     val addPrice = AddPrice(repository, ids, time)
     val importReceipt = ImportReceipt(repository, ids, time)
     val deleteProduct = DeleteProduct(repository, time)
+    val restoreProduct = RestoreProduct(repository, time)
+    val updateProduct = UpdateProduct(repository, time)
     val deletePrice = DeletePrice(repository, time)
     val chooseProduct = ChooseProduct(repository, time)
     val setCustomPrice = SetCustomPrice(repository, time)
@@ -273,6 +276,29 @@ class DeleteProduct(
     private val time: TimeProvider,
 ) {
     suspend operator fun invoke(id: String) = repository.softDeleteProduct(id, time.nowMillis())
+}
+
+class RestoreProduct(
+    private val repository: ShoppingRepository,
+    private val time: TimeProvider,
+) {
+    suspend operator fun invoke(id: String) = repository.restoreProduct(id, time.nowMillis())
+}
+
+/** Renames a product, files it in a group (blank: its own group) and sets or clears its pack size. */
+class UpdateProduct(
+    private val repository: ShoppingRepository,
+    private val time: TimeProvider,
+) {
+    suspend operator fun invoke(
+        id: String,
+        name: String,
+        group: String,
+        packSize: PackSize?,
+    ) {
+        val clean = validName(name)
+        repository.updateProduct(id, clean, group.trim().ifEmpty { clean }, packSize, time.nowMillis())
+    }
 }
 
 class DeletePrice(

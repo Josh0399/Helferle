@@ -261,5 +261,6 @@ class ReceiptImportTest {
     @Test
     fun theReceiptScreenHasARoute() {
         assertEquals(Route.ReceiptImport, Route.decode(Route.ReceiptImport.encode()))
+        assertEquals(Route.Products, Route.decode(Route.Products.encode()))
     }
 }

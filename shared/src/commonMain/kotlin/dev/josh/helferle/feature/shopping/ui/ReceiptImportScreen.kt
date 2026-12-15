@@ -400,10 +400,6 @@ private fun LineRow(
     )
 }
 
-/** "450" or "0,5", without a pointless ".0". */
-private fun formatAmount(amount: Double): String =
-    if (amount == kotlin.math.floor(amount)) amount.toLong().toString() else amount.toString().replace('.', ',')
-
 @Composable
 private fun EditLineDialog(
     line: ReviewLine,

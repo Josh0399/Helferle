@@ -242,6 +242,12 @@ insertProduct:
 INSERT INTO product (id, name, group_name, created_at, updated_at, pack_amount, pack_unit)
 VALUES (?, ?, ?, ?, ?, ?, ?);
 
+updateProduct:
+UPDATE product SET name = ?, group_name = ?, pack_amount = ?, pack_unit = ?, updated_at = ? WHERE id = ?;
+
+restoreProduct:
+UPDATE product SET deleted_at = NULL, updated_at = ? WHERE id = ?;
+
 updateProductPack:
 UPDATE product SET pack_amount = ?, pack_unit = ?, updated_at = ? WHERE id = ?;
 

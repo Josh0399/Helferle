@@ -243,6 +243,25 @@ class SqlDelightShoppingRepository(
         return productId
     }
 
+    override suspend fun restoreProduct(
+        id: String,
+        now: Long,
+    ) = write { queries.restoreProduct(now, id) }
+
+    override suspend fun updateProduct(
+        id: String,
+        name: String,
+        group: String,
+        packSize: PackSize?,
+        now: Long,
+    ) = write {
+        queries.transaction {
+            val clash = queries.selectProductByName(name).executeAsOneOrNull()
+            require(clash == null || clash.id == id) { "Another product already has this name" }
+            queries.updateProduct(name, group, packSize?.amount, packSize?.unit?.code, now, id)
+        }
+    }
+
     override suspend fun softDeleteProduct(
         id: String,
         now: Long,
