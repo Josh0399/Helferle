@@ -2,7 +2,7 @@ package dev.josh.helferle.feature.shopping.domain
 
 import kotlin.math.roundToLong
 
-/** A shopping list with live item counts (trashed items are not counted). */
+/** A shopping list with live item counts (trashed items are not counted) and its shop, if it has one. */
 data class ShoppingList(
     val id: String,
     val name: String,
@@ -11,7 +11,46 @@ data class ShoppingList(
     val createdAt: Long,
     val updatedAt: Long,
     val deletedAt: Long?,
+    val shop: Shop? = null,
 )
+
+/** A shop. Only a postal code, never an address (ADR 0023). */
+data class Shop(
+    val id: String,
+    val name: String,
+    val chain: ShopChain,
+    val postalCode: String?,
+    val createdAt: Long,
+    val updatedAt: Long,
+    val deletedAt: Long?,
+) {
+    fun toDraft() = ShopDraft(name = name, chain = chain, postalCode = postalCode.orEmpty())
+
+    /** "REWE · 68199", or just the name when there is no postal code. */
+    val label: String get() = if (postalCode.isNullOrEmpty()) name else "$name · $postalCode"
+}
+
+/** What the user can edit on a shop. An empty [postalCode] means none. */
+data class ShopDraft(
+    val name: String,
+    val chain: ShopChain = ShopChain.OTHER,
+    val postalCode: String = "",
+)
+
+/** Chains are stored by [code], like [ShoppingUnit]. The user sees [label]. */
+enum class ShopChain(
+    val code: String,
+    val label: String,
+) {
+    REWE("rewe", "REWE"),
+    OTHER("other", "Other"),
+    ;
+
+    companion object {
+        /** Unknown codes (for example from a newer app version) fall back to [OTHER]. */
+        fun fromCode(code: String): ShopChain = entries.firstOrNull { it.code == code } ?: OTHER
+    }
+}
 
 data class ShoppingItem(
     val id: String,

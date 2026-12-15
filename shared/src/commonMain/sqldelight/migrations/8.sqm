@@ -1,0 +1,12 @@
+-- v8 -> v9: shops (ADR 0023). A shopping list can belong to one shop. Postal code only, no address.
+CREATE TABLE shop (
+    id TEXT NOT NULL PRIMARY KEY,
+    name TEXT NOT NULL,
+    chain TEXT NOT NULL DEFAULT 'other',
+    postal_code TEXT,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    deleted_at INTEGER
+);
+
+ALTER TABLE shopping_list ADD COLUMN shop_id TEXT REFERENCES shop(id);

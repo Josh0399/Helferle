@@ -204,6 +204,22 @@ class MigrationTest {
         }
 
     @Test
+    fun version8To9AddsShopsAndKeepsLists() =
+        runTest {
+            createVersion1()
+            HelferleDatabase.Schema.migrate(driver, oldVersion = 1, newVersion = 8)
+            execute("INSERT INTO shopping_list (id, name, created_at, updated_at) VALUES ('l', 'Weekly', 1, 1)")
+
+            HelferleDatabase.Schema.migrate(driver, oldVersion = 8, newVersion = 9)
+
+            assertTrue("shop" in tableNames())
+            val shopping = SqlDelightShoppingRepository(HelferleDatabase(driver))
+            val list = shopping.observeList("l").first()
+            assertEquals("Weekly", list?.name)
+            assertEquals(null, list?.shop)
+        }
+
+    @Test
     fun freshSchemaHasNoListTable() {
         HelferleDatabase.Schema.create(driver)
         assertTrue("todo_list" !in tableNames())

@@ -15,6 +15,7 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -63,6 +64,8 @@ import dev.josh.helferle.core.ui.TrashButton
 import dev.josh.helferle.core.ui.TrashEntry
 import dev.josh.helferle.core.ui.TrashSheet
 import dev.josh.helferle.core.ui.rememberDragOrder
+import dev.josh.helferle.feature.shopping.domain.Shop
+import dev.josh.helferle.feature.shopping.domain.ShopDraft
 import dev.josh.helferle.feature.shopping.domain.ShoppingItem
 import dev.josh.helferle.feature.shopping.domain.ShoppingItemDraft
 import dev.josh.helferle.feature.shopping.domain.ShoppingUnit
@@ -121,6 +124,22 @@ fun ShoppingListScreen(
         onDeleteForever = viewModel::deleteForever,
         onEmptyTrash = viewModel::emptyTrash,
         onMove = viewModel::move,
+        onSelectShop = viewModel::setShop,
+        onCreateShop = viewModel::createShop,
+        onUpdateShop = viewModel::updateShop,
+        onDeleteShop = { shop ->
+            viewModel.deleteShop(shop.id)
+            scope.launch {
+                snackbarHostState.currentSnackbarData?.dismiss()
+                val result =
+                    snackbarHostState.showSnackbar(
+                        message = "\"${shop.name}\" deleted",
+                        actionLabel = "Undo",
+                        duration = SnackbarDuration.Long,
+                    )
+                if (result == SnackbarResult.ActionPerformed) viewModel.restoreShop(shop.id)
+            }
+        },
     )
 }
 
@@ -140,11 +159,16 @@ private fun ShoppingListContent(
     onDeleteForever: (String) -> Unit,
     onEmptyTrash: () -> Unit,
     onMove: (id: String, afterId: String?) -> Unit,
+    onSelectShop: (shopId: String?) -> Unit,
+    onCreateShop: (ShopDraft) -> Unit,
+    onUpdateShop: (id: String, draft: ShopDraft) -> Unit,
+    onDeleteShop: (Shop) -> Unit,
 ) {
     var editor by remember { mutableStateOf<ShoppingItem?>(null) }
     var showTrash by rememberSaveable { mutableStateOf(false) }
     var showCart by rememberSaveable { mutableStateOf(true) }
     var confirmClear by rememberSaveable { mutableStateOf(false) }
+    var showShops by rememberSaveable { mutableStateOf(false) }
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
 
     val listState = rememberLazyListState()
@@ -194,6 +218,17 @@ private fun ShoppingListContent(
                 }
 
                 else -> {
+                    AssistChip(
+                        onClick = { showShops = true },
+                        label = {
+                            Text(
+                                state.list.shop?.label ?: "Add shop",
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        },
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                    )
                     QuickAddField(
                         placeholder = "Add an item",
                         onAdd = onAdd,
@@ -257,6 +292,24 @@ private fun ShoppingListContent(
                 onDelete(item)
             },
             onDismiss = { editor = null },
+        )
+    }
+
+    if (showShops) {
+        ShopPickerSheet(
+            shops = state.shops,
+            selectedId = state.list?.shop?.id,
+            onSelect = {
+                onSelectShop(it)
+                showShops = false
+            },
+            onCreate = {
+                onCreateShop(it)
+                showShops = false
+            },
+            onUpdate = onUpdateShop,
+            onDelete = onDeleteShop,
+            onDismiss = { showShops = false },
         )
     }
 

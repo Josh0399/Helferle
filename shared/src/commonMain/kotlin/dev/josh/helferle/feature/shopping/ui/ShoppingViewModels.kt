@@ -2,6 +2,8 @@ package dev.josh.helferle.feature.shopping.ui
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import dev.josh.helferle.feature.shopping.domain.Shop
+import dev.josh.helferle.feature.shopping.domain.ShopDraft
 import dev.josh.helferle.feature.shopping.domain.ShoppingItem
 import dev.josh.helferle.feature.shopping.domain.ShoppingItemDraft
 import dev.josh.helferle.feature.shopping.domain.ShoppingList
@@ -62,6 +64,7 @@ data class ShoppingListUiState(
     val open: List<ShoppingItem> = emptyList(),
     val checked: List<ShoppingItem> = emptyList(),
     val trash: List<ShoppingItem> = emptyList(),
+    val shops: List<Shop> = emptyList(),
     val loading: Boolean = true,
 )
 
@@ -75,9 +78,17 @@ class ShoppingListViewModel(
             shopping.observeList(listId),
             shopping.observeItems(listId),
             shopping.observeTrash(listId),
-        ) { list, items, trash ->
+            shopping.observeShops(),
+        ) { list, items, trash, shops ->
             val (checked, open) = items.partition { it.checked }
-            ShoppingListUiState(list = list, open = open, checked = checked, trash = trash, loading = false)
+            ShoppingListUiState(
+                list = list,
+                open = open,
+                checked = checked,
+                trash = trash,
+                shops = shops,
+                loading = false,
+            )
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), ShoppingListUiState())
 
     /** Quick add from the input field: name only. Known names are reused (ADR 0018). */
@@ -115,6 +126,24 @@ class ShoppingListViewModel(
     fun finishShopping(onDone: (List<String>) -> Unit) = perform { onDone(shopping.finishShopping(listId)) }
 
     fun deleteForever(id: String) = perform { shopping.deleteItemForever(listId, id) }
+
+    fun setShop(shopId: String?) = perform { shopping.setListShop(listId, shopId) }
+
+    /** A shop made from this list's sheet is put on the list right away. */
+    fun createShop(draft: ShopDraft) =
+        perform {
+            val id = shopping.addShop(draft)
+            shopping.setListShop(listId, id)
+        }
+
+    fun updateShop(
+        id: String,
+        draft: ShopDraft,
+    ) = perform { shopping.updateShop(id, draft) }
+
+    fun deleteShop(id: String) = perform { shopping.deleteShop(id) }
+
+    fun restoreShop(id: String) = perform { shopping.restoreShop(id) }
 
     fun emptyTrash() = perform { shopping.emptyTrash(listId) }
 

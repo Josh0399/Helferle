@@ -201,7 +201,12 @@ private fun ListRow(
         ListItem(
             modifier = Modifier.clickable(onClick = onClick),
             colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surface),
-            supportingContent = { Text(countLabel(list)) },
+            supportingContent = {
+                Column {
+                    Text(countLabel(list))
+                    list.shop?.let { Text(it.label, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                }
+            },
             trailingContent = {
                 Row {
                     IconButton(onClick = onRename) {

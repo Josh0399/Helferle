@@ -25,6 +25,14 @@ class ShoppingUseCases(
     val restoreList = RestoreShoppingList(repository, time)
     val deleteListForever = DeleteShoppingListForever(repository)
 
+    // Shops
+    val observeShops = ObserveShops(repository)
+    val addShop = AddShop(repository, ids, time)
+    val updateShop = UpdateShop(repository, time)
+    val deleteShop = DeleteShop(repository, time)
+    val restoreShop = RestoreShop(repository, time)
+    val setListShop = SetListShop(repository, time)
+
     // Items
     val observeItems = ObserveShoppingItems(repository)
     val observeTrash = ObserveShoppingTrash(repository)
@@ -107,6 +115,62 @@ class DeleteShoppingListForever(
     private val repository: ShoppingRepository,
 ) {
     suspend operator fun invoke(id: String) = repository.deleteListForever(id)
+}
+
+// Shops ----------------------------------------------------------------------
+
+class ObserveShops(
+    private val repository: ShoppingRepository,
+) {
+    operator fun invoke(): Flow<List<Shop>> = repository.observeShops()
+}
+
+class AddShop(
+    private val repository: ShoppingRepository,
+    private val ids: IdGenerator,
+    private val time: TimeProvider,
+) {
+    /** Returns the id of the new shop. */
+    suspend operator fun invoke(draft: ShopDraft): String {
+        val id = ids.newId()
+        repository.insertShop(id, draft.validated(), time.nowMillis())
+        return id
+    }
+}
+
+class UpdateShop(
+    private val repository: ShoppingRepository,
+    private val time: TimeProvider,
+) {
+    suspend operator fun invoke(
+        id: String,
+        draft: ShopDraft,
+    ) = repository.updateShop(id, draft.validated(), time.nowMillis())
+}
+
+/** Soft delete. Lists keep their link, so a restored shop is back on its lists. */
+class DeleteShop(
+    private val repository: ShoppingRepository,
+    private val time: TimeProvider,
+) {
+    suspend operator fun invoke(id: String) = repository.softDeleteShop(id, time.nowMillis())
+}
+
+class RestoreShop(
+    private val repository: ShoppingRepository,
+    private val time: TimeProvider,
+) {
+    suspend operator fun invoke(id: String) = repository.restoreShop(id, time.nowMillis())
+}
+
+class SetListShop(
+    private val repository: ShoppingRepository,
+    private val time: TimeProvider,
+) {
+    suspend operator fun invoke(
+        listId: String,
+        shopId: String?,
+    ) = repository.setListShop(listId, shopId, time.nowMillis())
 }
 
 // Items ----------------------------------------------------------------------
@@ -205,6 +269,15 @@ class EmptyShoppingTrash(
 // Validation -----------------------------------------------------------------
 
 private fun validName(name: String): String = name.trim().also { require(it.isNotEmpty()) { "Name must not be blank" } }
+
+private val POSTAL_CODE = Regex("\\d{5}")
+
+/** Trims the name and the postal code. The postal code is optional, but if given it has 5 digits. */
+internal fun ShopDraft.validated(): ShopDraft {
+    val code = postalCode.trim()
+    require(code.isEmpty() || POSTAL_CODE.matches(code)) { "Postal code must be 5 digits" }
+    return copy(name = validName(name), postalCode = code)
+}
 
 /** Trims the name and checks the rules every write must follow. */
 internal fun ShoppingItemDraft.validated(): ShoppingItemDraft {
