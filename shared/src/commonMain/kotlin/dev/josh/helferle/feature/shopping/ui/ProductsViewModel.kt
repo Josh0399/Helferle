@@ -74,6 +74,15 @@ class ProductsViewModel(
         viewModelScope.launch { shopping.restoreProduct(id) }
     }
 
+    /** Soft deletes several products. One undo ([restoreAll]) brings them all back. */
+    fun deleteAll(ids: List<String>) {
+        viewModelScope.launch { ids.forEach { shopping.deleteProduct(it) } }
+    }
+
+    fun restoreAll(ids: List<String>) {
+        viewModelScope.launch { ids.forEach { shopping.restoreProduct(it) } }
+    }
+
     fun dismissError() {
         error.value = null
     }

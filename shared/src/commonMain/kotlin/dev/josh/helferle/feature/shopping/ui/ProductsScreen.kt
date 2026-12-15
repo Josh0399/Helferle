@@ -1,6 +1,7 @@
 package dev.josh.helferle.feature.shopping.ui
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -14,6 +15,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.ListItem
@@ -66,8 +68,53 @@ fun ProductsScreen(
     var editing by remember { mutableStateOf<ProductRow?>(null) }
     var collapsed by remember { mutableStateOf(emptySet<String>()) }
 
+    // Long press selects. While something is selected a tap toggles instead of editing.
+    var selected by remember { mutableStateOf(emptySet<String>()) }
+    val visibleIds = remember(state.groups) { state.groups.flatMap { g -> g.products.map { it.product.id } } }
+    // A product that vanished (deleted, or filtered out by the shop chips) cannot stay selected.
+    val chosen = selected.filter { it in visibleIds }.toSet()
+
     Scaffold(
-        topBar = { TopAppBar(title = { Text("Products") }, navigationIcon = { BackButton(onBack) }) },
+        topBar = {
+            if (chosen.isEmpty()) {
+                TopAppBar(title = { Text("Products") }, navigationIcon = { BackButton(onBack) })
+            } else {
+                TopAppBar(
+                    title = { Text("${chosen.size} selected") },
+                    navigationIcon = { TextButton(onClick = { selected = emptySet() }) { Text("Cancel") } },
+                    actions = {
+                        if (chosen.size < visibleIds.size) {
+                            TextButton(onClick = { selected = visibleIds.toSet() }) { Text("All") }
+                        }
+                        TextButton(
+                            onClick = {
+                                val ids = chosen.toList()
+                                selected = emptySet()
+                                viewModel.deleteAll(ids)
+                                scope.launch {
+                                    val result =
+                                        snackbarHostState.showSnackbar(
+                                            message =
+                                                if (ids.size ==
+                                                    1
+                                                ) {
+                                                    "Deleted 1 product"
+                                                } else {
+                                                    "Deleted ${ids.size} products"
+                                                },
+                                            actionLabel = "Undo",
+                                            duration = SnackbarDuration.Long,
+                                        )
+                                    if (result == SnackbarResult.ActionPerformed) viewModel.restoreAll(ids)
+                                }
+                            },
+                        ) {
+                            Text("Delete", color = MaterialTheme.colorScheme.error)
+                        }
+                    },
+                )
+            }
+        },
         snackbarHost = { SnackbarHost(snackbarHostState) },
     ) { innerPadding ->
         Column(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
@@ -101,7 +148,16 @@ fun ProductsScreen(
                             }
                             if (key !in collapsed) {
                                 items(group.products, key = { it.product.id }) { row ->
-                                    ProductListItem(row, state.shops) { editing = row }
+                                    val id = row.product.id
+                                    val toggle = { selected = if (id in chosen) chosen - id else chosen + id }
+                                    ProductListItem(
+                                        row = row,
+                                        shops = state.shops,
+                                        selecting = chosen.isNotEmpty(),
+                                        isSelected = id in chosen,
+                                        onClick = { if (chosen.isEmpty()) editing = row else toggle() },
+                                        onLongClick = toggle,
+                                    )
                                 }
                             }
                         }
@@ -186,13 +242,21 @@ private fun GroupHeader(
 private fun ProductListItem(
     row: ProductRow,
     shops: List<Shop>,
+    selecting: Boolean,
+    isSelected: Boolean,
     onClick: () -> Unit,
+    onLongClick: () -> Unit,
 ) {
     val shopNames = remember(shops) { shops.associate { it.id to it.name } }
     val latest = row.latest
     ListItem(
-        modifier = Modifier.clickable(onClick = onClick),
-        colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surface),
+        modifier = Modifier.combinedClickable(onClick = onClick, onLongClick = onLongClick),
+        colors =
+            ListItemDefaults.colors(
+                containerColor =
+                    if (isSelected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface,
+            ),
+        leadingContent = if (selecting) ({ Checkbox(checked = isSelected, onCheckedChange = { onClick() }) }) else null,
         headlineContent = { Text(row.product.name, maxLines = 2, overflow = TextOverflow.Ellipsis) },
         supportingContent = {
             val detail =
