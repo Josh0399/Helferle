@@ -28,6 +28,8 @@ data class Price(
     val deletedAt: Long?,
     /** What [amountCents] is for: one piece or pack, one kg or one litre. */
     val unit: PriceUnit = PriceUnit.PIECE,
+    /** The imported receipt this price came from, if any. */
+    val receiptId: String? = null,
 )
 
 /** The unit a price is for. Items in g or ml are converted to kg or L in the background. */

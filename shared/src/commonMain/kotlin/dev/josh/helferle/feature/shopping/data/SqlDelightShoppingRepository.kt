@@ -17,6 +17,7 @@ import dev.josh.helferle.feature.shopping.price.PriceBook
 import dev.josh.helferle.feature.shopping.price.PriceSource
 import dev.josh.helferle.feature.shopping.price.PriceUnit
 import dev.josh.helferle.feature.shopping.price.Product
+import dev.josh.helferle.feature.shopping.receipt.ReceiptPriceRow
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
@@ -135,23 +136,92 @@ class SqlDelightShoppingRepository(
         withContext(dispatcher) {
             // One transaction: a price never points to a product that was not saved.
             queries.transactionWithResult {
-                val existing = queries.selectProductByName(productName, group).executeAsOneOrNull()
-                val productId = existing?.id ?: newProductId
-                if (existing == null) queries.insertProduct(productId, productName, group, now, now)
-                queries.insertPrice(
+                storePrice(
+                    newProductId,
+                    productName,
+                    group,
                     priceId,
-                    productId,
                     shopId,
-                    amountCents.toLong(),
-                    boughtOn.toString(),
-                    source.code,
-                    unit.code,
-                    now,
+                    amountCents,
+                    boughtOn,
+                    source,
+                    unit,
+                    null,
                     now,
                 )
-                productId
             }
         }
+
+    override suspend fun findReceipt(
+        shopId: String?,
+        boughtOn: LocalDate,
+        totalCents: Int,
+    ): String? =
+        withContext(dispatcher) {
+            queries.selectReceiptId(shopId, boughtOn.toString(), totalCents.toLong()).executeAsOneOrNull()
+        }
+
+    override suspend fun insertReceipt(
+        receiptId: String,
+        shopId: String?,
+        boughtOn: LocalDate,
+        totalCents: Int,
+        rows: List<ReceiptPriceRow>,
+        newId: () -> String,
+        now: Long,
+    ) = write {
+        // One transaction: a receipt is stored with all its prices or not at all.
+        queries.transaction {
+            queries.insertReceipt(receiptId, shopId, boughtOn.toString(), totalCents.toLong(), now, now)
+            rows.forEach { row ->
+                storePrice(
+                    newId(),
+                    row.productName,
+                    row.group,
+                    newId(),
+                    shopId,
+                    row.amountCents,
+                    boughtOn,
+                    PriceSource.RECEIPT,
+                    row.unit,
+                    receiptId,
+                    now,
+                )
+            }
+        }
+    }
+
+    /** Must run inside a transaction. Reuses the product with this name and group, or creates it. Returns its id. */
+    private fun storePrice(
+        newProductId: String,
+        productName: String,
+        group: String,
+        priceId: String,
+        shopId: String?,
+        amountCents: Int,
+        boughtOn: LocalDate,
+        source: PriceSource,
+        unit: PriceUnit,
+        receiptId: String?,
+        now: Long,
+    ): String {
+        val existing = queries.selectProductByName(productName, group).executeAsOneOrNull()
+        val productId = existing?.id ?: newProductId
+        if (existing == null) queries.insertProduct(productId, productName, group, now, now)
+        queries.insertPrice(
+            priceId,
+            productId,
+            shopId,
+            amountCents.toLong(),
+            boughtOn.toString(),
+            source.code,
+            unit.code,
+            now,
+            now,
+            receiptId,
+        )
+        return productId
+    }
 
     override suspend fun softDeleteProduct(
         id: String,
@@ -367,6 +437,7 @@ private fun mapPrice(
     updatedAt: Long,
     deletedAt: Long?,
     unit: String,
+    receiptId: String?,
 ): Price =
     Price(
         id = id,
@@ -379,4 +450,5 @@ private fun mapPrice(
         updatedAt = updatedAt,
         deletedAt = deletedAt,
         unit = PriceUnit.fromCode(unit),
+        receiptId = receiptId,
     )

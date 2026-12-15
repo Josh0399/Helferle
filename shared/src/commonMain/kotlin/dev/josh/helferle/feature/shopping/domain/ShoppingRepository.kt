@@ -3,6 +3,7 @@ package dev.josh.helferle.feature.shopping.domain
 import dev.josh.helferle.feature.shopping.price.PriceBook
 import dev.josh.helferle.feature.shopping.price.PriceSource
 import dev.josh.helferle.feature.shopping.price.PriceUnit
+import dev.josh.helferle.feature.shopping.receipt.ReceiptPriceRow
 import kotlinx.coroutines.flow.Flow
 import kotlinx.datetime.LocalDate
 
@@ -87,6 +88,24 @@ interface ShoppingRepository {
         unit: PriceUnit,
         now: Long,
     ): String
+
+    /** The id of the receipt with this shop, day and total, or null. Used to refuse the same receipt twice. */
+    suspend fun findReceipt(
+        shopId: String?,
+        boughtOn: LocalDate,
+        totalCents: Int,
+    ): String?
+
+    /** Stores a receipt and all its prices in one transaction. Products are reused by name and group. */
+    suspend fun insertReceipt(
+        receiptId: String,
+        shopId: String?,
+        boughtOn: LocalDate,
+        totalCents: Int,
+        rows: List<ReceiptPriceRow>,
+        newId: () -> String,
+        now: Long,
+    )
 
     suspend fun softDeleteProduct(
         id: String,

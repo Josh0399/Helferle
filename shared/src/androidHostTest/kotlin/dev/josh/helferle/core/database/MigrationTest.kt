@@ -262,7 +262,7 @@ class MigrationTest {
                     "VALUES ('x', 'p', 135, '2026-12-14', 1, 1)",
             )
 
-            HelferleDatabase.Schema.migrate(driver, oldVersion = 10, newVersion = 11)
+            HelferleDatabase.Schema.migrate(driver, oldVersion = 10, newVersion = HelferleDatabase.Schema.version)
 
             val price =
                 SqlDelightShoppingRepository(HelferleDatabase(driver))
@@ -272,6 +272,34 @@ class MigrationTest {
                     .single()
             assertEquals(135, price.amountCents)
             assertEquals(PriceUnit.PIECE, price.unit)
+        }
+
+    @Test
+    fun version11To12AddsReceiptsAndKeepsPrices() =
+        runTest {
+            createVersion1()
+            HelferleDatabase.Schema.migrate(driver, oldVersion = 1, newVersion = 11)
+            execute(
+                "INSERT INTO product (id, name, group_name, created_at, updated_at) VALUES ('p', 'Milch', 'Milch', 1, 1)",
+            )
+            execute(
+                "INSERT INTO price (id, product_id, amount_cents, bought_on, created_at, updated_at) " +
+                    "VALUES ('x', 'p', 135, '2026-12-14', 1, 1)",
+            )
+
+            HelferleDatabase.Schema.migrate(driver, oldVersion = 11, newVersion = 12)
+
+            assertTrue("receipt" in tableNames())
+            val shopping = SqlDelightShoppingRepository(HelferleDatabase(driver))
+            val price =
+                shopping
+                    .observePriceBook()
+                    .first()
+                    .prices
+                    .single()
+            assertEquals(135, price.amountCents)
+            assertEquals(null, price.receiptId)
+            assertEquals(null, shopping.findReceipt(null, LocalDate(2026, 12, 14), 135))
         }
 
     @Test

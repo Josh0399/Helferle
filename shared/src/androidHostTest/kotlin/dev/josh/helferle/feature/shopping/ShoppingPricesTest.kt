@@ -10,6 +10,8 @@ import dev.josh.helferle.feature.shopping.domain.ShoppingUseCases
 import dev.josh.helferle.feature.shopping.price.PriceSource
 import dev.josh.helferle.feature.shopping.price.PriceUnit
 import dev.josh.helferle.feature.shopping.price.estimatePrice
+import dev.josh.helferle.feature.shopping.receipt.ReceiptImportResult
+import dev.josh.helferle.feature.shopping.receipt.ReceiptPriceRow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.LocalDate
@@ -163,6 +165,92 @@ class ShoppingPricesTest {
 
             shopping.deleteProduct(product)
             assertEquals(emptyList(), shopping.observePriceBook().first().products)
+        }
+
+    private val rows =
+        listOf(
+            ReceiptPriceRow("Biol. Fri.Milch 3,8%", "Milch", 135, PriceUnit.PIECE),
+            ReceiptPriceRow("Kartoffeln Süß", "", 199, PriceUnit.KG),
+        )
+
+    @Test
+    fun aReceiptStoresItsPricesAtTheShopOnItsDay() =
+        runTest {
+            val shop = shopping.addShop(ShopDraft("Lidl"))
+
+            val result = shopping.importReceipt(shop, day, 4067, rows)
+
+            assertEquals(ReceiptImportResult.Imported(2), result)
+            val book = shopping.observePriceBook().first()
+            assertEquals(setOf("Biol. Fri.Milch 3,8%", "Kartoffeln Süß"), book.products.map { it.name }.toSet())
+            assertEquals(setOf(shop), book.prices.map { it.shopId }.toSet())
+            assertEquals(setOf(PriceSource.RECEIPT), book.prices.map { it.source }.toSet())
+            assertEquals(setOf(day), book.prices.map { it.boughtOn }.toSet())
+            assertEquals(
+                1,
+                book.prices
+                    .map { it.receiptId }
+                    .toSet()
+                    .size,
+            )
+            // A blank group means the product is its own group.
+            assertEquals("Kartoffeln Süß", book.products.single { it.name == "Kartoffeln Süß" }.group)
+            assertEquals(PriceUnit.KG, book.prices.single { it.amountCents == 199 }.unit)
+        }
+
+    @Test
+    fun theSameReceiptIsNotStoredTwice() =
+        runTest {
+            val shop = shopping.addShop(ShopDraft("Lidl"))
+            shopping.importReceipt(shop, day, 4067, rows)
+
+            assertEquals(ReceiptImportResult.Duplicate, shopping.importReceipt(shop, day, 4067, rows))
+            assertEquals(
+                2,
+                shopping
+                    .observePriceBook()
+                    .first()
+                    .prices.size,
+            )
+            // Another total or another day is another receipt.
+            assertEquals(ReceiptImportResult.Imported(2), shopping.importReceipt(shop, day, 4068, rows))
+            assertEquals(
+                ReceiptImportResult.Imported(2),
+                shopping.importReceipt(shop, LocalDate(2026, 12, 15), 4067, rows),
+            )
+        }
+
+    @Test
+    fun aReceiptWithoutAShopIsAlsoRecognisedAsADuplicate() =
+        runTest {
+            shopping.importReceipt(null, day, 500, rows)
+
+            assertEquals(ReceiptImportResult.Duplicate, shopping.importReceipt(null, day, 500, rows))
+        }
+
+    @Test
+    fun receiptPricesFeedTheEstimate() =
+        runTest {
+            val shop = shopping.addShop(ShopDraft("Lidl"))
+            val list = shopping.addList("Weekly")
+            shopping.setListShop(list, shop)
+            shopping.importReceipt(shop, day, 4067, rows)
+            shopping.addItem(list, "Milch")
+
+            val estimate =
+                estimatePrice(shopping.observeItems(list).first().single(), shop, shopping.observePriceBook().first())
+
+            assertEquals(135, estimate?.unitCents)
+        }
+
+    @Test
+    fun badReceiptsAreRejected() =
+        runTest {
+            assertFailsWith<IllegalArgumentException> { shopping.importReceipt(null, day, 0, rows) }
+            assertFailsWith<IllegalArgumentException> { shopping.importReceipt(null, day, 100, emptyList()) }
+            assertFailsWith<IllegalArgumentException> {
+                shopping.importReceipt(null, day, 100, listOf(ReceiptPriceRow("Milch", "", 0, PriceUnit.PIECE)))
+            }
         }
 
     @Test
