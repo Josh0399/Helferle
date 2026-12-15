@@ -1,0 +1,299 @@
+package dev.josh.helferle.feature.shopping.ui
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.josh.helferle.core.ui.BackButton
+import dev.josh.helferle.core.ui.CenteredBox
+import dev.josh.helferle.feature.shopping.domain.Shop
+import dev.josh.helferle.feature.shopping.price.PriceUnit
+import dev.josh.helferle.feature.shopping.price.formatCents
+import dev.josh.helferle.feature.shopping.price.parseCents
+import dev.josh.helferle.feature.shopping.receipt.ReceiptImportResult
+import dev.josh.helferle.feature.shopping.receipt.ReceiptReview
+import dev.josh.helferle.feature.shopping.receipt.ReceiptScanner
+import dev.josh.helferle.feature.shopping.receipt.ReviewLine
+
+/**
+ * Import prices from a receipt screenshot. The text is read on the device. Nothing is saved before the user has
+ * seen every line and pressed Save (ADR 0025).
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ReceiptImportScreen(
+    viewModel: ReceiptImportViewModel,
+    scanner: ReceiptScanner,
+    onBack: () -> Unit,
+) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val shops by viewModel.shops.collectAsStateWithLifecycle()
+    val pick = scanner.rememberPicker(viewModel::filePicked)
+
+    Scaffold(
+        topBar = {
+            TopAppBar(title = { Text("Import receipt") }, navigationIcon = { BackButton(onBack) })
+        },
+    ) { innerPadding ->
+        Column(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
+            when (val current = state) {
+                ReceiptImportState.Idle -> {
+                    Intro(onPick = pick)
+                }
+
+                ReceiptImportState.Reading, ReceiptImportState.Saving -> {
+                    CenteredBox { CircularProgressIndicator() }
+                }
+
+                is ReceiptImportState.Review -> {
+                    ReviewContent(
+                        review = current.review,
+                        shops = shops,
+                        onShop = viewModel::setShop,
+                        onInclude = viewModel::setIncluded,
+                        onEdit = viewModel::editLine,
+                        onSave = viewModel::save,
+                    )
+                }
+
+                is ReceiptImportState.Done -> {
+                    Message(
+                        text =
+                            when (val result = current.result) {
+                                is ReceiptImportResult.Imported -> "Saved ${result.prices} prices."
+                                ReceiptImportResult.Duplicate -> "Already imported. Nothing was changed."
+                            },
+                        action = "Import another",
+                        onAction = viewModel::reset,
+                    )
+                }
+
+                is ReceiptImportState.Failed -> {
+                    Message(text = current.message, action = "Try again", onAction = viewModel::reset)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Intro(onPick: () -> Unit) {
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(24.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Text("Learn prices from a receipt", style = MaterialTheme.typography.titleLarge)
+        Text(
+            "Pick a screenshot of a Lidl Plus receipt. The text is read on this phone, the image is not sent " +
+                "anywhere. You check every line before anything is saved.",
+            style = MaterialTheme.typography.bodyMedium,
+        )
+        Button(onClick = onPick) { Text("Choose a screenshot") }
+    }
+}
+
+@Composable
+private fun Message(
+    text: String,
+    action: String,
+    onAction: () -> Unit,
+) {
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(24.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Text(text, style = MaterialTheme.typography.bodyLarge)
+        OutlinedButton(onClick = onAction) { Text(action) }
+    }
+}
+
+@Composable
+private fun ReviewContent(
+    review: ReceiptReview,
+    shops: List<Shop>,
+    onShop: (String?) -> Unit,
+    onInclude: (Int, Boolean) -> Unit,
+    onEdit: (index: Int, name: String, unitCents: Int, unit: PriceUnit) -> Unit,
+    onSave: () -> Unit,
+) {
+    var editing by remember { mutableStateOf<Int?>(null) }
+    val saveCount = review.priceRows().size
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        CheckBanner(review)
+        ShopChips(shops = shops, selectedId = review.shopId, onSelect = onShop)
+        LazyColumn(modifier = Modifier.weight(1f), contentPadding = PaddingValues(bottom = 8.dp)) {
+            itemsIndexed(review.lines) { index, line ->
+                LineRow(
+                    line = line,
+                    onInclude = { onInclude(index, it) },
+                    onClick = { editing = index },
+                )
+            }
+        }
+        Button(
+            onClick = onSave,
+            enabled = saveCount > 0,
+            modifier = Modifier.fillMaxWidth().padding(16.dp),
+        ) {
+            Text(if (saveCount == 1) "Save 1 price" else "Save $saveCount prices")
+        }
+    }
+
+    editing?.let { index ->
+        review.lines.getOrNull(index)?.let { line ->
+            EditLineDialog(
+                line = line,
+                onSave = { name, cents ->
+                    onEdit(index, name, cents, line.unit)
+                    editing = null
+                },
+                onDismiss = { editing = null },
+            )
+        }
+    }
+}
+
+/** Says whether the lines add up to the printed total, and how far off they are if not. */
+@Composable
+private fun CheckBanner(review: ReceiptReview) {
+    val colors = MaterialTheme.colorScheme
+    val (text, color) =
+        when {
+            !review.totalFound -> {
+                "The total was not found, so the lines cannot be checked. Look at each price." to colors.error
+            }
+
+            review.balanced -> {
+                "All lines add up to ${formatCents(review.totalCents)}." to colors.primary
+            }
+
+            else -> {
+                "The lines are ${formatCents(kotlin.math.abs(review.difference))} " +
+                    (if (review.difference > 0) "below" else "above") +
+                    " the total of ${formatCents(review.totalCents)}. A line may be missing or misread." to colors.error
+            }
+        }
+    Text(
+        text = text + if (review.dateFound) "" else " The date was not found, today is used.",
+        style = MaterialTheme.typography.bodyMedium,
+        color = color,
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+    )
+}
+
+@Composable
+private fun ShopChips(
+    shops: List<Shop>,
+    selectedId: String?,
+    onSelect: (String?) -> Unit,
+) {
+    Row(
+        modifier = Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        FilterChip(selected = selectedId == null, onClick = { onSelect(null) }, label = { Text("No shop") })
+        shops.forEach { shop ->
+            FilterChip(
+                selected = shop.id == selectedId,
+                onClick = { onSelect(shop.id) },
+                label = { Text(shop.label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun LineRow(
+    line: ReviewLine,
+    onInclude: (Boolean) -> Unit,
+    onClick: () -> Unit,
+) {
+    ListItem(
+        modifier = Modifier.clickable(onClick = onClick),
+        colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surface),
+        leadingContent = { Checkbox(checked = line.include, onCheckedChange = onInclude) },
+        headlineContent = { Text(line.name, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+        trailingContent = { Text("${formatCents(line.unitCents)} per ${line.unit.label}") },
+    )
+}
+
+@Composable
+private fun EditLineDialog(
+    line: ReviewLine,
+    onSave: (name: String, cents: Int) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var name by remember { mutableStateOf(line.name) }
+    var priceText by remember { mutableStateOf(centsText(line.unitCents)) }
+    val cents = parseCents(priceText)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Fix line") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text("Product") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = priceText,
+                    onValueChange = { priceText = it },
+                    label = { Text("Price in € per ${line.unit.label}") },
+                    singleLine = true,
+                    isError = cents == null,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { cents?.let { onSave(name, it) } }, enabled = cents != null && name.isNotBlank()) {
+                Text("Done")
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
+
+/** "1,35" from cents, for a text field. */
+private fun centsText(cents: Int): String = "${cents / 100},${(cents % 100).toString().padStart(2, '0')}"

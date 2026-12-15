@@ -8,6 +8,7 @@ import dev.josh.helferle.core.backup.AndroidBackupSettings
 import dev.josh.helferle.core.database.AndroidDriverFactory
 import dev.josh.helferle.core.database.createDatabase
 import dev.josh.helferle.feature.assistant.data.AndroidAiSettings
+import dev.josh.helferle.feature.shopping.receipt.AndroidReceiptScanner
 import dev.josh.helferle.feature.todo.data.AndroidTodoPreferences
 import dev.josh.helferle.feature.workout.strive.AndroidStriveFiles
 
@@ -18,13 +19,14 @@ class MainActivity : ComponentActivity() {
     private val todoPreferences by lazy { AndroidTodoPreferences(applicationContext) }
     private val backupSettings by lazy { AndroidBackupSettings(applicationContext) }
     private val striveFiles by lazy { AndroidStriveFiles(applicationContext) }
+    private val receiptScanner by lazy { AndroidReceiptScanner(applicationContext) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
 
         setContent {
-            App(database, aiSettings, todoPreferences, backupSettings, striveFiles)
+            App(database, aiSettings, todoPreferences, backupSettings, striveFiles, receiptScanner)
         }
     }
 }

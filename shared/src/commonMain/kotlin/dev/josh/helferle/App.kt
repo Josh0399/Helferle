@@ -28,6 +28,9 @@ import dev.josh.helferle.feature.settings.ui.AiSettingsScreen
 import dev.josh.helferle.feature.shopping.ai.ShoppingAgentTools
 import dev.josh.helferle.feature.shopping.data.SqlDelightShoppingRepository
 import dev.josh.helferle.feature.shopping.domain.ShoppingUseCases
+import dev.josh.helferle.feature.shopping.receipt.ReceiptScanner
+import dev.josh.helferle.feature.shopping.ui.ReceiptImportScreen
+import dev.josh.helferle.feature.shopping.ui.ReceiptImportViewModel
 import dev.josh.helferle.feature.shopping.ui.ShoppingListScreen
 import dev.josh.helferle.feature.shopping.ui.ShoppingListViewModel
 import dev.josh.helferle.feature.shopping.ui.ShoppingListsScreen
@@ -69,6 +72,8 @@ fun App(
     backupSettings: BackupSettings? = null,
     /** Null where no backup file can be picked yet (iOS). */
     striveFiles: StriveFiles? = null,
+    /** Null where receipts cannot be read on the device yet (iOS). */
+    receiptScanner: ReceiptScanner? = null,
 ) {
     MaterialTheme {
         val navigator = rememberNavigator()
@@ -197,7 +202,25 @@ fun App(
                     viewModel = viewModel { ShoppingListsViewModel(shopping) },
                     onBack = navigator::back,
                     onOpenList = { navigator.navigate(Route.ShoppingList(it)) },
+                    onImportReceipt = receiptScanner?.let { { navigator.navigate(Route.ReceiptImport) } },
                 )
+            }
+
+            Route.ReceiptImport -> {
+                if (receiptScanner == null) {
+                    navigator.back()
+                } else {
+                    ReceiptImportScreen(
+                        viewModel =
+                            viewModel {
+                                ReceiptImportViewModel(receiptScanner, shopping) {
+                                    Clock.System.todayIn(TimeZone.currentSystemDefault())
+                                }
+                            },
+                        scanner = receiptScanner,
+                        onBack = navigator::back,
+                    )
+                }
             }
 
             is Route.ShoppingList -> {

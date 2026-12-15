@@ -11,8 +11,8 @@ printed total ("zu zahlen"). Nothing may leave the device (principle 1).
 ## Decision
 - **OCR on the device**: ML Kit text recognition, bundled Latin model (`com.google.mlkit:text-recognition`
   16.0.1, checked in the ML Kit docs on 2026-12-15). Bundled, not the Play services version, so it works offline
-  and nothing is downloaded. Costs about 4 MB in the app. Not started yet: this ADR covers the parser and the
-  storage; the OCR adapter and the review screen follow.
+  and nothing is downloaded. Costs about 4 MB in the app. The OCR adapter (AndroidReceiptScanner) joins
+  words at the same height into rows (joinRows). iOS has no scanner yet.
 - **Parser in plain Kotlin** (`parseLidlReceipt`), tested with real receipt text. Input is the text rows top to
   bottom, one row per printed line (the OCR step joins words that sit on the same height). It reads price rows,
   multi-buys (`1,49 x 2 2,98`), weighed rows (`0,452 kg x 1,29 EUR/kg`, stored as a price per kg), discount rows
