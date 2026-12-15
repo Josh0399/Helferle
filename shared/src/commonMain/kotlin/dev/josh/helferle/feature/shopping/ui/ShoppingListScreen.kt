@@ -72,6 +72,10 @@ import dev.josh.helferle.feature.shopping.domain.ShoppingUnit
 import dev.josh.helferle.feature.shopping.domain.formatAmount
 import dev.josh.helferle.feature.shopping.domain.formatQuantity
 import dev.josh.helferle.feature.shopping.domain.suggestNames
+import dev.josh.helferle.feature.shopping.price.EstimateSource
+import dev.josh.helferle.feature.shopping.price.ListTotal
+import dev.josh.helferle.feature.shopping.price.PriceEstimate
+import dev.josh.helferle.feature.shopping.price.formatCents
 import helferle.shared.generated.resources.Res
 import helferle.shared.generated.resources.ic_add
 import helferle.shared.generated.resources.ic_remove
@@ -124,6 +128,10 @@ fun ShoppingListScreen(
         onDeleteForever = viewModel::deleteForever,
         onEmptyTrash = viewModel::emptyTrash,
         onMove = viewModel::move,
+        onAutomaticPrice = viewModel::automaticPrice,
+        onChooseProduct = viewModel::chooseProduct,
+        onTypePrice = viewModel::typePrice,
+        onRememberPrice = viewModel::rememberPrice,
         onSelectShop = viewModel::setShop,
         onCreateShop = viewModel::createShop,
         onUpdateShop = viewModel::updateShop,
@@ -159,12 +167,18 @@ private fun ShoppingListContent(
     onDeleteForever: (String) -> Unit,
     onEmptyTrash: () -> Unit,
     onMove: (id: String, afterId: String?) -> Unit,
+    onAutomaticPrice: (itemId: String) -> Unit,
+    onChooseProduct: (itemId: String, productId: String) -> Unit,
+    onTypePrice: (itemId: String, cents: Int) -> Unit,
+    onRememberPrice: (itemId: String, productName: String, group: String, cents: Int) -> Unit,
     onSelectShop: (shopId: String?) -> Unit,
     onCreateShop: (ShopDraft) -> Unit,
     onUpdateShop: (id: String, draft: ShopDraft) -> Unit,
     onDeleteShop: (Shop) -> Unit,
 ) {
     var editor by remember { mutableStateOf<ShoppingItem?>(null) }
+    // Only the id is kept; the item itself is looked up in the current state, so the sheet never shows stale data.
+    var priceItemId by rememberSaveable { mutableStateOf<String?>(null) }
     var showTrash by rememberSaveable { mutableStateOf(false) }
     var showCart by rememberSaveable { mutableStateOf(true) }
     var confirmClear by rememberSaveable { mutableStateOf(false) }
@@ -235,6 +249,7 @@ private fun ShoppingListContent(
                         suggestions = { suggestNames(state.trash, it) },
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
                     )
+                    TotalLine(state.total)
                     if (state.open.isEmpty() && state.checked.isEmpty()) {
                         EmptyState(title = "Nothing to buy", text = "Add your first item above.")
                     } else {
@@ -249,6 +264,8 @@ private fun ShoppingListContent(
                                     Lifted(isDragging) {
                                         ItemRow(
                                             item = item,
+                                            estimate = state.estimates[item.id],
+                                            onPriceClick = { priceItemId = item.id },
                                             onCheckedChange = { onCheckedChange(item.id, it) },
                                             onChangeQuantity = { onChangeQuantity(item.id, it) },
                                             onClick = { editor = item },
@@ -267,9 +284,15 @@ private fun ShoppingListContent(
                                     )
                                 }
                                 if (showCart) {
-                                    shoppingItems(state.checked, onCheckedChange, onChangeQuantity, onDelete) {
-                                        editor =
-                                            it
+                                    shoppingItems(
+                                        items = state.checked,
+                                        estimates = state.estimates,
+                                        onCheckedChange = onCheckedChange,
+                                        onChangeQuantity = onChangeQuantity,
+                                        onDelete = onDelete,
+                                        onPrice = { priceItemId = it.id },
+                                    ) {
+                                        editor = it
                                     }
                                 }
                             }
@@ -293,6 +316,23 @@ private fun ShoppingListContent(
             },
             onDismiss = { editor = null },
         )
+    }
+
+    state.list?.let { list ->
+        val priced = (state.open + state.checked).firstOrNull { it.id == priceItemId }
+        if (priced != null) {
+            PriceSheet(
+                item = priced,
+                estimate = state.estimates[priced.id],
+                book = state.book,
+                shops = state.shops,
+                onAutomatic = { onAutomaticPrice(priced.id) },
+                onChoose = { onChooseProduct(priced.id, it) },
+                onTypePrice = { onTypePrice(priced.id, it) },
+                onRemember = { name, group, cents -> onRememberPrice(priced.id, name, group, cents) },
+                onDismiss = { priceItemId = null },
+            )
+        }
     }
 
     if (showShops) {
@@ -338,14 +378,18 @@ private fun ShoppingListContent(
 
 private fun LazyListScope.shoppingItems(
     items: List<ShoppingItem>,
+    estimates: Map<String, PriceEstimate>,
     onCheckedChange: (String, Boolean) -> Unit,
     onChangeQuantity: (String, Double) -> Unit,
     onDelete: (ShoppingItem) -> Unit,
+    onPrice: (ShoppingItem) -> Unit,
     onEdit: (ShoppingItem) -> Unit,
 ) {
     items(items, key = { it.id }) { item ->
         ItemRow(
             item = item,
+            estimate = estimates[item.id],
+            onPriceClick = { onPrice(item) },
             onCheckedChange = { onCheckedChange(item.id, it) },
             onChangeQuantity = { onChangeQuantity(item.id, it) },
             onClick = { onEdit(item) },
@@ -358,6 +402,8 @@ private fun LazyListScope.shoppingItems(
 @Composable
 private fun ItemRow(
     item: ShoppingItem,
+    estimate: PriceEstimate?,
+    onPriceClick: () -> Unit,
     onCheckedChange: (Boolean) -> Unit,
     onChangeQuantity: (delta: Double) -> Unit,
     onClick: () -> Unit,
@@ -378,6 +424,7 @@ private fun ItemRow(
                     Checkbox(checked = item.checked, onCheckedChange = onCheckedChange)
                 }
             },
+            supportingContent = { PriceLine(estimate, onPriceClick) },
             trailingContent = {
                 if (item.checked) {
                     AmountText(item)
@@ -464,3 +511,41 @@ private fun ClearListDialog(
 }
 
 private fun itemCount(count: Int) = if (count == 1) "1 item" else "$count items"
+
+/** "≈ 1,35 €" under the item name. A tap opens the price sheet. Without a price it invites to add one. */
+@Composable
+private fun PriceLine(
+    estimate: PriceEstimate?,
+    onClick: () -> Unit,
+) {
+    val text =
+        when {
+            estimate == null -> "Add price"
+            estimate.source == EstimateSource.TYPED -> formatCents(estimate.lineCents)
+            estimate.otherShop -> "≈ ${formatCents(estimate.lineCents)} · other shop"
+            else -> "≈ ${formatCents(estimate.lineCents)}"
+        }
+    Text(
+        text = text,
+        style = MaterialTheme.typography.labelMedium,
+        color = if (estimate == null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.clickable(onClick = onClick).padding(vertical = 4.dp),
+    )
+}
+
+/** The list total. Hidden while nothing has a price. Items without a price are counted, not guessed. */
+@Composable
+private fun TotalLine(total: ListTotal) {
+    if (total.known == 0) return
+    val missing =
+        when (total.unknown) {
+            0 -> ""
+            1 -> " · 1 item without a price"
+            else -> " · ${total.unknown} items without a price"
+        }
+    Text(
+        text = "Total ≈ ${formatCents(total.cents)}$missing",
+        style = MaterialTheme.typography.titleSmall,
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+    )
+}

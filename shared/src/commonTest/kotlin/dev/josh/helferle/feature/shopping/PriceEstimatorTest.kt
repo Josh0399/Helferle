@@ -11,6 +11,7 @@ import dev.josh.helferle.feature.shopping.price.estimatePrice
 import dev.josh.helferle.feature.shopping.price.formatCents
 import dev.josh.helferle.feature.shopping.price.listTotal
 import dev.josh.helferle.feature.shopping.price.parseCents
+import dev.josh.helferle.feature.shopping.price.productChoices
 import kotlinx.datetime.LocalDate
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -213,6 +214,23 @@ class PriceEstimatorTest {
         assertEquals(270, total.cents)
         assertEquals(1, total.known)
         assertEquals(1, total.unknown)
+    }
+
+    @Test
+    fun theHistoryListsTheGroupWithTheMostBoughtProductFirstAndKeepsAChosenOne() {
+        val book =
+            PriceBook(
+                listOf(milk, milkLow, oat),
+                listOf(price("fresh", 135, 1), price("fresh", 135, 2), price("low", 125, 3), price("oat", 255, 4)),
+            )
+
+        val plain = productChoices(item("Milch"), book)
+        assertEquals(listOf("fresh", "low"), plain.map { it.product.id })
+        assertEquals(listOf(2, 1), plain.map { it.prices.size })
+
+        // A product chosen earlier stays in the list, even when it is in another group.
+        val withChosen = productChoices(item("Milch", productId = "oat"), book).map { it.product.id }
+        assertEquals(setOf("oat", "fresh", "low"), withChosen.toSet())
     }
 
     @Test

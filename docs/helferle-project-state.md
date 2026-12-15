@@ -21,7 +21,7 @@ Builds, tests and the Android app were run locally (emulator, API 37). iOS was n
 - **Branch `feature/backup-setting` (merged, PR #17):** cloud backup is a setting, off by default (ADR 0019), checked with `bmgr` on the emulator. The typed chat message is kept when leaving the start screen.
 - **Fix window (roadmap phase 5, merged, PR #19 and #20):** kg/L display, multi-line chat input, rendered Markdown, last 10 turns to the model (ADR 0020), drag and drop for shopping items (schema v6), priority groups for todos (schema v7). Device test not reported yet.
 - **Branch `feature/shops` (roadmap phase 7a, merged, PR #22):** shops with a postal code for shopping lists (schema v9, 8.sqm, ADR 0023).
-- **Next, phase 7b (changed 2026-12-15):** approximate prices learned from receipts instead of the REWE API. P1 price model, P2 Lidl Plus receipt import with on-device OCR, P3 paper receipts. Design: `docs/ideas/receipt-prices.md`.
+- **Branch `feature/prices` (roadmap phase 7b, P1 built, device test open):** approximate prices instead of the REWE API (dropped 2026-12-15). Schema v10 (`9.sqm`: `product`, `price`, item columns `product_id` and `custom_price_cents`), usual-product estimator in `feature/shopping/price/`, price line per item, `PriceSheet`, list total (ADR 0024). Next: P2 Lidl Plus receipt import with on-device OCR, then P3 paper receipts. Design: `docs/ideas/receipt-prices.md`.
 - **Branch `feature/workout-import` (roadmap phase 6, merged, PR #21):** workout tables (schema v8, `7.sqm`), Strive backup import (ADR 0021), a Workout tool in the fan menu with an overview and the import, five read-only AI tools with their own consent, and modules loaded per message (ADR 0022). Import checked against the sample backup in a temporary test. Josh tested the import, the screen and the chat on a device on 2026-12-14: passed.
 - **Not started:** calendar, cookbook, food, workout browsing and editing, sync, encryption (postponed on purpose, ADR 0007).
 
@@ -39,7 +39,7 @@ Builds, tests and the Android app were run locally (emulator, API 37). iOS was n
   - `core/database/DriverFactory.kt`: `DriverFactory`, `createDatabase()`, `DATABASE_NAME = "helferle.db"`.
   - `core/model/IdsAndTime.kt`: `IdGenerator`, `TimeProvider`, `RandomIdGenerator` (UUID), `SystemTimeProvider` (epoch ms).
   - `commonMain/sqldelight/.../feature/todo/data/Todo.sq`: table `todo` (current schema) and all todo queries.
-  - `commonMain/sqldelight/migrations/1.sqm`: v1 -> v2 (table rebuild, drops `todo_list`). `2.sqm`: v2 -> v3 (shopping tables). `3.sqm`: v3 -> v4 (`chat`, `chat_message`). `4.sqm`: v4 -> v5 (card columns). `5.sqm`: v5 -> v6 (`shopping_item.sort_key`). `6.sqm`: v6 -> v7 (`todo.sort_key`). `7.sqm`: v7 -> v8 (workout tables). Schema version is now 9. 8.sqm: v8 -> v9 (shop, shopping_list.shop_id).
+  - `commonMain/sqldelight/migrations/1.sqm`: v1 -> v2 (table rebuild, drops `todo_list`). `2.sqm`: v2 -> v3 (shopping tables). `3.sqm`: v3 -> v4 (`chat`, `chat_message`). `4.sqm`: v4 -> v5 (card columns). `5.sqm`: v5 -> v6 (`shopping_item.sort_key`). `6.sqm`: v6 -> v7 (`todo.sort_key`). `7.sqm`: v7 -> v8 (workout tables). Schema version is now 10. 8.sqm: v8 -> v9 (shop, shopping_list.shop_id). 9.sqm: v9 -> v10 (product, price, item price columns).
   - `feature/todo/domain/`: `TodoItem` (typed: `LocalDate`, `LocalTime`, `TodoPriority`, timestamps), `TodoDraft`, `TodoRepository`, `TodoUseCases.kt` (bundle class `TodoUseCases` plus ObserveTodos, ObserveTrash, AddTodo, UpdateTodo, SetTodoCompleted, SetTodoDue, DeleteTodo, RestoreTodo, DeleteTodoForever, EmptyTrash). Validation lives here.
   - `feature/todo/data/SqlDelightTodoRepository.kt`: maps rows to `TodoItem`, dates as ISO text, `Dispatchers.IO`.
   - `feature/todo/ui/`: `TodoViewModel` (androidx ViewModel, `StateFlow<TodoUiState>`), `TodoScreen` (stateful wrapper + stateless `TodoContent`), `TodoRow`, `TodoEditorSheet` (date/time pickers, priority), `DueLabel` (pure label logic).
@@ -48,7 +48,7 @@ Builds, tests and the Android app were run locally (emulator, API 37). iOS was n
   - Tests (83 in total, partly listed here): `TodoUseCasesTest` (13), `ShoppingUseCasesTest` (16), `MigrationTest` (3) in `androidHostTest` (in-memory SQLite); `DueLabelTest` (5), `QuantityTest` (5), `NavigatorTest` (5), `FanMenuTest` (2) in `commonTest`.
 - `androidApp/`: `MainActivity` creates the DB lazily and calls `App(database)`. Manifest uses `windowSoftInputMode=adjustResize`. minSdk 26, targetSdk 37.
 - `iosApp/`: Xcode project from template. Not verified.
-- `docs/decisions/`: ADR 0001-0023 accepted (see section 5).
+- `docs/decisions/`: ADR 0001-0024 accepted (see section 5).
 - `docs/roadmap.md`: phases (shopping extensions are next). `docs/ideas/`: feature ideas not yet scheduled (`agent-layer.md` is the AI brainstorm).
 - `.github/workflows/ci.yml`: JDK 17, runs `spotlessCheck`, `:shared:testAndroidHostTest`, `:androidApp:assembleDebug` on push to master/main and on PRs.
 
