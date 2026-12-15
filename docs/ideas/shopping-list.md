@@ -44,10 +44,9 @@ Rule of thumb from ADR 0004: features own their tables. The "rule of three" from
 
 ## Answered for phase 7 (Josh, 2026-12-15)
 - Shop location: postal code only, no street address and no map point.
-- Prices: REWE market offers first, through the unofficial `rewerse-engineering` API. The user imports the
-  client certificate; it never goes into the repo. Only the market id leaves the device.
-- Lidl: dropped for now. Lidl Plus tools only read your own receipts; the free offer API (PrijsProfeet)
-  covers Lidl only in NL and BE. Aldi and Netto could come later through it.
+- Prices: learned from the user's own receipts (Bons) per shop, shown as approximate prices. No online source,
+  no REWE API (dropped on 2026-12-15: it needs a certificate from the REWE app and can break any time).
+  Design: `docs/ideas/receipt-prices.md`.
 
 ## Still open
-- Manual prices per item: later, if the REWE offers are not enough.
+- Which units and pack sizes to compare when one name has several products (see the receipt idea).

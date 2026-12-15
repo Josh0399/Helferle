@@ -64,6 +64,10 @@ data class ShoppingItem(
     val deletedAt: Long?,
     /** Position in the manual order; smaller is further up. */
     val sortKey: Double = 0.0,
+    /** A product chosen from the price history, or null for automatic (ADR 0024). */
+    val productId: String? = null,
+    /** A price typed by the user, in cents per piece or pack. Wins over [productId]. */
+    val customPriceCents: Int? = null,
 ) {
     val checked: Boolean get() = checkedAt != null
 

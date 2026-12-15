@@ -8,6 +8,12 @@ import dev.josh.helferle.feature.shopping.domain.ShoppingItem
 import dev.josh.helferle.feature.shopping.domain.ShoppingItemDraft
 import dev.josh.helferle.feature.shopping.domain.ShoppingList
 import dev.josh.helferle.feature.shopping.domain.ShoppingUseCases
+import dev.josh.helferle.feature.shopping.price.ListTotal
+import dev.josh.helferle.feature.shopping.price.PriceBook
+import dev.josh.helferle.feature.shopping.price.PriceEstimate
+import dev.josh.helferle.feature.shopping.price.PriceUnit
+import dev.josh.helferle.feature.shopping.price.estimatePrice
+import dev.josh.helferle.feature.shopping.price.listTotal
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -65,6 +71,10 @@ data class ShoppingListUiState(
     val checked: List<ShoppingItem> = emptyList(),
     val trash: List<ShoppingItem> = emptyList(),
     val shops: List<Shop> = emptyList(),
+    val book: PriceBook = PriceBook(),
+    /** Known estimates by item id. Items without an entry have no price yet. */
+    val estimates: Map<String, PriceEstimate> = emptyMap(),
+    val total: ListTotal = ListTotal(cents = 0, known = 0, unknown = 0),
     val loading: Boolean = true,
 )
 
@@ -79,14 +89,20 @@ class ShoppingListViewModel(
             shopping.observeItems(listId),
             shopping.observeTrash(listId),
             shopping.observeShops(),
-        ) { list, items, trash, shops ->
+            shopping.observePriceBook(),
+        ) { list, items, trash, shops, book ->
             val (checked, open) = items.partition { it.checked }
+            val shopId = list?.shop?.id
+            val found = items.associate { it.id to estimatePrice(it, shopId, book) }
             ShoppingListUiState(
                 list = list,
                 open = open,
                 checked = checked,
                 trash = trash,
                 shops = shops,
+                book = book,
+                estimates = found.mapNotNull { (id, estimate) -> estimate?.let { id to it } }.toMap(),
+                total = listTotal(found.values),
                 loading = false,
             )
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), ShoppingListUiState())
@@ -144,6 +160,40 @@ class ShoppingListViewModel(
     fun deleteShop(id: String) = perform { shopping.deleteShop(id) }
 
     fun restoreShop(id: String) = perform { shopping.restoreShop(id) }
+
+    /** Back to automatic: the usual product decides. */
+    fun automaticPrice(itemId: String) = perform { shopping.chooseProduct(itemId, null) }
+
+    fun chooseProduct(
+        itemId: String,
+        productId: String,
+    ) = perform { shopping.chooseProduct(itemId, productId) }
+
+    fun typePrice(
+        itemId: String,
+        cents: Int,
+    ) = perform { shopping.setCustomPrice(itemId, cents) }
+
+    /** Saves a price for a product at this list's shop, and uses that product for the item. */
+    fun rememberPrice(
+        itemId: String,
+        productName: String,
+        group: String,
+        cents: Int,
+        unit: PriceUnit,
+    ) = perform {
+        val productId =
+            shopping.addPrice(
+                productName,
+                group,
+                cents,
+                state.value.list
+                    ?.shop
+                    ?.id,
+                unit = unit,
+            )
+        shopping.chooseProduct(itemId, productId)
+    }
 
     fun emptyTrash() = perform { shopping.emptyTrash(listId) }
 

@@ -46,11 +46,12 @@ Roughly 2–3 model calls per run. Fixed steps keep cost and behaviour predictab
 ## Price fetcher (idea, unverified)
 - One `PriceSource` interface. Store shop, market (postal code or store), date and source with every price.
 - Sources, in order:
-  1. Own prices: entered by hand, later from receipts (e.g. REWE eBon, Lidl Plus). To verify what export formats exist.
+  1. Own prices: entered by hand and learned from receipts (Lidl Plus screenshots first). This is the chosen
+     path, see `docs/ideas/receipt-prices.md`.
   2. [Open Prices](https://prices.openfoodfacts.org/): free, community data, patchy coverage (unverified for German shops).
-  3. Optional private experiment: [unofficial REWE client](https://github.com/ByteSizedMarius/rewerse-engineering).
-     **Legal risk:** it needs certificates taken from the official app, can break at any time, and likely breaks REWE's terms of use. Not legal advice. Do not ship it in a release. Keep it out of the default build.
-- Lidl: no public API known. Expect mostly weekly offers for groceries (unverified).
+  3. **Dropped (2026-12-15):** the unofficial REWE client. It needs certificates taken from the official app,
+     can break at any time and likely breaks REWE's terms of use. PrijsProfeet covers Lidl only in NL and BE.
+- Lidl: no public API. Its Lidl Plus receipts are the data source instead.
 - Ingredient → product matching: the LLM suggests once, the user confirms, Kotlin reuses the link.
 - Show unknowns in the result, e.g. "about 23 €, 3 items unknown".
 

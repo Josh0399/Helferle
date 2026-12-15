@@ -4,7 +4,14 @@ import dev.josh.helferle.core.model.IdGenerator
 import dev.josh.helferle.core.model.Ordered
 import dev.josh.helferle.core.model.TimeProvider
 import dev.josh.helferle.core.model.keysAfterMove
+import dev.josh.helferle.feature.shopping.price.PriceBook
+import dev.josh.helferle.feature.shopping.price.PriceSource
+import dev.josh.helferle.feature.shopping.price.PriceUnit
 import kotlinx.coroutines.flow.Flow
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toLocalDateTime
+import kotlin.time.Instant
 
 /**
  * All shopping use cases in one place, wired from one repository (same pattern as TodoUseCases).
@@ -32,6 +39,14 @@ class ShoppingUseCases(
     val deleteShop = DeleteShop(repository, time)
     val restoreShop = RestoreShop(repository, time)
     val setListShop = SetListShop(repository, time)
+
+    // Prices (ADR 0024)
+    val observePriceBook = ObservePriceBook(repository)
+    val addPrice = AddPrice(repository, ids, time)
+    val deleteProduct = DeleteProduct(repository, time)
+    val deletePrice = DeletePrice(repository, time)
+    val chooseProduct = ChooseProduct(repository, time)
+    val setCustomPrice = SetCustomPrice(repository, time)
 
     // Items
     val observeItems = ObserveShoppingItems(repository)
@@ -171,6 +186,92 @@ class SetListShop(
         listId: String,
         shopId: String?,
     ) = repository.setListShop(listId, shopId, time.nowMillis())
+}
+
+// Prices ---------------------------------------------------------------------
+
+class ObservePriceBook(
+    private val repository: ShoppingRepository,
+) {
+    operator fun invoke(): Flow<PriceBook> = repository.observePriceBook()
+}
+
+/**
+ * Remembers what a product cost: [amountCents] for one piece or pack, at [shopId] (optional), on [boughtOn]
+ * (default: today). Creates the product when there is none with this name and group. A blank [group] means
+ * the product is its own group. Returns the product id.
+ */
+class AddPrice(
+    private val repository: ShoppingRepository,
+    private val ids: IdGenerator,
+    private val time: TimeProvider,
+) {
+    suspend operator fun invoke(
+        productName: String,
+        group: String,
+        amountCents: Int,
+        shopId: String? = null,
+        boughtOn: LocalDate? = null,
+        source: PriceSource = PriceSource.MANUAL,
+        unit: PriceUnit = PriceUnit.PIECE,
+    ): String {
+        require(amountCents > 0) { "Price must be greater than 0" }
+        val name = validName(productName)
+        val now = time.nowMillis()
+        val day = boughtOn ?: Instant.fromEpochMilliseconds(now).toLocalDateTime(TimeZone.currentSystemDefault()).date
+        return repository.insertPrice(
+            newProductId = ids.newId(),
+            productName = name,
+            group = group.trim().ifEmpty { name },
+            priceId = ids.newId(),
+            shopId = shopId,
+            amountCents = amountCents,
+            boughtOn = day,
+            source = source,
+            unit = unit,
+            now = now,
+        )
+    }
+}
+
+/** Soft delete. Its prices stay stored but are ignored while the product is in the trash. */
+class DeleteProduct(
+    private val repository: ShoppingRepository,
+    private val time: TimeProvider,
+) {
+    suspend operator fun invoke(id: String) = repository.softDeleteProduct(id, time.nowMillis())
+}
+
+class DeletePrice(
+    private val repository: ShoppingRepository,
+    private val time: TimeProvider,
+) {
+    suspend operator fun invoke(id: String) = repository.softDeletePrice(id, time.nowMillis())
+}
+
+/** Pins an item to a product from the history. A null [productId] goes back to automatic. */
+class ChooseProduct(
+    private val repository: ShoppingRepository,
+    private val time: TimeProvider,
+) {
+    suspend operator fun invoke(
+        itemId: String,
+        productId: String?,
+    ) = repository.setItemPricing(itemId, productId, null, time.nowMillis())
+}
+
+/** A price typed by the user for one piece or pack. A null [cents] goes back to automatic. */
+class SetCustomPrice(
+    private val repository: ShoppingRepository,
+    private val time: TimeProvider,
+) {
+    suspend operator fun invoke(
+        itemId: String,
+        cents: Int?,
+    ) {
+        require(cents == null || cents > 0) { "Price must be greater than 0" }
+        repository.setItemPricing(itemId, null, cents, time.nowMillis())
+    }
 }
 
 // Items ----------------------------------------------------------------------

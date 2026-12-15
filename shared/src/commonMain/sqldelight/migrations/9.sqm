@@ -1,0 +1,27 @@
+-- v9 -> v10: approximate prices (ADR 0024). Products with a group, prices per shop, and two new item columns:
+-- a product chosen from the history and a price typed by the user (cents, per piece or pack).
+CREATE TABLE product (
+    id TEXT NOT NULL PRIMARY KEY,
+    name TEXT NOT NULL,
+    group_name TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    deleted_at INTEGER
+);
+
+CREATE TABLE price (
+    id TEXT NOT NULL PRIMARY KEY,
+    product_id TEXT NOT NULL REFERENCES product(id),
+    shop_id TEXT REFERENCES shop(id),
+    amount_cents INTEGER NOT NULL,
+    bought_on TEXT NOT NULL,
+    source TEXT NOT NULL DEFAULT 'manual',
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    deleted_at INTEGER
+);
+
+CREATE INDEX price_product ON price(product_id);
+
+ALTER TABLE shopping_item ADD COLUMN product_id TEXT REFERENCES product(id);
+ALTER TABLE shopping_item ADD COLUMN custom_price_cents INTEGER;

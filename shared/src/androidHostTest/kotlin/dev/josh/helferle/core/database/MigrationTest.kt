@@ -7,6 +7,7 @@ import dev.josh.helferle.feature.assistant.domain.ChatMessage
 import dev.josh.helferle.feature.assistant.domain.MessageOrigin
 import dev.josh.helferle.feature.shopping.data.SqlDelightShoppingRepository
 import dev.josh.helferle.feature.shopping.domain.ShoppingItemDraft
+import dev.josh.helferle.feature.shopping.price.PriceUnit
 import dev.josh.helferle.feature.todo.data.SqlDelightTodoRepository
 import dev.josh.helferle.feature.workout.data.SqlDelightWorkoutRepository
 import dev.josh.helferle.feature.workout.domain.WorkoutRows
@@ -160,7 +161,7 @@ class MigrationTest {
                 execute("INSERT INTO shopping_item (id, list_id, name, created_at, updated_at) VALUES ($it)")
             }
 
-            HelferleDatabase.Schema.migrate(driver, oldVersion = 5, newVersion = 6)
+            HelferleDatabase.Schema.migrate(driver, oldVersion = 5, newVersion = HelferleDatabase.Schema.version)
 
             val shopping = SqlDelightShoppingRepository(HelferleDatabase(driver))
             assertEquals(listOf("Milk", "Bread"), shopping.observeItems("l").first().map { it.name })
@@ -217,6 +218,60 @@ class MigrationTest {
             val list = shopping.observeList("l").first()
             assertEquals("Weekly", list?.name)
             assertEquals(null, list?.shop)
+        }
+
+    @Test
+    fun version9To10AddsPricesAndKeepsItems() =
+        runTest {
+            createVersion1()
+            HelferleDatabase.Schema.migrate(driver, oldVersion = 1, newVersion = 9)
+            execute("INSERT INTO shopping_list (id, name, created_at, updated_at) VALUES ('l', 'Weekly', 1, 1)")
+            execute(
+                "INSERT INTO shopping_item (id, list_id, name, created_at, updated_at) VALUES ('i', 'l', 'Milk', 2, 2)",
+            )
+
+            HelferleDatabase.Schema.migrate(driver, oldVersion = 9, newVersion = 10)
+
+            assertTrue("product" in tableNames() && "price" in tableNames())
+            val shopping = SqlDelightShoppingRepository(HelferleDatabase(driver))
+            val item = shopping.observeItems("l").first().single()
+            assertEquals("Milk", item.name)
+            assertEquals(null, item.productId)
+            assertEquals(null, item.customPriceCents)
+            shopping.setItemPricing("i", productId = null, customPriceCents = 135, now = 3)
+            assertEquals(
+                135,
+                shopping
+                    .observeItems("l")
+                    .first()
+                    .single()
+                    .customPriceCents,
+            )
+        }
+
+    @Test
+    fun version10To11AddsAPriceUnitAndKeepsPrices() =
+        runTest {
+            createVersion1()
+            HelferleDatabase.Schema.migrate(driver, oldVersion = 1, newVersion = 10)
+            execute(
+                "INSERT INTO product (id, name, group_name, created_at, updated_at) VALUES ('p', 'Milch', 'Milch', 1, 1)",
+            )
+            execute(
+                "INSERT INTO price (id, product_id, amount_cents, bought_on, created_at, updated_at) " +
+                    "VALUES ('x', 'p', 135, '2026-12-14', 1, 1)",
+            )
+
+            HelferleDatabase.Schema.migrate(driver, oldVersion = 10, newVersion = 11)
+
+            val price =
+                SqlDelightShoppingRepository(HelferleDatabase(driver))
+                    .observePriceBook()
+                    .first()
+                    .prices
+                    .single()
+            assertEquals(135, price.amountCents)
+            assertEquals(PriceUnit.PIECE, price.unit)
         }
 
     @Test
