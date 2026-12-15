@@ -15,6 +15,7 @@ import dev.josh.helferle.feature.shopping.domain.ShoppingUnit
 import dev.josh.helferle.feature.shopping.price.Price
 import dev.josh.helferle.feature.shopping.price.PriceBook
 import dev.josh.helferle.feature.shopping.price.PriceSource
+import dev.josh.helferle.feature.shopping.price.PriceUnit
 import dev.josh.helferle.feature.shopping.price.Product
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -128,6 +129,7 @@ class SqlDelightShoppingRepository(
         amountCents: Int,
         boughtOn: LocalDate,
         source: PriceSource,
+        unit: PriceUnit,
         now: Long,
     ): String =
         withContext(dispatcher) {
@@ -143,6 +145,7 @@ class SqlDelightShoppingRepository(
                     amountCents.toLong(),
                     boughtOn.toString(),
                     source.code,
+                    unit.code,
                     now,
                     now,
                 )
@@ -363,6 +366,7 @@ private fun mapPrice(
     createdAt: Long,
     updatedAt: Long,
     deletedAt: Long?,
+    unit: String,
 ): Price =
     Price(
         id = id,
@@ -374,4 +378,5 @@ private fun mapPrice(
         createdAt = createdAt,
         updatedAt = updatedAt,
         deletedAt = deletedAt,
+        unit = PriceUnit.fromCode(unit),
     )

@@ -2,6 +2,7 @@ package dev.josh.helferle.feature.shopping.domain
 
 import dev.josh.helferle.feature.shopping.price.PriceBook
 import dev.josh.helferle.feature.shopping.price.PriceSource
+import dev.josh.helferle.feature.shopping.price.PriceUnit
 import kotlinx.coroutines.flow.Flow
 import kotlinx.datetime.LocalDate
 
@@ -83,6 +84,7 @@ interface ShoppingRepository {
         amountCents: Int,
         boughtOn: LocalDate,
         source: PriceSource,
+        unit: PriceUnit,
         now: Long,
     ): String
 

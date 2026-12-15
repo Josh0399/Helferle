@@ -11,6 +11,7 @@ import dev.josh.helferle.feature.shopping.domain.ShoppingUseCases
 import dev.josh.helferle.feature.shopping.price.ListTotal
 import dev.josh.helferle.feature.shopping.price.PriceBook
 import dev.josh.helferle.feature.shopping.price.PriceEstimate
+import dev.josh.helferle.feature.shopping.price.PriceUnit
 import dev.josh.helferle.feature.shopping.price.estimatePrice
 import dev.josh.helferle.feature.shopping.price.listTotal
 import kotlinx.coroutines.flow.SharingStarted
@@ -179,6 +180,7 @@ class ShoppingListViewModel(
         productName: String,
         group: String,
         cents: Int,
+        unit: PriceUnit,
     ) = perform {
         val productId =
             shopping.addPrice(
@@ -188,6 +190,7 @@ class ShoppingListViewModel(
                 state.value.list
                     ?.shop
                     ?.id,
+                unit = unit,
             )
         shopping.chooseProduct(itemId, productId)
     }

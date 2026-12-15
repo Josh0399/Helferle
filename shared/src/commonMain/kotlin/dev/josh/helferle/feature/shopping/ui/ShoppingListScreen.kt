@@ -75,6 +75,7 @@ import dev.josh.helferle.feature.shopping.domain.suggestNames
 import dev.josh.helferle.feature.shopping.price.EstimateSource
 import dev.josh.helferle.feature.shopping.price.ListTotal
 import dev.josh.helferle.feature.shopping.price.PriceEstimate
+import dev.josh.helferle.feature.shopping.price.PriceUnit
 import dev.josh.helferle.feature.shopping.price.formatCents
 import helferle.shared.generated.resources.Res
 import helferle.shared.generated.resources.ic_add
@@ -170,7 +171,7 @@ private fun ShoppingListContent(
     onAutomaticPrice: (itemId: String) -> Unit,
     onChooseProduct: (itemId: String, productId: String) -> Unit,
     onTypePrice: (itemId: String, cents: Int) -> Unit,
-    onRememberPrice: (itemId: String, productName: String, group: String, cents: Int) -> Unit,
+    onRememberPrice: (itemId: String, productName: String, group: String, cents: Int, unit: PriceUnit) -> Unit,
     onSelectShop: (shopId: String?) -> Unit,
     onCreateShop: (ShopDraft) -> Unit,
     onUpdateShop: (id: String, draft: ShopDraft) -> Unit,
@@ -329,7 +330,7 @@ private fun ShoppingListContent(
                 onAutomatic = { onAutomaticPrice(priced.id) },
                 onChoose = { onChooseProduct(priced.id, it) },
                 onTypePrice = { onTypePrice(priced.id, it) },
-                onRemember = { name, group, cents -> onRememberPrice(priced.id, name, group, cents) },
+                onRemember = { name, group, cents, unit -> onRememberPrice(priced.id, name, group, cents, unit) },
                 onDismiss = { priceItemId = null },
             )
         }

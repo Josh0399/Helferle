@@ -8,6 +8,7 @@ import dev.josh.helferle.feature.shopping.data.SqlDelightShoppingRepository
 import dev.josh.helferle.feature.shopping.domain.ShopDraft
 import dev.josh.helferle.feature.shopping.domain.ShoppingUseCases
 import dev.josh.helferle.feature.shopping.price.PriceSource
+import dev.josh.helferle.feature.shopping.price.PriceUnit
 import dev.josh.helferle.feature.shopping.price.estimatePrice
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
@@ -45,6 +46,22 @@ class ShoppingPricesTest {
             assertEquals(listOf("Milch 3,8%"), book.products.map { it.name })
             assertEquals(listOf(135, 139), book.prices.map { it.amountCents })
             assertEquals(PriceSource.RECEIPT, book.prices.first().source)
+        }
+
+    @Test
+    fun theUnitOfAPriceIsStored() =
+        runTest {
+            shopping.addPrice("Gouda", "Käse", 1000, null, day, unit = PriceUnit.KG)
+
+            assertEquals(
+                PriceUnit.KG,
+                shopping
+                    .observePriceBook()
+                    .first()
+                    .prices
+                    .single()
+                    .unit,
+            )
         }
 
     @Test

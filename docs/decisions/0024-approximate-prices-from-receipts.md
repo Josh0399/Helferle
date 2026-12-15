@@ -10,7 +10,7 @@ receipts, per shop. One name ("Milch") has many products and prices, so a single
 Design notes and sample data: `docs/ideas/receipt-prices.md`.
 
 ## Decision
-- Two tables, schema v10, migration `9.sqm`, sync-ready columns (ADR 0003):
+- Two tables, schema v10 (migration `9.sqm`), sync-ready columns (ADR 0003). `10.sqm` (v11) adds `price.unit`:
   - `product` (`name`, `group_name`). A group is plain text, not a table. All products of one group are
     alternatives for the same item.
   - `price` (`product_id`, optional `shop_id`, `amount_cents`, `bought_on` ISO date, `source` `manual` or
@@ -20,15 +20,18 @@ Design notes and sample data: `docs/ideas/receipt-prices.md`.
 - The estimate is plain Kotlin (`estimatePrice`), in this order: typed price, chosen product, **usual product**
   of the item's group. Usual = bought most often at the list's shop, price = median of its last 3 prices
   there. Other shops are a fallback marked "other shop". Nothing known gives no price, never a guess.
-- An item finds its group with a word matcher: the group first, then product names, then compounds that end
-  with a known word ("Vollmilch" ends with "Milch"). German compounds, umlauts folded, words under 3 letters ignored.
-- Prices count per piece or pack: the line price is price x quantity for `pcs` and `pack`. For `g`, `kg`,
-  `ml` and `l` the quantity says how much, so the price is used once. This is simple on purpose.
+- An item finds its products with a word matcher: the group first, then product names, then compounds that end
+  with a known word ("Vollmilch" ends with "Milch"), then one typo (words of 5+ letters). Plural and case endings are
+  cut ("Tomaten" = "Tomate" = "Tomato"). German compounds, umlauts folded, words under 3 letters ignored.
+  The group is optional: without one, a product is found by its own name.
+- Units are converted in the background. Items stay in pieces by default. An item in g counts as kg and an item in ml
+  as litres. A price in the item's unit scales with the amount (500 g at 8,00 € per kg = 4,00 €). A price per piece
+  on a kg or L item is used once. A price per kg or L cannot price an item in pieces, so it is skipped.
+  A typed price is per piece, kg or litre, whatever the item counts in.
 - The list total is the sum of the known estimates plus a count of items without a price.
 - Soft delete for products and prices. No AI tool in this step (ADR 0022: the strict-tool limit).
 
 ## Consequences
 - Prices exist only after the user entered or imported them. Receipt import (OCR) is the next step.
-- A weighted item (500 g of cheese) gets the pack price once. That can be off. Per-kg prices need a unit on
-  the price; add it when a second case needs it.
+- A kg or L item priced by a per-piece price counts as one pack. That can be off; a per-kg price fixes it.
 - Short words can give false matches. The estimate is marked approximate ("≈") in the UI.

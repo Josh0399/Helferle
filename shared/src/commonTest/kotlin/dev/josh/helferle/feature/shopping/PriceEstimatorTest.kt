@@ -6,6 +6,7 @@ import dev.josh.helferle.feature.shopping.price.EstimateSource
 import dev.josh.helferle.feature.shopping.price.Price
 import dev.josh.helferle.feature.shopping.price.PriceBook
 import dev.josh.helferle.feature.shopping.price.PriceSource
+import dev.josh.helferle.feature.shopping.price.PriceUnit
 import dev.josh.helferle.feature.shopping.price.Product
 import dev.josh.helferle.feature.shopping.price.estimatePrice
 import dev.josh.helferle.feature.shopping.price.formatCents
@@ -45,7 +46,19 @@ class PriceEstimatorTest {
         cents: Int,
         day: Int,
         shopId: String? = lidl,
-    ) = Price("p${priceCounter++}", productId, shopId, cents, LocalDate(2026, 5, day), PriceSource.RECEIPT, 1, 1, null)
+        unit: PriceUnit = PriceUnit.PIECE,
+    ) = Price(
+        "p${priceCounter++}",
+        productId,
+        shopId,
+        cents,
+        LocalDate(2026, 5, day),
+        PriceSource.RECEIPT,
+        1,
+        1,
+        null,
+        unit,
+    )
 
     private val milk = product("fresh", "Biol. Fri.Milch 3,8%", "Milch")
     private val milkLow = product("low", "Frische Milch 1,5%", "Milch")
@@ -231,6 +244,57 @@ class PriceEstimatorTest {
         // A product chosen earlier stays in the list, even when it is in another group.
         val withChosen = productChoices(item("Milch", productId = "oat"), book).map { it.product.id }
         assertEquals(setOf("oat", "fresh", "low"), withChosen.toSet())
+    }
+
+    @Test
+    fun aPricePerLitreScalesWithTheAmountAndConvertsMl() {
+        val book = PriceBook(listOf(milk), listOf(price("fresh", 135, 1, unit = PriceUnit.L)))
+
+        assertEquals(270, estimatePrice(item("Milch", 2.0, ShoppingUnit.L), lidl, book)?.lineCents)
+        assertEquals(68, estimatePrice(item("Milch", 500.0, ShoppingUnit.ML), lidl, book)?.lineCents)
+    }
+
+    @Test
+    fun aPricePerKgConvertsGrams() {
+        val gouda = product("gouda", "Gouda am Stück", "Käse")
+        val book = PriceBook(listOf(gouda), listOf(price("gouda", 1000, 1, unit = PriceUnit.KG)))
+
+        assertEquals(500, estimatePrice(item("Käse", 500.0, ShoppingUnit.G), lidl, book)?.lineCents)
+        assertEquals(1500, estimatePrice(item("Käse", 1.5, ShoppingUnit.KG), lidl, book)?.lineCents)
+    }
+
+    @Test
+    fun aPricePerKgCannotPriceAnItemCountedInPieces() {
+        val bananas = product("ban", "Bananen", "Banane")
+        val book = PriceBook(listOf(bananas), listOf(price("ban", 129, 1, unit = PriceUnit.KG)))
+
+        assertNull(estimatePrice(item("Banane", 3.0), lidl, book))
+    }
+
+    @Test
+    fun aTypedPriceIsPerKgOrLitreForItemsInThoseUnits() {
+        assertEquals(
+            400,
+            estimatePrice(item("Käse", 500.0, ShoppingUnit.G, customPriceCents = 800), lidl, PriceBook())?.lineCents,
+        )
+    }
+
+    @Test
+    fun similarWritingFindsTheSameProduct() {
+        val tomato = product("tom", "Cherrystrauchtomaten", "Tomate")
+        val book = PriceBook(listOf(tomato), listOf(price("tom", 299, 1)))
+
+        listOf("Tomaten", "Tomate", "Tomato", "Tomatoe", "tomaten", "Strauchtomaten", "Tomatn").forEach {
+            assertEquals(299, estimatePrice(item(it), lidl, book)?.unitCents, it)
+        }
+    }
+
+    @Test
+    fun aTypoInALongerWordStillFindsTheProduct() {
+        val book = PriceBook(listOf(milk), listOf(price("fresh", 135, 1)))
+
+        assertEquals(135, estimatePrice(item("Milsch"), lidl, book)?.unitCents)
+        assertNull(estimatePrice(item("Mehl"), lidl, book))
     }
 
     @Test

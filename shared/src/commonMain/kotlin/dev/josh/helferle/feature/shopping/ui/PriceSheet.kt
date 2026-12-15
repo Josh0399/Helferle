@@ -3,6 +3,8 @@ package dev.josh.helferle.feature.shopping.ui
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -10,6 +12,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
@@ -35,7 +38,9 @@ import dev.josh.helferle.feature.shopping.domain.ShoppingItem
 import dev.josh.helferle.feature.shopping.price.EstimateSource
 import dev.josh.helferle.feature.shopping.price.PriceBook
 import dev.josh.helferle.feature.shopping.price.PriceEstimate
+import dev.josh.helferle.feature.shopping.price.PriceUnit
 import dev.josh.helferle.feature.shopping.price.ProductChoice
+import dev.josh.helferle.feature.shopping.price.basisOf
 import dev.josh.helferle.feature.shopping.price.formatCents
 import dev.josh.helferle.feature.shopping.price.parseCents
 import dev.josh.helferle.feature.shopping.price.productChoices
@@ -54,11 +59,21 @@ fun PriceSheet(
     onAutomatic: () -> Unit,
     onChoose: (productId: String) -> Unit,
     onTypePrice: (cents: Int) -> Unit,
-    onRemember: (productName: String, group: String, cents: Int) -> Unit,
+    onRemember: (productName: String, group: String, cents: Int, unit: PriceUnit) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val choices = remember(item, book) { productChoices(item, book) }
     val shopNames = remember(shops) { shops.associate { it.id to it.name } }
+    // Prices are per piece, kg or litre. Items in g or ml count as kg or litres, so the user never converts.
+    val basis = remember(item.unit) { basisOf(item).first }
+    val groups =
+        remember(book) {
+            book.products
+                .filter { it.deletedAt == null }
+                .map { it.group }
+                .distinct()
+                .sorted()
+        }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -112,6 +127,7 @@ fun PriceSheet(
 
             HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
             TypePrice(
+                basis = basis,
                 initialCents = item.customPriceCents,
                 onSave = {
                     onTypePrice(it)
@@ -122,9 +138,16 @@ fun PriceSheet(
             HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
             RememberPrice(
                 initialName = item.name,
-                initialGroup = choices.firstOrNull()?.product?.group ?: item.name,
-                onSave = { name, group, cents ->
-                    onRemember(name, group, cents)
+                initialGroup =
+                    choices
+                        .firstOrNull()
+                        ?.product
+                        ?.group
+                        .orEmpty(),
+                groups = groups,
+                basis = basis,
+                onSave = { name, group, cents, unit ->
+                    onRemember(name, group, cents, unit)
                     onDismiss()
                 },
             )
@@ -150,6 +173,7 @@ private fun ChoiceRow(
 
 @Composable
 private fun TypePrice(
+    basis: PriceUnit,
     initialCents: Int?,
     onSave: (Int) -> Unit,
 ) {
@@ -163,7 +187,7 @@ private fun TypePrice(
         OutlinedTextField(
             value = text,
             onValueChange = { text = it },
-            label = { Text("Price in € per piece or pack") },
+            label = { Text("Price in € per ${basis.label}") },
             singleLine = true,
             isError = text.isNotBlank() && cents == null,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
@@ -173,24 +197,28 @@ private fun TypePrice(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun RememberPrice(
     initialName: String,
     initialGroup: String,
-    onSave: (name: String, group: String, cents: Int) -> Unit,
+    groups: List<String>,
+    basis: PriceUnit,
+    onSave: (name: String, group: String, cents: Int, unit: PriceUnit) -> Unit,
 ) {
     var name by remember { mutableStateOf(initialName) }
     var group by remember { mutableStateOf(initialGroup) }
     var priceText by remember { mutableStateOf("") }
+    var unit by remember { mutableStateOf(basis) }
     val cents = parseCents(priceText)
     Column(
         modifier = Modifier.padding(horizontal = 24.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Text("Remember a product", style = MaterialTheme.typography.titleMedium)
+        Text("Remember a price", style = MaterialTheme.typography.titleMedium)
         Text(
             "Saves what it cost at this shop today and uses it for this item. " +
-                "Products in the same group are found under one name.",
+                "Similar names find each other, so \"Tomate\" and \"Tomaten\" share their prices.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -198,14 +226,6 @@ private fun RememberPrice(
             value = name,
             onValueChange = { name = it },
             label = { Text("Product") },
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-            modifier = Modifier.fillMaxWidth(),
-        )
-        OutlinedTextField(
-            value = group,
-            onValueChange = { group = it },
-            label = { Text("Group (for example Milch)") },
             singleLine = true,
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
             modifier = Modifier.fillMaxWidth(),
@@ -219,8 +239,37 @@ private fun RememberPrice(
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
             modifier = Modifier.fillMaxWidth(),
         )
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            PriceUnit.entries.forEach { option ->
+                FilterChip(
+                    selected = option == unit,
+                    onClick = { unit = option },
+                    label = { Text("per ${option.label}") },
+                )
+            }
+        }
+        OutlinedTextField(
+            value = group,
+            onValueChange = { group = it },
+            label = { Text("Group (optional)") },
+            supportingText = { Text("Only needed when names differ, for example all milks under \"Milch\".") },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        if (groups.isNotEmpty()) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                groups.forEach { existing ->
+                    FilterChip(
+                        selected = group.equals(existing, ignoreCase = true),
+                        onClick = { group = existing },
+                        label = { Text(existing) },
+                    )
+                }
+            }
+        }
         Button(
-            onClick = { cents?.let { onSave(name, group, it) } },
+            onClick = { cents?.let { onSave(name, group, it, unit) } },
             enabled = cents != null && name.isNotBlank(),
         ) {
             Text("Save price")
@@ -232,7 +281,9 @@ private fun estimateSummary(estimate: PriceEstimate?): String =
     when {
         estimate == null -> "No price known yet."
 
-        estimate.source == EstimateSource.TYPED -> "Your price: ${formatCents(estimate.unitCents)}"
+        estimate.source == EstimateSource.TYPED -> "Your price: ${formatCents(
+            estimate.unitCents,
+        )} per ${estimate.priceUnit.label}"
 
         else -> "About ${formatCents(
             estimate.unitCents,
@@ -248,7 +299,7 @@ private fun historyText(
     val shop = latest.shopId?.let { shopNames[it] }
     val count = choice.prices.size
     return listOfNotNull(
-        formatCents(latest.amountCents),
+        "${formatCents(latest.amountCents)} per ${latest.unit.label}",
         shop,
         latest.boughtOn.toString(),
         if (count > 1) "$count prices" else null,

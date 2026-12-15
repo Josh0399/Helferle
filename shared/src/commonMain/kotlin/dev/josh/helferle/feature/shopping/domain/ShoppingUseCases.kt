@@ -6,6 +6,7 @@ import dev.josh.helferle.core.model.TimeProvider
 import dev.josh.helferle.core.model.keysAfterMove
 import dev.josh.helferle.feature.shopping.price.PriceBook
 import dev.josh.helferle.feature.shopping.price.PriceSource
+import dev.josh.helferle.feature.shopping.price.PriceUnit
 import kotlinx.coroutines.flow.Flow
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
@@ -212,6 +213,7 @@ class AddPrice(
         shopId: String? = null,
         boughtOn: LocalDate? = null,
         source: PriceSource = PriceSource.MANUAL,
+        unit: PriceUnit = PriceUnit.PIECE,
     ): String {
         require(amountCents > 0) { "Price must be greater than 0" }
         val name = validName(productName)
@@ -226,6 +228,7 @@ class AddPrice(
             amountCents = amountCents,
             boughtOn = day,
             source = source,
+            unit = unit,
             now = now,
         )
     }

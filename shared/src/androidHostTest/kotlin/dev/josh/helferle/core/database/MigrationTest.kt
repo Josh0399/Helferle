@@ -7,6 +7,7 @@ import dev.josh.helferle.feature.assistant.domain.ChatMessage
 import dev.josh.helferle.feature.assistant.domain.MessageOrigin
 import dev.josh.helferle.feature.shopping.data.SqlDelightShoppingRepository
 import dev.josh.helferle.feature.shopping.domain.ShoppingItemDraft
+import dev.josh.helferle.feature.shopping.price.PriceUnit
 import dev.josh.helferle.feature.todo.data.SqlDelightTodoRepository
 import dev.josh.helferle.feature.workout.data.SqlDelightWorkoutRepository
 import dev.josh.helferle.feature.workout.domain.WorkoutRows
@@ -246,6 +247,31 @@ class MigrationTest {
                     .single()
                     .customPriceCents,
             )
+        }
+
+    @Test
+    fun version10To11AddsAPriceUnitAndKeepsPrices() =
+        runTest {
+            createVersion1()
+            HelferleDatabase.Schema.migrate(driver, oldVersion = 1, newVersion = 10)
+            execute(
+                "INSERT INTO product (id, name, group_name, created_at, updated_at) VALUES ('p', 'Milch', 'Milch', 1, 1)",
+            )
+            execute(
+                "INSERT INTO price (id, product_id, amount_cents, bought_on, created_at, updated_at) " +
+                    "VALUES ('x', 'p', 135, '2026-12-14', 1, 1)",
+            )
+
+            HelferleDatabase.Schema.migrate(driver, oldVersion = 10, newVersion = 11)
+
+            val price =
+                SqlDelightShoppingRepository(HelferleDatabase(driver))
+                    .observePriceBook()
+                    .first()
+                    .prices
+                    .single()
+            assertEquals(135, price.amountCents)
+            assertEquals(PriceUnit.PIECE, price.unit)
         }
 
     @Test

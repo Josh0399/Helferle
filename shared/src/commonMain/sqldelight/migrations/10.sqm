@@ -1,0 +1,2 @@
+-- v10 -> v11: a price is for one piece, one kg or one litre, so 2 L cost twice the price of 1 L.
+ALTER TABLE price ADD COLUMN unit TEXT NOT NULL DEFAULT 'pcs';

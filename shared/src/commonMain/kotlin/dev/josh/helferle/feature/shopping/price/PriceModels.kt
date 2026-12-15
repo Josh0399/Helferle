@@ -26,7 +26,24 @@ data class Price(
     val createdAt: Long,
     val updatedAt: Long,
     val deletedAt: Long?,
+    /** What [amountCents] is for: one piece or pack, one kg or one litre. */
+    val unit: PriceUnit = PriceUnit.PIECE,
 )
+
+/** The unit a price is for. Items in g or ml are converted to kg or L in the background. */
+enum class PriceUnit(
+    val code: String,
+    val label: String,
+) {
+    PIECE("pcs", "piece"),
+    KG("kg", "kg"),
+    L("l", "L"),
+    ;
+
+    companion object {
+        fun fromCode(code: String): PriceUnit = entries.firstOrNull { it.code == code } ?: PIECE
+    }
+}
 
 /** Where a price came from. Stored by [code], like the other enums. */
 enum class PriceSource(
