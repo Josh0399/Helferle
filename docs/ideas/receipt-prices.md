@@ -1,6 +1,6 @@
 # Idea: approximate prices from receipts
 
-Status: decided, not built (roadmap phase 7b). Source: Josh (2026-12-15). Replaces the REWE API idea.
+Status: built on `feature/receipt-import` (P1 and P2, roadmap phase 7b; ADR 0024, 0025, 0026). Source: Josh (2026-12-15). Replaces the REWE API idea.
 
 ## Goal
 Show an approximate price per shopping item and a list total. The prices come from the user's own
@@ -36,6 +36,14 @@ Some prices are very stable (the 3,8 % milk cost 1,35 € on all 17 trips), so a
 - Review screen: fix or skip a line before saving. A fix is remembered as an alias. Duplicates are found by
   shop + date + total.
 - Personal data never goes into the repo. Test samples are anonymised (no card digits, TSE or ID numbers, no address).
+
+## Built after the first device test (2026-12-15)
+- Reading in tiles and by word, so tall screenshots are read correctly (all 33 receipts balance).
+- Shop from the receipt: a new shop is proposed from postal code and city, created on save, once per batch.
+- Pack size per product (g or ml): a piece price becomes a kg or L price and back. The AI fills it from the printed name, the user can change it (review dialog and Products screen).
+- AI pre-sort (opt-in, ADR 0026): as printed / tidied / don't save, the user confirms.
+- A name is one product. The price sheet shows "Automatic" and "Manual…".
+- Products screen: groups, shops, edit, delete with undo.
 
 ## Later (P3)
 Photo of a paper receipt with the same OCR, parser and review. One small parser per chain.
