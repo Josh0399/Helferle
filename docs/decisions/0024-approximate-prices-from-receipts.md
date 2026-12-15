@@ -14,7 +14,7 @@ Design notes and sample data: `docs/ideas/receipt-prices.md`.
   - `product` (`name`, `group_name`). A group is plain text, not a table. All products of one group are
     alternatives for the same item.
   - `price` (`product_id`, optional `shop_id`, `amount_cents`, `bought_on` ISO date, `source` `manual` or
-    `receipt`). A price is for one piece or pack.
+    `receipt`) and `unit` (`pcs`, `kg` or `l`). A price is for one piece or pack, one kg or one litre.
 - `shopping_item` gets `product_id` (chosen from the history) and `custom_price_cents` (typed). They exclude
   each other. Items keep their row in the trash, so the choice survives "Shopping done" (ADR 0018).
 - The estimate is plain Kotlin (`estimatePrice`), in this order: typed price, chosen product, **usual product**
