@@ -402,7 +402,9 @@ class EmptyShoppingTrash(
 
 // Validation -----------------------------------------------------------------
 
-private fun validName(name: String): String = name.trim().also { require(it.isNotEmpty()) { "Name must not be blank" } }
+// Single spaces, so "Frische  Milch" and "Frische Milch" are the same name (products are found by name).
+private fun validName(name: String): String =
+    cleanName(name).also { require(it.isNotEmpty()) { "Name must not be blank" } }
 
 private val POSTAL_CODE = Regex("\\d{5}")
 

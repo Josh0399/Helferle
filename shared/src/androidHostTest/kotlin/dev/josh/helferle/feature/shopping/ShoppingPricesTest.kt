@@ -51,6 +51,38 @@ class ShoppingPricesTest {
         }
 
     @Test
+    fun theSameNameInAnotherGroupIsStillTheSameProduct() =
+        runTest {
+            // A receipt import has no group (the product is its own group), "Remember a price" has one.
+            val imported = shopping.addPrice("Frische Milch", "", 119, null, day, PriceSource.RECEIPT)
+            val remembered = shopping.addPrice("frische  milch", "Milch", 125, null, day)
+
+            assertEquals(imported, remembered)
+            val book = shopping.observePriceBook().first()
+            assertEquals(1, book.products.size)
+            assertEquals(2, book.prices.size)
+            // The product was its own group, so it takes the group that was given.
+            assertEquals("Milch", book.products.single().group)
+        }
+
+    @Test
+    fun aGroupThatWasChosenIsNotOverwrittenByAnAutomaticOne() =
+        runTest {
+            shopping.addPrice("Frische Milch", "Milch", 119, null, day)
+            shopping.addPrice("Frische Milch", "", 125, null, day)
+
+            assertEquals(
+                "Milch",
+                shopping
+                    .observePriceBook()
+                    .first()
+                    .products
+                    .single()
+                    .group,
+            )
+        }
+
+    @Test
     fun theUnitOfAPriceIsStored() =
         runTest {
             shopping.addPrice("Gouda", "Käse", 1000, null, day, unit = PriceUnit.KG)

@@ -69,7 +69,8 @@ fun estimatePrice(
     val chosen = item.productId?.let { id -> index.byId[id] }
     val candidates =
         if (chosen != null) {
-            listOf(chosen)
+            // A name is one product: its twins (same name, other group) count with it.
+            index.sameName(chosen)
         } else {
             index.matching(item.name)
         }
@@ -79,12 +80,15 @@ fun estimatePrice(
     val pricesOf = { product: Product ->
         index.pricesByProduct[product.id].orEmpty().filter { it.unit == basis || it.unit == PriceUnit.PIECE }
     }
+    // Products with one name are one product: their prices go into one pool.
+    val pools =
+        candidates.groupBy { nameKey(it.name) }.values.map { twins -> twins.first() to twins.flatMap(pricesOf) }
     val source = if (chosen != null) EstimateSource.CHOSEN else EstimateSource.USUAL
-    val atShop = candidates.mapNotNull { usualPick(it, pricesOf(it), shopId, onlyShop = true) }
+    val atShop = pools.mapNotNull { (product, prices) -> usualPick(product, prices, shopId, onlyShop = true) }
     pickBest(atShop)?.let {
         return estimate(it.cents, it.unit, basis, amount, source, it.product.name, otherShop = false)
     }
-    val anywhere = candidates.mapNotNull { usualPick(it, pricesOf(it), shopId, onlyShop = false) }
+    val anywhere = pools.mapNotNull { (product, prices) -> usualPick(product, prices, shopId, onlyShop = false) }
     return pickBest(anywhere)?.let {
         estimate(it.cents, it.unit, basis, amount, source, it.product.name, otherShop = shopId != null)
     }
@@ -109,6 +113,10 @@ class PriceIndex(
     internal val byId: Map<String, Product> = indexed.associate { it.product.id to it.product }
     internal val pricesByProduct: Map<String, List<Price>> =
         book.prices.filter { it.deletedAt == null }.groupBy { it.productId }
+
+    private val byName: Map<String, List<Product>> = indexed.map { it.product }.groupBy { nameKey(it.name) }
+
+    internal fun sameName(product: Product): List<Product> = byName[nameKey(product.name)] ?: listOf(product)
 
     // The products an item name matches. A name gives the same answer until the book changes, so a tap on + or -
     // (which only changes an amount) finds it here. Not thread safe: use one index from one coroutine at a time.

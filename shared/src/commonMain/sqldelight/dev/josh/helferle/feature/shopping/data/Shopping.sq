@@ -225,10 +225,15 @@ SELECT * FROM product WHERE deleted_at IS NULL ORDER BY group_name COLLATE NOCAS
 selectPrices:
 SELECT * FROM price WHERE deleted_at IS NULL;
 
+-- A product is its name: the same name is never stored twice, whatever group it was given.
 selectProductByName:
 SELECT * FROM product
-WHERE deleted_at IS NULL AND name = ? COLLATE NOCASE AND group_name = ? COLLATE NOCASE
+WHERE deleted_at IS NULL AND name = ? COLLATE NOCASE
+ORDER BY created_at
 LIMIT 1;
+
+updateProductGroup:
+UPDATE product SET group_name = ?, updated_at = ? WHERE id = ?;
 
 insertProduct:
 INSERT INTO product (id, name, group_name, created_at, updated_at) VALUES (?, ?, ?, ?, ?);

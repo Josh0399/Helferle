@@ -191,7 +191,11 @@ class SqlDelightShoppingRepository(
         }
     }
 
-    /** Must run inside a transaction. Reuses the product with this name and group, or creates it. Returns its id. */
+    /**
+     * Must run inside a transaction. Reuses the product with this name, or creates it. Returns its id.
+     * A product that so far is its own group takes the group given now, so "Remember a price" with the group
+     * "Milch" files an imported "Frische Milch" under "Milch" instead of making a second product.
+     */
     private fun storePrice(
         newProductId: String,
         productName: String,
@@ -205,9 +209,15 @@ class SqlDelightShoppingRepository(
         receiptId: String?,
         now: Long,
     ): String {
-        val existing = queries.selectProductByName(productName, group).executeAsOneOrNull()
+        val existing = queries.selectProductByName(productName).executeAsOneOrNull()
         val productId = existing?.id ?: newProductId
-        if (existing == null) queries.insertProduct(productId, productName, group, now, now)
+        if (existing == null) {
+            queries.insertProduct(productId, productName, group, now, now)
+        } else if (existing.group_name.equals(existing.name, ignoreCase = true) &&
+            !group.equals(existing.group_name, ignoreCase = true)
+        ) {
+            queries.updateProductGroup(group, now, productId)
+        }
         queries.insertPrice(
             priceId,
             productId,

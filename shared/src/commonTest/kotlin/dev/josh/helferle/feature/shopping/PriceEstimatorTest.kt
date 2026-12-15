@@ -82,6 +82,27 @@ class PriceEstimatorTest {
     }
 
     @Test
+    fun theSameNameIsOneSuggestionWithAllItsPricesAndAPinnedProductStillSeesAllOfThem() {
+        // Two products with one name (made before names were unique), one under a group and one on its own.
+        val twinA = product("a", "Frische Milch", "Milch")
+        val twinB = product("b", "frische  Milch ", "Frische Milch")
+        val book =
+            PriceBook(
+                listOf(twinA, twinB, oat),
+                listOf(price("a", 119, 1), price("b", 129, 2), price("b", 125, 3), price("oat", 255, 4)),
+            )
+
+        val choices = productChoices(item("Milch"), book)
+
+        assertEquals(1, choices.size)
+        assertEquals(3, choices.single().prices.size)
+        // The pinned product is the one with the most prices.
+        assertEquals("b", choices.single().product.id)
+        // Pinned to one twin, the item still uses the prices of both: newest of the last three is 125.
+        assertEquals(125, estimatePrice(item("Milch", productId = "a"), lidl, book)?.unitCents)
+    }
+
+    @Test
     fun noDataGivesNoPrice() {
         assertNull(estimatePrice(item("Milch"), lidl, PriceBook()))
     }
