@@ -35,6 +35,37 @@ interface ShoppingRepository {
     /** Removes a trashed list and all its items. Does nothing for an active list. */
     suspend fun deleteListForever(id: String)
 
+    fun observeShops(): Flow<List<Shop>>
+
+    suspend fun insertShop(
+        id: String,
+        draft: ShopDraft,
+        now: Long,
+    )
+
+    suspend fun updateShop(
+        id: String,
+        draft: ShopDraft,
+        now: Long,
+    )
+
+    suspend fun softDeleteShop(
+        id: String,
+        now: Long,
+    )
+
+    suspend fun restoreShop(
+        id: String,
+        now: Long,
+    )
+
+    /** Puts a list in a shop, or takes it out of its shop when [shopId] is null. */
+    suspend fun setListShop(
+        listId: String,
+        shopId: String?,
+        now: Long,
+    )
+
     fun observeItems(listId: String): Flow<List<ShoppingItem>>
 
     fun observeDeletedItems(listId: String): Flow<List<ShoppingItem>>

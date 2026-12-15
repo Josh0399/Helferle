@@ -9,6 +9,7 @@ import dev.josh.helferle.core.model.RandomIdGenerator
 import dev.josh.helferle.core.model.TimeProvider
 import dev.josh.helferle.feature.shopping.ai.ShoppingAgentTools
 import dev.josh.helferle.feature.shopping.data.SqlDelightShoppingRepository
+import dev.josh.helferle.feature.shopping.domain.ShopDraft
 import dev.josh.helferle.feature.shopping.domain.ShoppingUseCases
 import dev.josh.helferle.feature.todo.ai.TodoAgentTools
 import dev.josh.helferle.feature.todo.data.SqlDelightTodoRepository
@@ -20,6 +21,9 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.addJsonObject
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlin.test.Test
@@ -61,6 +65,23 @@ class ShoppingAgentToolsTest {
 
     private suspend fun amounts(listId: String) =
         shopping.observeItems(listId).first().associate { it.name to it.quantity }
+
+    @Test
+    fun theListsToolShowsTheShopOfEachList() =
+        runTest {
+            val weekly = shopping.addList("Weekly")
+            shopping.addList("Party")
+            shopping.setListShop(weekly, shopping.addShop(ShopDraft(name = "REWE", postalCode = "68199")))
+
+            val outcome = assertIs<ToolOutcome.Data>(call("shopping_lists", buildJsonObject { }))
+
+            val lists =
+                outcome.json.jsonObject
+                    .getValue("lists")
+                    .jsonArray
+                    .map { it.jsonObject }
+            assertEquals(listOf("REWE", null), lists.map { it["shop"]?.jsonPrimitive?.content })
+        }
 
     @Test
     fun oneCardAddsSeveralItemsAndUndoRestoresTheList() =

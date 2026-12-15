@@ -1,11 +1,23 @@
 -- Current schema. Changes to existing databases go in migrations/<version>.sqm.
 -- Own tables, not shared with todo (ADR 0013).
+-- A shop has a name, a chain code and an optional postal code, no address (ADR 0023).
+CREATE TABLE shop (
+    id TEXT NOT NULL PRIMARY KEY,
+    name TEXT NOT NULL,
+    chain TEXT NOT NULL DEFAULT 'other',
+    postal_code TEXT,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    deleted_at INTEGER
+);
+
 CREATE TABLE shopping_list (
     id TEXT NOT NULL PRIMARY KEY,
     name TEXT NOT NULL,
     created_at INTEGER NOT NULL,
     updated_at INTEGER NOT NULL,
-    deleted_at INTEGER
+    deleted_at INTEGER,
+    shop_id TEXT REFERENCES shop(id)
 );
 
 CREATE TABLE shopping_item (
@@ -28,33 +40,42 @@ CREATE INDEX shopping_item_list ON shopping_item(list_id);
 selectActiveLists:
 SELECT
     l.id, l.name, l.created_at, l.updated_at, l.deleted_at,
+    s.id AS shop_id, s.name AS shop_name, s.chain AS shop_chain, s.postal_code AS shop_postal_code,
+    s.created_at AS shop_created_at, s.updated_at AS shop_updated_at,
     (SELECT COUNT(*) FROM shopping_item i
         WHERE i.list_id = l.id AND i.deleted_at IS NULL AND i.checked_at IS NULL) AS open_count,
     (SELECT COUNT(*) FROM shopping_item i
         WHERE i.list_id = l.id AND i.deleted_at IS NULL AND i.checked_at IS NOT NULL) AS checked_count
 FROM shopping_list l
+LEFT JOIN shop s ON s.id = l.shop_id AND s.deleted_at IS NULL
 WHERE l.deleted_at IS NULL
 ORDER BY l.created_at;
 
 selectDeletedLists:
 SELECT
     l.id, l.name, l.created_at, l.updated_at, l.deleted_at,
+    s.id AS shop_id, s.name AS shop_name, s.chain AS shop_chain, s.postal_code AS shop_postal_code,
+    s.created_at AS shop_created_at, s.updated_at AS shop_updated_at,
     (SELECT COUNT(*) FROM shopping_item i
         WHERE i.list_id = l.id AND i.deleted_at IS NULL AND i.checked_at IS NULL) AS open_count,
     (SELECT COUNT(*) FROM shopping_item i
         WHERE i.list_id = l.id AND i.deleted_at IS NULL AND i.checked_at IS NOT NULL) AS checked_count
 FROM shopping_list l
+LEFT JOIN shop s ON s.id = l.shop_id AND s.deleted_at IS NULL
 WHERE l.deleted_at IS NOT NULL
 ORDER BY l.deleted_at DESC;
 
 selectListById:
 SELECT
     l.id, l.name, l.created_at, l.updated_at, l.deleted_at,
+    s.id AS shop_id, s.name AS shop_name, s.chain AS shop_chain, s.postal_code AS shop_postal_code,
+    s.created_at AS shop_created_at, s.updated_at AS shop_updated_at,
     (SELECT COUNT(*) FROM shopping_item i
         WHERE i.list_id = l.id AND i.deleted_at IS NULL AND i.checked_at IS NULL) AS open_count,
     (SELECT COUNT(*) FROM shopping_item i
         WHERE i.list_id = l.id AND i.deleted_at IS NULL AND i.checked_at IS NOT NULL) AS checked_count
 FROM shopping_list l
+LEFT JOIN shop s ON s.id = l.shop_id AND s.deleted_at IS NULL
 WHERE l.id = ?;
 
 insertList:
@@ -77,6 +98,28 @@ WHERE list_id = ? AND list_id IN (SELECT id FROM shopping_list WHERE deleted_at 
 deleteTrashedList:
 DELETE FROM shopping_list WHERE id = ? AND deleted_at IS NOT NULL;
 
+-- Shops ----------------------------------------------------------------------
+
+selectActiveShops:
+SELECT * FROM shop WHERE deleted_at IS NULL ORDER BY name COLLATE NOCASE, created_at;
+
+selectShopById:
+SELECT * FROM shop WHERE id = ?;
+
+insertShop:
+INSERT INTO shop (id, name, chain, postal_code, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?);
+
+updateShop:
+UPDATE shop SET name = ?, chain = ?, postal_code = ?, updated_at = ? WHERE id = ?;
+
+softDeleteShop:
+UPDATE shop SET deleted_at = ?, updated_at = ? WHERE id = ?;
+
+restoreShop:
+UPDATE shop SET deleted_at = NULL, updated_at = ? WHERE id = ?;
+
+setListShop:
+UPDATE shopping_list SET shop_id = ?, updated_at = ? WHERE id = ?;
 -- Items ----------------------------------------------------------------------
 
 -- Open items in their manual order, then checked items (most recently checked first).

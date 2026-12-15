@@ -20,7 +20,8 @@ Builds, tests and the Android app were run locally (emulator, API 37). iOS was n
 - **Branch `feature/agent-shopping` (merged, PR #16):** shopping memory (ADR 0018) and AI tools for shopping lists.
 - **Branch `feature/backup-setting` (merged, PR #17):** cloud backup is a setting, off by default (ADR 0019), checked with `bmgr` on the emulator. The typed chat message is kept when leaving the start screen.
 - **Fix window (roadmap phase 5, merged, PR #19 and #20):** kg/L display, multi-line chat input, rendered Markdown, last 10 turns to the model (ADR 0020), drag and drop for shopping items (schema v6), priority groups for todos (schema v7). Device test not reported yet.
-- **Branch `feature/workout-import` (roadmap phase 6, in review):** workout tables (schema v8, `7.sqm`), Strive backup import (ADR 0021), a Workout tool in the fan menu with an overview and the import, five read-only AI tools with their own consent, and modules loaded per message (ADR 0022). Import checked against the sample backup in a temporary test. Josh tested the import, the screen and the chat on a device on 2026-12-14: passed.
+- **Branch `feature/shops` (roadmap phase 7a, in progress):** shops with a postal code for shopping lists (schema v9, 8.sqm, ADR 0023). 7b (REWE offers) follows.
+- **Branch `feature/workout-import` (roadmap phase 6, merged, PR #21):** workout tables (schema v8, `7.sqm`), Strive backup import (ADR 0021), a Workout tool in the fan menu with an overview and the import, five read-only AI tools with their own consent, and modules loaded per message (ADR 0022). Import checked against the sample backup in a temporary test. Josh tested the import, the screen and the chat on a device on 2026-12-14: passed.
 - **Not started:** calendar, cookbook, food, workout browsing and editing, sync, encryption (postponed on purpose, ADR 0007).
 
 ## 2. Repo layout (master)
@@ -37,7 +38,7 @@ Builds, tests and the Android app were run locally (emulator, API 37). iOS was n
   - `core/database/DriverFactory.kt`: `DriverFactory`, `createDatabase()`, `DATABASE_NAME = "helferle.db"`.
   - `core/model/IdsAndTime.kt`: `IdGenerator`, `TimeProvider`, `RandomIdGenerator` (UUID), `SystemTimeProvider` (epoch ms).
   - `commonMain/sqldelight/.../feature/todo/data/Todo.sq`: table `todo` (current schema) and all todo queries.
-  - `commonMain/sqldelight/migrations/1.sqm`: v1 -> v2 (table rebuild, drops `todo_list`). `2.sqm`: v2 -> v3 (shopping tables). `3.sqm`: v3 -> v4 (`chat`, `chat_message`). `4.sqm`: v4 -> v5 (card columns). `5.sqm`: v5 -> v6 (`shopping_item.sort_key`). `6.sqm`: v6 -> v7 (`todo.sort_key`). `7.sqm`: v7 -> v8 (workout tables). Schema version is now 8.
+  - `commonMain/sqldelight/migrations/1.sqm`: v1 -> v2 (table rebuild, drops `todo_list`). `2.sqm`: v2 -> v3 (shopping tables). `3.sqm`: v3 -> v4 (`chat`, `chat_message`). `4.sqm`: v4 -> v5 (card columns). `5.sqm`: v5 -> v6 (`shopping_item.sort_key`). `6.sqm`: v6 -> v7 (`todo.sort_key`). `7.sqm`: v7 -> v8 (workout tables). Schema version is now 9. 8.sqm: v8 -> v9 (shop, shopping_list.shop_id).
   - `feature/todo/domain/`: `TodoItem` (typed: `LocalDate`, `LocalTime`, `TodoPriority`, timestamps), `TodoDraft`, `TodoRepository`, `TodoUseCases.kt` (bundle class `TodoUseCases` plus ObserveTodos, ObserveTrash, AddTodo, UpdateTodo, SetTodoCompleted, SetTodoDue, DeleteTodo, RestoreTodo, DeleteTodoForever, EmptyTrash). Validation lives here.
   - `feature/todo/data/SqlDelightTodoRepository.kt`: maps rows to `TodoItem`, dates as ISO text, `Dispatchers.IO`.
   - `feature/todo/ui/`: `TodoViewModel` (androidx ViewModel, `StateFlow<TodoUiState>`), `TodoScreen` (stateful wrapper + stateless `TodoContent`), `TodoRow`, `TodoEditorSheet` (date/time pickers, priority), `DueLabel` (pure label logic).
@@ -46,7 +47,7 @@ Builds, tests and the Android app were run locally (emulator, API 37). iOS was n
   - Tests (83 in total, partly listed here): `TodoUseCasesTest` (13), `ShoppingUseCasesTest` (16), `MigrationTest` (3) in `androidHostTest` (in-memory SQLite); `DueLabelTest` (5), `QuantityTest` (5), `NavigatorTest` (5), `FanMenuTest` (2) in `commonTest`.
 - `androidApp/`: `MainActivity` creates the DB lazily and calls `App(database)`. Manifest uses `windowSoftInputMode=adjustResize`. minSdk 26, targetSdk 37.
 - `iosApp/`: Xcode project from template. Not verified.
-- `docs/decisions/`: ADR 0001-0022 accepted (see section 5).
+- `docs/decisions/`: ADR 0001-0023 accepted (see section 5).
 - `docs/roadmap.md`: phases (shopping extensions are next). `docs/ideas/`: feature ideas not yet scheduled (`agent-layer.md` is the AI brainstorm).
 - `.github/workflows/ci.yml`: JDK 17, runs `spotlessCheck`, `:shared:testAndroidHostTest`, `:androidApp:assembleDebug` on push to master/main and on PRs.
 
@@ -75,14 +76,14 @@ Builds, tests and the Android app were run locally (emulator, API 37). iOS was n
 - Todos sort by date by default, so drag handles only show after turning off the "By date" chip.
 
 ## 5. Decisions (ADRs in `docs/decisions/`)
-0001 KMP + Compose, Android first. 0002 Local-first, one SQLite file. 0003 Sync-ready schema. 0004 Feature packages in the shared module. 0005 UI and AI use the same use cases. 0006 AI optional and off by default (soft delete and confirmation; auto mode deletes without asking, no AI hard deletes). 0007 Encryption postponed. 0008 Sync file-based first. 0009 Time handling (UTC epoch ms for moments, `LocalDate`/`LocalTime` as ISO text for calendar values, kotlinx-datetime). 0010 Testing and CI. 0011 SQLDelight for persistence. 0012 Manual dependency wiring. 0013 Shopping list uses its own tables. 0014 Hand-written navigation. All accepted. 0015 AI provider and API key on device: accepted. 0016 agent tools, bounded loop and confirmation cards: accepted. 0017 chat history stored on the device: accepted. 0018 the shopping trash is the memory: accepted. 0019 cloud backup is opt-in: accepted. 0020 the AI history is cut by turns: accepted. 0021 own workout tables, Strive wins on re-import: accepted. 0022 AI modules are loaded per message: accepted.
+0001 KMP + Compose, Android first. 0002 Local-first, one SQLite file. 0003 Sync-ready schema. 0004 Feature packages in the shared module. 0005 UI and AI use the same use cases. 0006 AI optional and off by default (soft delete and confirmation; auto mode deletes without asking, no AI hard deletes). 0007 Encryption postponed. 0008 Sync file-based first. 0009 Time handling (UTC epoch ms for moments, `LocalDate`/`LocalTime` as ISO text for calendar values, kotlinx-datetime). 0010 Testing and CI. 0011 SQLDelight for persistence. 0012 Manual dependency wiring. 0013 Shopping list uses its own tables. 0014 Hand-written navigation. All accepted. 0015 AI provider and API key on device: accepted. 0016 agent tools, bounded loop and confirmation cards: accepted. 0017 chat history stored on the device: accepted. 0018 the shopping trash is the memory: accepted. 0019 cloud backup is opt-in: accepted. 0020 the AI history is cut by turns: accepted. 0021 own workout tables, Strive wins on re-import: accepted. 0022 AI modules are loaded per message: accepted. 0023 shops own table, postal code only: accepted.
 
 ## 6. Open questions
 - Review ADRs 0004-0012: details beyond the original topic list were filled in (see their text).
 - Delete forever: keep a minimal tombstone now, or only when sync starts?
 - Todo lists: dropped for now. Bring back when a real need appears.
 - Audit log (CLAUDE.md principle 4) is not implemented yet. Decided: later, before sync.
-- Tool limit: solved by ADR 0022. 14 strict tools (todo, shopping); a new module that writes has to watch the limit of 20.
+- Tool limit: solved by ADR 0022. 14 strict tools (todo, shopping); a new module that writes has to watch the limit of 20. Cost budget and repeat stop: `docs/ideas/tool-selection.md`.
 - Theme: app uses the default Material theme. Own colors/typography, dynamic color on Android 12+?
 - Koin: stays manual until wiring gets repetitive (ADR 0012). `App.kt` now wires three features; revisit with calendar.
 - Red root `build.gradle.kts` in Android Studio: Gradle builds fine; need the hover text to find the cause.

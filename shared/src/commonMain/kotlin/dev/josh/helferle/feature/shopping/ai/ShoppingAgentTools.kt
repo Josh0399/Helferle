@@ -84,7 +84,11 @@ class ShoppingAgentTools(
     // Tools ------------------------------------------------------------------
 
     private fun listsTool() =
-        agentTool(name = "shopping_lists", description = "Lists the user's shopping lists.", properties = {}) {
+        agentTool(
+            name = "shopping_lists",
+            description = "Lists the user's shopping lists, with the shop of each list if it has one.",
+            properties = {},
+        ) {
             ToolOutcome.Data(
                 buildJsonObject {
                     putJsonArray("lists") {
@@ -93,6 +97,10 @@ class ShoppingAgentTools(
                                 put("name", list.name)
                                 put("open", list.openCount)
                                 put("in_cart", list.checkedCount)
+                                list.shop?.let { shop ->
+                                    put("shop", shop.name)
+                                    shop.postalCode?.let { put("postal_code", it) }
+                                }
                             }
                         }
                     }

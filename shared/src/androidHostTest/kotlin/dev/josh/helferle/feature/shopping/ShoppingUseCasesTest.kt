@@ -5,6 +5,8 @@ import dev.josh.helferle.core.database.HelferleDatabase
 import dev.josh.helferle.core.model.IdGenerator
 import dev.josh.helferle.core.model.TimeProvider
 import dev.josh.helferle.feature.shopping.data.SqlDelightShoppingRepository
+import dev.josh.helferle.feature.shopping.domain.ShopChain
+import dev.josh.helferle.feature.shopping.domain.ShopDraft
 import dev.josh.helferle.feature.shopping.domain.ShoppingItemDraft
 import dev.josh.helferle.feature.shopping.domain.ShoppingUnit
 import dev.josh.helferle.feature.shopping.domain.ShoppingUseCases
@@ -39,8 +41,83 @@ class ShoppingUseCasesTest {
         name: String,
     ) = shopping.addItem(listId, name).id
 
-    // Order
+    // Shops
 
+    @Test
+    fun aShopCanBeAddedUpdatedAndPutOnAList() =
+        runTest {
+            val list = shopping.addList("Weekly")
+            val shop = shopping.addShop(ShopDraft(name = " REWE ", chain = ShopChain.REWE, postalCode = " 68199 "))
+
+            shopping.setListShop(list, shop)
+
+            val saved = shopping.observeShops().first().single()
+            assertEquals("REWE", saved.name)
+            assertEquals("68199", saved.postalCode)
+            assertEquals(
+                "REWE · 68199",
+                shopping
+                    .observeList(list)
+                    .first()
+                    ?.shop
+                    ?.label,
+            )
+
+            shopping.updateShop(shop, ShopDraft(name = "Lidl", chain = ShopChain.OTHER))
+            val updated = shopping.observeList(list).first()?.shop
+            assertEquals("Lidl", updated?.label)
+            assertNull(updated?.postalCode)
+            assertEquals(ShopChain.OTHER, updated?.chain)
+        }
+
+    @Test
+    fun aListCanLeaveItsShop() =
+        runTest {
+            val list = shopping.addList("Weekly")
+            shopping.setListShop(list, shopping.addShop(ShopDraft(name = "REWE")))
+
+            shopping.setListShop(list, null)
+
+            assertNull(shopping.observeList(list).first()?.shop)
+        }
+
+    @Test
+    fun aTrashedShopLeavesItsListsAndComesBackWithRestore() =
+        runTest {
+            val list = shopping.addList("Weekly")
+            val shop = shopping.addShop(ShopDraft(name = "REWE"))
+            shopping.setListShop(list, shop)
+
+            shopping.deleteShop(shop)
+            assertNull(shopping.observeList(list).first()?.shop)
+            assertTrue(shopping.observeShops().first().isEmpty())
+
+            shopping.restoreShop(shop)
+            assertEquals(
+                "REWE",
+                shopping
+                    .observeList(list)
+                    .first()
+                    ?.shop
+                    ?.name,
+            )
+        }
+
+    @Test
+    fun aShopNeedsANameAndAFiveDigitPostalCode() =
+        runTest {
+            assertFailsWith<IllegalArgumentException> { shopping.addShop(ShopDraft(name = "  ")) }
+            listOf("1234", "123456", "12a45").forEach { code ->
+                assertFailsWith<IllegalArgumentException> {
+                    shopping.addShop(
+                        ShopDraft(name = "REWE", postalCode = code),
+                    )
+                }
+            }
+            assertTrue(shopping.observeShops().first().isEmpty())
+        }
+
+    // Order
     @Test
     fun movedItemsKeepTheirPlaceAndNewOnesGoToTheEnd() =
         runTest {

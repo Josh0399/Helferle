@@ -4,6 +4,9 @@ import app.cash.sqldelight.coroutines.asFlow
 import app.cash.sqldelight.coroutines.mapToList
 import app.cash.sqldelight.coroutines.mapToOneOrNull
 import dev.josh.helferle.core.database.HelferleDatabase
+import dev.josh.helferle.feature.shopping.domain.Shop
+import dev.josh.helferle.feature.shopping.domain.ShopChain
+import dev.josh.helferle.feature.shopping.domain.ShopDraft
 import dev.josh.helferle.feature.shopping.domain.ShoppingItem
 import dev.josh.helferle.feature.shopping.domain.ShoppingItemDraft
 import dev.josh.helferle.feature.shopping.domain.ShoppingList
@@ -69,6 +72,40 @@ class SqlDelightShoppingRepository(
                 queries.deleteTrashedList(id)
             }
         }
+
+    override fun observeShops(): Flow<List<Shop>> = queries.selectActiveShops(::mapShop).asFlow().mapToList(dispatcher)
+
+    override suspend fun insertShop(
+        id: String,
+        draft: ShopDraft,
+        now: Long,
+    ) = write {
+        queries.insertShop(id, draft.name, draft.chain.code, draft.postalCode.ifEmpty { null }, now, now)
+    }
+
+    override suspend fun updateShop(
+        id: String,
+        draft: ShopDraft,
+        now: Long,
+    ) = write {
+        queries.updateShop(draft.name, draft.chain.code, draft.postalCode.ifEmpty { null }, now, id)
+    }
+
+    override suspend fun softDeleteShop(
+        id: String,
+        now: Long,
+    ) = write { queries.softDeleteShop(deleted_at = now, updated_at = now, id = id) }
+
+    override suspend fun restoreShop(
+        id: String,
+        now: Long,
+    ) = write { queries.restoreShop(updated_at = now, id = id) }
+
+    override suspend fun setListShop(
+        listId: String,
+        shopId: String?,
+        now: Long,
+    ) = write { queries.setListShop(shop_id = shopId, updated_at = now, id = listId) }
 
     override fun observeItems(listId: String): Flow<List<ShoppingItem>> =
         queries.selectActiveItems(listId, ::mapItem).asFlow().mapToList(dispatcher)
@@ -175,6 +212,12 @@ private fun mapList(
     createdAt: Long,
     updatedAt: Long,
     deletedAt: Long?,
+    shopId: String?,
+    shopName: String?,
+    shopChain: String?,
+    shopPostalCode: String?,
+    shopCreatedAt: Long?,
+    shopUpdatedAt: Long?,
     openCount: Long,
     checkedCount: Long,
 ): ShoppingList =
@@ -186,7 +229,31 @@ private fun mapList(
         createdAt = createdAt,
         updatedAt = updatedAt,
         deletedAt = deletedAt,
+        shop =
+            if (shopId == null || shopName == null) {
+                null
+            } else {
+                Shop(
+                    id = shopId,
+                    name = shopName,
+                    chain = ShopChain.fromCode(shopChain.orEmpty()),
+                    postalCode = shopPostalCode,
+                    createdAt = shopCreatedAt ?: 0,
+                    updatedAt = shopUpdatedAt ?: 0,
+                    deletedAt = null,
+                )
+            },
     )
+
+private fun mapShop(
+    id: String,
+    name: String,
+    chain: String,
+    postalCode: String?,
+    createdAt: Long,
+    updatedAt: Long,
+    deletedAt: Long?,
+): Shop = Shop(id, name, ShopChain.fromCode(chain), postalCode, createdAt, updatedAt, deletedAt)
 
 private fun mapItem(
     id: String,
