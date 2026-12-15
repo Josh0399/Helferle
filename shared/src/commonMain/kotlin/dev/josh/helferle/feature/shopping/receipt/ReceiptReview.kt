@@ -3,18 +3,63 @@ package dev.josh.helferle.feature.shopping.receipt
 import dev.josh.helferle.feature.shopping.domain.Shop
 import dev.josh.helferle.feature.shopping.domain.ShopChain
 import dev.josh.helferle.feature.shopping.domain.ShopDraft
+import dev.josh.helferle.feature.shopping.price.PackSize
 import dev.josh.helferle.feature.shopping.price.PriceUnit
 import kotlinx.datetime.LocalDate
 
-/** One line on the review screen. The user can skip it ([include]), rename it or fix its price. */
+/** How a line is filed when it is tidied: a clean name, a group and maybe what one piece holds. */
+data class Tidy(
+    val name: String,
+    val group: String = "",
+    val packSize: PackSize? = null,
+)
+
+/**
+ * One line on the review screen. [name] is what the receipt printed. The line sits in a [bucket]: saved as
+ * printed, saved as [tidy], or dropped. The user can move it, rename it or fix its price.
+ */
 data class ReviewLine(
     val name: String,
     val unit: PriceUnit,
     val unitCents: Int,
     /** What the line cost after discounts, only to compare with the total. */
     val netCents: Int,
-    val include: Boolean = true,
-)
+    val bucket: LineBucket = LineBucket.KEEP,
+    val tidy: Tidy? = null,
+) {
+    /** A line the AI has not touched: still where the parser put it. */
+    val untouched: Boolean get() = bucket == LineBucket.KEEP && tidy == null
+
+    /** The name that will be saved. A line moved to "tidy" without a proposal is saved as printed. */
+    val savedName: String get() = if (bucket == LineBucket.TIDY) tidy?.name ?: name else name
+
+    /** Moves the line. Moving to "tidy" without a proposal starts one from the printed name. */
+    fun movedTo(target: LineBucket): ReviewLine =
+        copy(bucket = target, tidy = if (target == LineBucket.TIDY) tidy ?: Tidy(name) else tidy)
+
+    /** Applies the tidier's proposal. Only lines it has not been given before are changed. */
+    fun proposed(proposal: TidyProposal): ReviewLine =
+        when {
+            !untouched -> {
+                this
+            }
+
+            proposal.bucket == LineBucket.TIDY && proposal.name.isNotBlank() -> {
+                copy(
+                    bucket = LineBucket.TIDY,
+                    tidy = Tidy(proposal.name.trim(), proposal.group.trim(), proposal.packSize),
+                )
+            }
+
+            proposal.bucket == LineBucket.DROP -> {
+                copy(bucket = LineBucket.DROP)
+            }
+
+            else -> {
+                this
+            }
+        }
+}
 
 /**
  * A parsed receipt as the user sees it before anything is saved. [difference] is the printed total minus
@@ -36,11 +81,14 @@ data class ReceiptReview(
     val difference: Int get() = totalCents - lines.sumOf { it.netCents } - depositCents
     val balanced: Boolean get() = totalFound && difference == 0
 
-    /** What will be saved: included lines with a name and a price. */
+    /** What will be saved: lines that are not dropped, with a name and a price. Tidied lines carry group and pack. */
     fun priceRows(): List<ReceiptPriceRow> =
         lines
-            .filter { it.include && it.unitCents > 0 && it.name.isNotBlank() }
-            .map { ReceiptPriceRow(it.name.trim(), "", it.unitCents, it.unit) }
+            .filter { it.bucket != LineBucket.DROP && it.unitCents > 0 && it.savedName.isNotBlank() }
+            .map { line ->
+                val tidy = line.tidy.takeIf { line.bucket == LineBucket.TIDY }
+                ReceiptPriceRow(line.savedName.trim(), tidy?.group.orEmpty(), line.unitCents, line.unit, tidy?.packSize)
+            }
 }
 
 /**

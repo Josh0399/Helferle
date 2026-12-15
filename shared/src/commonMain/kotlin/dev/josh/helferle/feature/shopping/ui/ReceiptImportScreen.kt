@@ -9,13 +9,13 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -42,9 +42,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.josh.helferle.core.ui.BackButton
 import dev.josh.helferle.core.ui.CenteredBox
 import dev.josh.helferle.feature.shopping.domain.Shop
+import dev.josh.helferle.feature.shopping.price.PackSize
+import dev.josh.helferle.feature.shopping.price.PackUnit
 import dev.josh.helferle.feature.shopping.price.PriceUnit
 import dev.josh.helferle.feature.shopping.price.formatCents
 import dev.josh.helferle.feature.shopping.price.parseCents
+import dev.josh.helferle.feature.shopping.receipt.LineBucket
 import dev.josh.helferle.feature.shopping.receipt.ReceiptReview
 import dev.josh.helferle.feature.shopping.receipt.ReceiptScanner
 import dev.josh.helferle.feature.shopping.receipt.ReviewLine
@@ -97,10 +100,12 @@ fun ReceiptImportScreen(
                         position = current.position,
                         count = current.count,
                         error = current.error,
+                        sorting = current.sorting,
+                        aiNote = current.aiNote,
                         shops = shops,
                         onShop = viewModel::setShop,
                         onProposedShop = viewModel::useProposedShop,
-                        onInclude = viewModel::setIncluded,
+                        onMove = viewModel::moveLine,
                         onEdit = viewModel::editLine,
                         onSave = viewModel::save,
                         onSkip = viewModel::skip,
@@ -156,15 +161,18 @@ private fun ReviewContent(
     position: Int,
     count: Int,
     error: String?,
+    sorting: Boolean,
+    aiNote: String?,
     shops: List<Shop>,
     onShop: (String?) -> Unit,
     onProposedShop: () -> Unit,
-    onInclude: (Int, Boolean) -> Unit,
-    onEdit: (index: Int, name: String, unitCents: Int, unit: PriceUnit) -> Unit,
+    onMove: (Int, LineBucket) -> Unit,
+    onEdit: (index: Int, name: String, unitCents: Int, unit: PriceUnit, group: String, packSize: PackSize?) -> Unit,
     onSave: () -> Unit,
     onSkip: () -> Unit,
 ) {
     var editing by remember { mutableStateOf<Int?>(null) }
+    var open by remember { mutableStateOf(setOf(LineBucket.KEEP, LineBucket.TIDY)) }
     val saveCount = review.priceRows().size
 
     Column(modifier = Modifier.fillMaxSize()) {
@@ -187,13 +195,46 @@ private fun ReviewContent(
             onSelect = onShop,
             onSelectProposed = onProposedShop,
         )
+        if (sorting) {
+            Row(
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                Text("Sorting the lines…", style = MaterialTheme.typography.bodySmall)
+            }
+        }
+        aiNote?.let {
+            Text(
+                it,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+            )
+        }
         LazyColumn(modifier = Modifier.weight(1f), contentPadding = PaddingValues(bottom = 8.dp)) {
-            itemsIndexed(review.lines) { index, line ->
-                LineRow(
-                    line = line,
-                    onInclude = { onInclude(index, it) },
-                    onClick = { editing = index },
-                )
+            LineBucket.entries.forEach { bucket ->
+                val inBucket = review.lines.withIndex().filter { it.value.bucket == bucket }
+                // An empty "tidy" or "drop" section is not worth a header; "save as printed" always shows.
+                if (inBucket.isEmpty() && bucket != LineBucket.KEEP) return@forEach
+                item(key = "header-$bucket") {
+                    BucketHeader(
+                        bucket = bucket,
+                        count = inBucket.size,
+                        expanded = bucket in open,
+                        onToggle = { open = if (bucket in open) open - bucket else open + bucket },
+                    )
+                }
+                if (bucket in open) {
+                    items(inBucket, key = { "line-${it.index}" }) { (index, line) ->
+                        LineRow(
+                            line = line,
+                            onMove = { onMove(index, it) },
+                            onClick = { editing = index },
+                        )
+                    }
+                }
             }
         }
         Row(
@@ -201,7 +242,7 @@ private fun ReviewContent(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             if (count > 1) OutlinedButton(onClick = onSkip) { Text("Skip") }
-            Button(onClick = onSave, enabled = saveCount > 0, modifier = Modifier.weight(1f)) {
+            Button(onClick = onSave, enabled = saveCount > 0 && !sorting, modifier = Modifier.weight(1f)) {
                 Text(if (saveCount == 1) "Save 1 price" else "Save $saveCount prices")
             }
         }
@@ -211,13 +252,41 @@ private fun ReviewContent(
         review.lines.getOrNull(index)?.let { line ->
             EditLineDialog(
                 line = line,
-                onSave = { name, cents ->
-                    onEdit(index, name, cents, line.unit)
+                onSave = { name, cents, group, pack ->
+                    onEdit(index, name, cents, line.unit, group, pack)
                     editing = null
                 },
                 onDismiss = { editing = null },
             )
         }
+    }
+}
+
+private fun bucketTitle(bucket: LineBucket): String =
+    when (bucket) {
+        LineBucket.KEEP -> "Save as printed"
+        LineBucket.TIDY -> "Tidied by AI"
+        LineBucket.DROP -> "Don't save"
+    }
+
+@Composable
+private fun BucketHeader(
+    bucket: LineBucket,
+    count: Int,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onToggle).padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            "${bucketTitle(bucket)} ($count)",
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.weight(1f),
+        )
+        Text(if (expanded) "Hide" else "Show", style = MaterialTheme.typography.labelMedium)
     }
 }
 
@@ -288,26 +357,66 @@ private fun ShopChips(
 @Composable
 private fun LineRow(
     line: ReviewLine,
-    onInclude: (Boolean) -> Unit,
+    onMove: (LineBucket) -> Unit,
     onClick: () -> Unit,
 ) {
+    val tidy = line.tidy.takeIf { line.bucket == LineBucket.TIDY }
     ListItem(
         modifier = Modifier.clickable(onClick = onClick),
         colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surface),
-        leadingContent = { Checkbox(checked = line.include, onCheckedChange = onInclude) },
-        headlineContent = { Text(line.name, maxLines = 2, overflow = TextOverflow.Ellipsis) },
-        trailingContent = { Text("${formatCents(line.unitCents)} per ${line.unit.label}") },
+        headlineContent = { Text(tidy?.name ?: line.name, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+        supportingContent = {
+            val detail =
+                if (tidy != null) {
+                    listOfNotNull(
+                        "was: ${line.name}",
+                        tidy.group.takeIf { it.isNotBlank() }?.let { "group $it" },
+                        tidy.packSize?.let { "${formatAmount(it.amount)} ${it.unit.code}" },
+                    ).joinToString(" · ")
+                } else {
+                    null
+                }
+            if (detail != null) Text(detail, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        },
+        trailingContent = {
+            Column(horizontalAlignment = Alignment.End) {
+                Text("${formatCents(line.unitCents)} per ${line.unit.label}")
+                Row {
+                    LineBucket.entries.filter { it != line.bucket }.forEach { target ->
+                        TextButton(onClick = { onMove(target) }) {
+                            Text(
+                                when (target) {
+                                    LineBucket.KEEP -> "As printed"
+                                    LineBucket.TIDY -> "Tidy"
+                                    LineBucket.DROP -> "Drop"
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                            )
+                        }
+                    }
+                }
+            }
+        },
     )
 }
+
+/** "450" or "0,5", without a pointless ".0". */
+private fun formatAmount(amount: Double): String =
+    if (amount == kotlin.math.floor(amount)) amount.toLong().toString() else amount.toString().replace('.', ',')
 
 @Composable
 private fun EditLineDialog(
     line: ReviewLine,
-    onSave: (name: String, cents: Int) -> Unit,
+    onSave: (name: String, cents: Int, group: String, packSize: PackSize?) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    var name by remember { mutableStateOf(line.name) }
+    val tidy = line.tidy.takeIf { line.bucket == LineBucket.TIDY }
+    var name by remember { mutableStateOf(tidy?.name ?: line.name) }
     var priceText by remember { mutableStateOf(centsText(line.unitCents)) }
+    var group by remember { mutableStateOf(tidy?.group.orEmpty()) }
+    var packText by remember { mutableStateOf(tidy?.packSize?.let { formatAmount(it.amount) }.orEmpty()) }
+    var packUnit by remember { mutableStateOf(tidy?.packSize?.unit ?: PackUnit.G) }
+    val pack = PackSize.of(packText.trim().replace(',', '.').toDoubleOrNull(), packUnit)
     val cents = parseCents(priceText)
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -330,10 +439,42 @@ private fun EditLineDialog(
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     modifier = Modifier.fillMaxWidth(),
                 )
+                if (tidy != null) {
+                    OutlinedTextField(
+                        value = group,
+                        onValueChange = { group = it },
+                        label = { Text("Group") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        OutlinedTextField(
+                            value = packText,
+                            onValueChange = { packText = it },
+                            label = { Text("Pack size (optional)") },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            modifier = Modifier.weight(1f),
+                        )
+                        PackUnit.entries.forEach { option ->
+                            FilterChip(
+                                selected = option == packUnit,
+                                onClick = { packUnit = option },
+                                label = { Text(option.code) },
+                            )
+                        }
+                    }
+                }
             }
         },
         confirmButton = {
-            TextButton(onClick = { cents?.let { onSave(name, it) } }, enabled = cents != null && name.isNotBlank()) {
+            TextButton(
+                onClick = { cents?.let { onSave(name, it, group, pack) } },
+                enabled = cents != null && name.isNotBlank(),
+            ) {
                 Text("Done")
             }
         },

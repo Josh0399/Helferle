@@ -8,7 +8,15 @@ import dev.josh.helferle.core.model.TimeProvider
 import dev.josh.helferle.feature.shopping.data.SqlDelightShoppingRepository
 import dev.josh.helferle.feature.shopping.domain.ShopDraft
 import dev.josh.helferle.feature.shopping.domain.ShoppingUseCases
+import dev.josh.helferle.feature.shopping.price.PackSize
+import dev.josh.helferle.feature.shopping.price.PackUnit
+import dev.josh.helferle.feature.shopping.receipt.LineBucket
+import dev.josh.helferle.feature.shopping.receipt.NoReceiptTidier
 import dev.josh.helferle.feature.shopping.receipt.ReceiptScanner
+import dev.josh.helferle.feature.shopping.receipt.ReceiptTidier
+import dev.josh.helferle.feature.shopping.receipt.TidyInput
+import dev.josh.helferle.feature.shopping.receipt.TidyProposal
+import dev.josh.helferle.feature.shopping.receipt.TidyResult
 import dev.josh.helferle.feature.shopping.ui.ImportSummary
 import dev.josh.helferle.feature.shopping.ui.ReceiptImportState
 import dev.josh.helferle.feature.shopping.ui.ReceiptImportViewModel
@@ -71,17 +79,39 @@ class ReceiptImportViewModelTest {
             override suspend fun readRows(file: String): List<String> = files.getValue(file)
         }
 
-    private fun viewModel() = ReceiptImportViewModel(scanner, shopping) { LocalDate(2026, 12, 15) }
+    private fun viewModel(tidier: ReceiptTidier = NoReceiptTidier) =
+        ReceiptImportViewModel(scanner, shopping, tidier) { LocalDate(2026, 12, 15) }
 
     private fun ReceiptImportViewModel.review() = assertIs<ReceiptImportState.Review>(state.value)
 
-    // The database works on real threads, so wait (in real time) until reading or saving is over.
+    // The database works on real threads, so wait (in real time) until reading, sorting or saving is over.
     private suspend fun ReceiptImportViewModel.settle() =
         withContext(Dispatchers.Default) {
             withTimeout(SETTLE_TIMEOUT_MS) {
-                state.first { it !is ReceiptImportState.Reading && it !is ReceiptImportState.Saving }
+                state.first {
+                    it !is ReceiptImportState.Reading &&
+                        it !is ReceiptImportState.Saving &&
+                        !(it is ReceiptImportState.Review && it.sorting)
+                }
             }
         }
+
+    /** A tidier that answers with what the test gives it and remembers what it was asked. */
+    private class FakeTidier(
+        private val answer: (List<TidyInput>) -> TidyResult,
+    ) : ReceiptTidier {
+        var asked: List<TidyInput> = emptyList()
+        var groups: List<String> = emptyList()
+
+        override suspend fun sort(
+            lines: List<TidyInput>,
+            knownGroups: List<String>,
+        ): TidyResult {
+            asked = lines
+            groups = knownGroups
+            return answer(lines)
+        }
+    }
 
     @Test
     fun severalFilesAreReviewedOneAfterTheOther() =
@@ -119,6 +149,7 @@ class ReceiptImportViewModelTest {
             model.settle()
 
             model.skip()
+            model.settle()
             model.save()
             model.settle()
 
@@ -254,13 +285,128 @@ class ReceiptImportViewModelTest {
         }
 
     @Test
+    fun theAiSortsTheLinesAndTheUserConfirmsBeforeAnythingIsSaved() =
+        runTest {
+            shopping.addPrice("Gouda", "Käse", 500, null, LocalDate(2026, 10, 1))
+            val tidier =
+                FakeTidier {
+                    TidyResult.Sorted(
+                        listOf(
+                            TidyProposal(0, LineBucket.TIDY, "Vollmilch", "Milch", PackSize(1000.0, PackUnit.ML)),
+                            TidyProposal(1, LineBucket.DROP),
+                        ),
+                    )
+                }
+            val model = viewModel(tidier)
+
+            model.filesPicked(listOf("a"))
+            model.settle()
+
+            val lines = model.review().review.lines
+            assertEquals(LineBucket.TIDY, lines[0].bucket)
+            assertEquals(LineBucket.DROP, lines[1].bucket)
+            // Only names, prices and the existing groups were sent.
+            assertEquals(listOf("Milch", "Eier"), tidier.asked.map { it.name })
+            assertEquals(listOf("Käse"), tidier.groups)
+            // Nothing is stored until the user saves.
+            assertEquals(
+                1,
+                shopping
+                    .observePriceBook()
+                    .first()
+                    .prices.size,
+            )
+
+            model.save()
+            model.settle()
+
+            val book = shopping.observePriceBook().first()
+            val milk = book.products.single { it.name == "Vollmilch" }
+            assertEquals("Milch", milk.group)
+            assertEquals(PackSize(1000.0, PackUnit.ML), milk.packSize)
+            assertEquals(setOf("Gouda", "Vollmilch"), book.products.map { it.name }.toSet())
+        }
+
+    @Test
+    fun whenTheAiFailsTheLinesStayAsPrintedAndTheUserIsTold() =
+        runTest {
+            val model = viewModel(FakeTidier { TidyResult.Unavailable("No connection to the AI.") })
+
+            model.filesPicked(listOf("a"))
+            model.settle()
+
+            assertEquals(
+                listOf(LineBucket.KEEP, LineBucket.KEEP),
+                model
+                    .review()
+                    .review.lines
+                    .map { it.bucket },
+            )
+            assertEquals("No connection to the AI.", model.review().aiNote)
+            model.save()
+            model.settle()
+            assertEquals(
+                setOf("Milch", "Eier"),
+                shopping
+                    .observePriceBook()
+                    .first()
+                    .products
+                    .map { it.name }
+                    .toSet(),
+            )
+        }
+
+    @Test
+    fun withAiOffNothingIsSortedAndNothingIsSaid() =
+        runTest {
+            val model = viewModel(FakeTidier { TidyResult.Off })
+
+            model.filesPicked(listOf("a"))
+            model.settle()
+
+            assertEquals(null, model.review().aiNote)
+            assertEquals(
+                listOf(LineBucket.KEEP, LineBucket.KEEP),
+                model
+                    .review()
+                    .review.lines
+                    .map { it.bucket },
+            )
+        }
+
+    @Test
+    fun aLineTheUserMovedBackIsSavedAsPrinted() =
+        runTest {
+            val model =
+                viewModel(
+                    FakeTidier { TidyResult.Sorted(listOf(TidyProposal(0, LineBucket.TIDY, "Vollmilch", "Milch"))) },
+                )
+            model.filesPicked(listOf("a"))
+            model.settle()
+
+            model.moveLine(0, LineBucket.KEEP)
+            model.save()
+            model.settle()
+
+            assertEquals(
+                setOf("Milch", "Eier"),
+                shopping
+                    .observePriceBook()
+                    .first()
+                    .products
+                    .map { it.name }
+                    .toSet(),
+            )
+        }
+
+    @Test
     fun editsAndSkippedLinesDecideWhatIsSaved() =
         runTest {
             val model = viewModel()
             model.filesPicked(listOf("a"))
             model.settle()
 
-            model.setIncluded(0, false)
+            model.moveLine(0, LineBucket.DROP)
             model.editLine(
                 1,
                 "Eier Freiland",

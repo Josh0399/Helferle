@@ -3,10 +3,15 @@ package dev.josh.helferle.feature.shopping
 import dev.josh.helferle.core.navigation.Route
 import dev.josh.helferle.feature.shopping.domain.Shop
 import dev.josh.helferle.feature.shopping.domain.ShopChain
+import dev.josh.helferle.feature.shopping.price.PackSize
+import dev.josh.helferle.feature.shopping.price.PackUnit
 import dev.josh.helferle.feature.shopping.price.PriceUnit
+import dev.josh.helferle.feature.shopping.receipt.LineBucket
 import dev.josh.helferle.feature.shopping.receipt.ParsedReceipt
 import dev.josh.helferle.feature.shopping.receipt.ReceiptLine
+import dev.josh.helferle.feature.shopping.receipt.ReviewLine
 import dev.josh.helferle.feature.shopping.receipt.TextFragment
+import dev.josh.helferle.feature.shopping.receipt.TidyProposal
 import dev.josh.helferle.feature.shopping.receipt.buildReview
 import dev.josh.helferle.feature.shopping.receipt.joinRows
 import dev.josh.helferle.feature.shopping.receipt.parseLidlReceipt
@@ -198,7 +203,7 @@ class ReceiptImportTest {
                 lines =
                     review.lines.mapIndexed { i, l ->
                         when (i) {
-                            0 -> l.copy(include = false)
+                            0 -> l.copy(bucket = LineBucket.DROP)
                             1 -> l.copy(name = "  Eier Freiland ")
                             else -> l.copy(unitCents = 0)
                         }
@@ -206,6 +211,51 @@ class ReceiptImportTest {
             )
 
         assertEquals(listOf("Eier Freiland"), edited.priceRows().map { it.productName })
+    }
+
+    @Test
+    fun aTidiedLineIsSavedWithItsCleanNameGroupAndPackSize() {
+        val parsed = ParsedReceipt(today, null, 229, listOf(line("Skyr Nat 450g", 229)))
+        val review = buildReview(parsed, emptyList(), today)
+
+        val tidied =
+            review.lines.single().proposed(
+                TidyProposal(0, LineBucket.TIDY, " Skyr natur ", " Skyr ", PackSize(450.0, PackUnit.G)),
+            )
+
+        val row = review.copy(lines = listOf(tidied)).priceRows().single()
+        assertEquals("Skyr natur", row.productName)
+        assertEquals("Skyr", row.group)
+        assertEquals(PackSize(450.0, PackUnit.G), row.packSize)
+        assertEquals("Skyr Nat 450g", tidied.name)
+    }
+
+    @Test
+    fun aProposalNeverOverwritesALineTheUserAlreadyMoved() {
+        val moved = ReviewLine("Milch", PriceUnit.PIECE, 135, 135).movedTo(LineBucket.DROP)
+
+        assertEquals(moved, moved.proposed(TidyProposal(0, LineBucket.TIDY, "Vollmilch", "Milch")))
+    }
+
+    @Test
+    fun aTidyProposalWithoutANameLeavesTheLineAsPrinted() {
+        val line = ReviewLine("Milch", PriceUnit.PIECE, 135, 135)
+
+        assertEquals(line, line.proposed(TidyProposal(0, LineBucket.TIDY, " ", "Milch")))
+    }
+
+    @Test
+    fun movingALineBackToPrintedSavesThePrintedNameWithoutAGroup() {
+        val tidied =
+            ReviewLine("Skyr Nat", PriceUnit.PIECE, 229, 229)
+                .proposed(TidyProposal(0, LineBucket.TIDY, "Skyr natur", "Skyr"))
+        val review = buildReview(ParsedReceipt(today, null, 229, listOf(line("x", 229))), emptyList(), today)
+
+        val row = review.copy(lines = listOf(tidied.movedTo(LineBucket.KEEP))).priceRows().single()
+
+        assertEquals("Skyr Nat", row.productName)
+        assertEquals("", row.group)
+        assertNull(row.packSize)
     }
 
     @Test

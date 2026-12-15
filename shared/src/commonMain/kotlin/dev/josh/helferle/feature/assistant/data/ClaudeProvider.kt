@@ -91,6 +91,12 @@ class ClaudeProvider(
             if (request.tools.isNotEmpty()) {
                 putJsonArray("tools") { request.tools.forEach { add(toolJson(it)) } }
             }
+            request.forceTool?.let { name ->
+                putJsonObject("tool_choice") {
+                    put("type", "tool")
+                    put("name", name)
+                }
+            }
             putJsonArray("messages") { request.messages.forEach { add(messageJson(it)) } }
         }
 

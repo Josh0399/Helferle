@@ -4,14 +4,22 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.josh.helferle.feature.shopping.domain.Shop
 import dev.josh.helferle.feature.shopping.domain.ShoppingUseCases
+import dev.josh.helferle.feature.shopping.price.PackSize
 import dev.josh.helferle.feature.shopping.price.PriceUnit
+import dev.josh.helferle.feature.shopping.receipt.LineBucket
+import dev.josh.helferle.feature.shopping.receipt.NoReceiptTidier
 import dev.josh.helferle.feature.shopping.receipt.ReceiptImportResult
 import dev.josh.helferle.feature.shopping.receipt.ReceiptReview
 import dev.josh.helferle.feature.shopping.receipt.ReceiptScanner
+import dev.josh.helferle.feature.shopping.receipt.ReceiptTidier
 import dev.josh.helferle.feature.shopping.receipt.ReviewLine
+import dev.josh.helferle.feature.shopping.receipt.Tidy
+import dev.josh.helferle.feature.shopping.receipt.TidyInput
+import dev.josh.helferle.feature.shopping.receipt.TidyResult
 import dev.josh.helferle.feature.shopping.receipt.buildReview
 import dev.josh.helferle.feature.shopping.receipt.parseLidlReceipt
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -47,6 +55,10 @@ sealed interface ReceiptImportState {
         val position: Int,
         val count: Int,
         val error: String? = null,
+        /** True while the AI sorts the lines. Saving waits for it. */
+        val sorting: Boolean = false,
+        /** Why the AI could not sort this receipt, if it was asked and failed. */
+        val aiNote: String? = null,
     ) : ReceiptImportState
 
     data object Saving : ReceiptImportState
@@ -67,6 +79,7 @@ sealed interface ReceiptImportState {
 class ReceiptImportViewModel(
     private val scanner: ReceiptScanner,
     private val shopping: ShoppingUseCases,
+    private val tidier: ReceiptTidier = NoReceiptTidier,
     private val today: () -> LocalDate,
 ) : ViewModel() {
     private val mutableState = MutableStateFlow<ReceiptImportState>(ReceiptImportState.Idle)
@@ -81,6 +94,8 @@ class ReceiptImportViewModel(
 
     // The shop chosen last. A receipt without a shop of its own starts with it, so a batch from one shop is quick.
     private var lastShopId: String? = null
+
+    private var sortJob: Job? = null
 
     fun filesPicked(files: List<String>) {
         if (files.isEmpty() || mutableState.value is ReceiptImportState.Reading) return
@@ -126,21 +141,32 @@ class ReceiptImportViewModel(
     /** Chooses the branch printed on the receipt as a new shop. It is only created when the receipt is saved. */
     fun useProposedShop() = change { it.copy(shopId = null, createProposed = it.proposedShop != null) }
 
-    fun setIncluded(
+    /** Moves a line to another bucket: save as printed, save tidied, or drop. */
+    fun moveLine(
         index: Int,
-        include: Boolean,
-    ) = changeLine(index) { it.copy(include = include) }
+        bucket: LineBucket,
+    ) = changeLine(index) { it.movedTo(bucket) }
 
+    /** Fixes a line. For a tidied line the name, group and pack size are the tidied ones. */
     fun editLine(
         index: Int,
         name: String,
         unitCents: Int,
         unit: PriceUnit,
-    ) = changeLine(index) { it.copy(name = name, unitCents = unitCents, unit = unit) }
+        group: String = "",
+        packSize: PackSize? = null,
+    ) = changeLine(index) { line ->
+        if (line.bucket == LineBucket.TIDY) {
+            line.copy(unitCents = unitCents, unit = unit, tidy = Tidy(name.trim(), group.trim(), packSize))
+        } else {
+            line.copy(name = name, unitCents = unitCents, unit = unit)
+        }
+    }
 
     /** Saves the receipt on screen, then shows the next one. */
     fun save() {
         val current = mutableState.value as? ReceiptImportState.Review ?: return
+        if (current.sorting) return
         val review = current.review
         val rows = review.priceRows()
         if (rows.isEmpty()) return
@@ -175,6 +201,7 @@ class ReceiptImportViewModel(
     }
 
     fun reset() {
+        sortJob?.cancel()
         queue = emptyList()
         mutableState.value = ReceiptImportState.Idle
     }
@@ -210,7 +237,48 @@ class ReceiptImportViewModel(
                 review.shopId == null && lastShopId != null -> review.copy(shopId = lastShopId)
                 else -> review
             }
-        mutableState.value = ReceiptImportState.Review(withShop, position + 1, queue.size)
+        mutableState.value = ReceiptImportState.Review(withShop, position + 1, queue.size, sorting = true)
+        startSorting(position, withShop)
+    }
+
+    /**
+     * Asks the tidier to file the lines of the receipt on screen. The answer is applied only if the user is still
+     * on that receipt, and only to lines nobody has touched, so a change made meanwhile is never overwritten.
+     */
+    private fun startSorting(
+        forPosition: Int,
+        review: ReceiptReview,
+    ) {
+        sortJob?.cancel()
+        sortJob =
+            viewModelScope.launch {
+                val result =
+                    try {
+                        val groups =
+                            shopping
+                                .observePriceBook()
+                                .first()
+                                .products
+                                .map { it.group }
+                                .distinct()
+                        val lines = review.lines.mapIndexed { i, l -> TidyInput(i, l.name, l.unit, l.unitCents) }
+                        tidier.sort(lines, groups)
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        TidyResult.Unavailable("The AI could not sort this receipt, so the lines stay as printed.")
+                    }
+                val current = mutableState.value as? ReceiptImportState.Review ?: return@launch
+                if (position != forPosition) return@launch
+                val sorted = (result as? TidyResult.Sorted)?.proposals.orEmpty().associateBy { it.index }
+                val lines = current.review.lines.mapIndexed { i, line -> sorted[i]?.let(line::proposed) ?: line }
+                mutableState.value =
+                    current.copy(
+                        review = current.review.copy(lines = lines),
+                        sorting = false,
+                        aiNote = (result as? TidyResult.Unavailable)?.reason,
+                    )
+            }
     }
 
     private fun change(transform: (ReceiptReview) -> ReceiptReview) {

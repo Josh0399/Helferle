@@ -26,6 +26,7 @@ import dev.josh.helferle.feature.assistant.ui.ChatHistoryViewModel
 import dev.josh.helferle.feature.assistant.ui.StartScreen
 import dev.josh.helferle.feature.settings.ui.AiSettingsScreen
 import dev.josh.helferle.feature.shopping.ai.ShoppingAgentTools
+import dev.josh.helferle.feature.shopping.data.ClaudeReceiptTidier
 import dev.josh.helferle.feature.shopping.data.SqlDelightShoppingRepository
 import dev.josh.helferle.feature.shopping.domain.ShoppingUseCases
 import dev.josh.helferle.feature.shopping.receipt.ReceiptScanner
@@ -213,7 +214,11 @@ fun App(
                     ReceiptImportScreen(
                         viewModel =
                             viewModel {
-                                ReceiptImportViewModel(receiptScanner, shopping) {
+                                ReceiptImportViewModel(
+                                    receiptScanner,
+                                    shopping,
+                                    ClaudeReceiptTidier(llm) { aiSettings.enabled && aiSettings.apiKey != null },
+                                ) {
                                     Clock.System.todayIn(TimeZone.currentSystemDefault())
                                 }
                             },

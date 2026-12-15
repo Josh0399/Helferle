@@ -102,6 +102,27 @@ class ClaudeProviderTest {
         }
 
     @Test
+    fun aForcedToolIsSentAsToolChoice() =
+        runTest {
+            val tool = ToolSpec("sort_lines", "Sorts", JsonObject(emptyMap()))
+
+            provider(OK_BODY).reply(history.copy(tools = listOf(tool), forceTool = "sort_lines"))
+            assertContains(
+                sent!!.body.toByteArray().decodeToString(),
+                """"tool_choice":{"type":"tool","name":"sort_lines"}""",
+            )
+
+            provider(OK_BODY).reply(history)
+            assertFalse(
+                sent!!
+                    .body
+                    .toByteArray()
+                    .decodeToString()
+                    .contains("tool_choice"),
+            )
+        }
+
+    @Test
     fun withoutKeyNothingIsSent() =
         runTest {
             val result = provider(OK_BODY, key = null).reply(history)

@@ -45,6 +45,8 @@ data class LlmRequest(
     val system: String,
     val messages: List<LlmMessage>,
     val tools: List<ToolSpec> = emptyList(),
+    /** The name of a tool the model must call, for one-shot jobs that want structured data back. */
+    val forceTool: String? = null,
 )
 
 enum class LlmFailure { NO_KEY, UNAUTHORIZED, RATE_LIMITED, OVERLOADED, NETWORK, REFUSED, OTHER }
