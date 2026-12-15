@@ -20,7 +20,8 @@ Builds, tests and the Android app were run locally (emulator, API 37). iOS was n
 - **Branch `feature/agent-shopping` (merged, PR #16):** shopping memory (ADR 0018) and AI tools for shopping lists.
 - **Branch `feature/backup-setting` (merged, PR #17):** cloud backup is a setting, off by default (ADR 0019), checked with `bmgr` on the emulator. The typed chat message is kept when leaving the start screen.
 - **Fix window (roadmap phase 5, merged, PR #19 and #20):** kg/L display, multi-line chat input, rendered Markdown, last 10 turns to the model (ADR 0020), drag and drop for shopping items (schema v6), priority groups for todos (schema v7). Device test not reported yet.
-- **Branch `feature/shops` (roadmap phase 7a, in progress):** shops with a postal code for shopping lists (schema v9, 8.sqm, ADR 0023). 7b (REWE offers) follows.
+- **Branch `feature/shops` (roadmap phase 7a, merged, PR #22):** shops with a postal code for shopping lists (schema v9, 8.sqm, ADR 0023).
+- **Next, phase 7b (changed 2026-12-15):** approximate prices learned from receipts instead of the REWE API. P1 price model, P2 Lidl Plus receipt import with on-device OCR, P3 paper receipts. Design: `docs/ideas/receipt-prices.md`.
 - **Branch `feature/workout-import` (roadmap phase 6, merged, PR #21):** workout tables (schema v8, `7.sqm`), Strive backup import (ADR 0021), a Workout tool in the fan menu with an overview and the import, five read-only AI tools with their own consent, and modules loaded per message (ADR 0022). Import checked against the sample backup in a temporary test. Josh tested the import, the screen and the chat on a device on 2026-12-14: passed.
 - **Not started:** calendar, cookbook, food, workout browsing and editing, sync, encryption (postponed on purpose, ADR 0007).
 

@@ -18,10 +18,13 @@ Order of phases. Each phase is one small, shippable step. Sizes are not estimate
    with an overview, and read access for the AI (ADR 0022). Idea: `docs/ideas/workout-import.md`.
    Browsing, editing, routines and plans were dropped from this phase on 2026-12-14.
 7. **Later shopping extensions.**
-   - 7a (in progress). Shops: a list can belong to a shop (name, chain, postal code only, no address or map).
-   - 7b. REWE offers, a private experiment: the user imports the REWE client certificate, off by default.
-     Only the market id leaves the device, offers are matched to list items locally. Lidl dropped for now
-     (no free, clean source). Details in the agent-layer idea doc ("Price fetcher").
+   - 7a (done, PR #22). Shops: a list can belong to a shop (name, chain, postal code only, no address or map). ADR 0023.
+   - 7b. Approximate prices learned from receipts (changed on 2026-12-15, the REWE API idea is dropped).
+     Nothing leaves the device. Idea and design: `docs/ideas/receipt-prices.md`.
+     - P1. Price model: products with a group ("Milch"), prices per shop, the usual product as the estimate,
+       the user can pick another product or type a price, a list total. Manual prices first.
+     - P2. Import Lidl Plus receipts (screenshots, on-device OCR) with a review screen.
+     - P3. Photo of a paper receipt, one small parser per chain.
    - Meal planner link: list fills from planned meals. Waits for the cookbook (phase 8).
 8. **Cookbook.** Until then, recipes with estimated calories come from the chat, without saving them.
 9. **Food tracker.**
