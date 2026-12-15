@@ -1,0 +1,5 @@
+-- v12 -> v13: an optional pack size per product (for example 450 g), so a price per piece and a price per kg
+-- can be converted into each other. Both columns are empty for existing products.
+ALTER TABLE product ADD COLUMN pack_amount REAL;
+
+ALTER TABLE product ADD COLUMN pack_unit TEXT;

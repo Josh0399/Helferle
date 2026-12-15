@@ -3,6 +3,8 @@ package dev.josh.helferle.feature.shopping
 import dev.josh.helferle.feature.shopping.domain.ShoppingItem
 import dev.josh.helferle.feature.shopping.domain.ShoppingUnit
 import dev.josh.helferle.feature.shopping.price.EstimateSource
+import dev.josh.helferle.feature.shopping.price.PackSize
+import dev.josh.helferle.feature.shopping.price.PackUnit
 import dev.josh.helferle.feature.shopping.price.Price
 import dev.josh.helferle.feature.shopping.price.PriceBook
 import dev.josh.helferle.feature.shopping.price.PriceIndex
@@ -38,7 +40,8 @@ class PriceEstimatorTest {
         name: String,
         group: String,
         deleted: Boolean = false,
-    ) = Product(id, name, group, 1, 1, if (deleted) 5 else null)
+        pack: PackSize? = null,
+    ) = Product(id, name, group, 1, 1, if (deleted) 5 else null, pack)
 
     private var priceCounter = 0
 
@@ -100,6 +103,58 @@ class PriceEstimatorTest {
         assertEquals("b", choices.single().product.id)
         // Pinned to one twin, the item still uses the prices of both: newest of the last three is 125.
         assertEquals(125, estimatePrice(item("Milch", productId = "a"), lidl, book)?.unitCents)
+    }
+
+    @Test
+    fun aPieceWithAPackSizeIsPricedPerKgForAnItemInGrams() {
+        // 2,29 € for a 450 g pack of Skyr is 5,09 € per kg, so 500 g cost about 2,54 €.
+        val skyr = product("skyr", "Skyr natur", "Skyr", pack = PackSize(450.0, PackUnit.G))
+        val book = PriceBook(listOf(skyr), listOf(price("skyr", 229, 1)))
+
+        val estimate = estimatePrice(item("Skyr", 500.0, ShoppingUnit.G), lidl, book)
+
+        assertEquals(509, estimate?.unitCents)
+        assertEquals(PriceUnit.KG, estimate?.priceUnit)
+        assertEquals(254, estimate?.lineCents)
+    }
+
+    @Test
+    fun aKgPriceWithAPackSizeIsPricedPerPieceForAnItemInPieces() {
+        // 8,00 € per kg and a 250 g piece: 2,00 € a piece, 4,00 € for two.
+        val zucchini = product("zu", "Zucchini", "Zucchini", pack = PackSize(250.0, PackUnit.G))
+        val book = PriceBook(listOf(zucchini), listOf(price("zu", 800, 1, unit = PriceUnit.KG)))
+
+        val estimate = estimatePrice(item("Zucchini", 2.0), lidl, book)
+
+        assertEquals(200, estimate?.unitCents)
+        assertEquals(PriceUnit.PIECE, estimate?.priceUnit)
+        assertEquals(400, estimate?.lineCents)
+    }
+
+    @Test
+    fun withoutAPackSizeAKgPriceStillCannotPriceAPieceItem() {
+        val zucchini = product("zu", "Zucchini", "Zucchini")
+        val book = PriceBook(listOf(zucchini), listOf(price("zu", 800, 1, unit = PriceUnit.KG)))
+
+        assertNull(estimatePrice(item("Zucchini", 2.0), lidl, book))
+    }
+
+    @Test
+    fun aMillilitrePackSizeDoesNotConvertToKg() {
+        // A pack in ml says nothing about kg, so a kg price still cannot price the piece item.
+        val milk = product("m", "Milch", "Milch", pack = PackSize(1000.0, PackUnit.ML))
+        val book = PriceBook(listOf(milk), listOf(price("m", 150, 1, unit = PriceUnit.KG)))
+
+        assertNull(estimatePrice(item("Milch"), lidl, book))
+    }
+
+    @Test
+    fun aPackSizeNeedsASensibleAmount() {
+        assertNull(PackSize.of(0.0, PackUnit.G))
+        assertNull(PackSize.of(-5.0, PackUnit.G))
+        assertNull(PackSize.of(Double.NaN, PackUnit.ML))
+        assertNull(PackSize.of(450.0, null))
+        assertEquals(PackSize(450.0, PackUnit.G), PackSize.of(450.0, PackUnit.G))
     }
 
     @Test

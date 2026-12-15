@@ -12,6 +12,8 @@ import dev.josh.helferle.feature.shopping.domain.ShoppingItemDraft
 import dev.josh.helferle.feature.shopping.domain.ShoppingList
 import dev.josh.helferle.feature.shopping.domain.ShoppingRepository
 import dev.josh.helferle.feature.shopping.domain.ShoppingUnit
+import dev.josh.helferle.feature.shopping.price.PackSize
+import dev.josh.helferle.feature.shopping.price.PackUnit
 import dev.josh.helferle.feature.shopping.price.Price
 import dev.josh.helferle.feature.shopping.price.PriceBook
 import dev.josh.helferle.feature.shopping.price.PriceSource
@@ -186,6 +188,7 @@ class SqlDelightShoppingRepository(
                     row.unit,
                     receiptId,
                     now,
+                    row.packSize,
                 )
             }
         }
@@ -195,6 +198,7 @@ class SqlDelightShoppingRepository(
      * Must run inside a transaction. Reuses the product with this name, or creates it. Returns its id.
      * A product that so far is its own group takes the group given now, so "Remember a price" with the group
      * "Milch" files an imported "Frische Milch" under "Milch" instead of making a second product.
+     * A pack size is stored when the product has none yet; one that is already there is never overwritten.
      */
     private fun storePrice(
         newProductId: String,
@@ -208,15 +212,21 @@ class SqlDelightShoppingRepository(
         unit: PriceUnit,
         receiptId: String?,
         now: Long,
+        packSize: PackSize? = null,
     ): String {
         val existing = queries.selectProductByName(productName).executeAsOneOrNull()
         val productId = existing?.id ?: newProductId
         if (existing == null) {
-            queries.insertProduct(productId, productName, group, now, now)
-        } else if (existing.group_name.equals(existing.name, ignoreCase = true) &&
-            !group.equals(existing.group_name, ignoreCase = true)
-        ) {
-            queries.updateProductGroup(group, now, productId)
+            queries.insertProduct(productId, productName, group, now, now, packSize?.amount, packSize?.unit?.code)
+        } else {
+            if (existing.group_name.equals(existing.name, ignoreCase = true) &&
+                !group.equals(existing.group_name, ignoreCase = true)
+            ) {
+                queries.updateProductGroup(group, now, productId)
+            }
+            if (existing.pack_amount == null && packSize != null) {
+                queries.updateProductPack(packSize.amount, packSize.unit.code, now, productId)
+            }
         }
         queries.insertPrice(
             priceId,
@@ -434,7 +444,10 @@ private fun mapProduct(
     createdAt: Long,
     updatedAt: Long,
     deletedAt: Long?,
-): Product = Product(id, name, groupName, createdAt, updatedAt, deletedAt)
+    packAmount: Double?,
+    packUnit: String?,
+): Product =
+    Product(id, name, groupName, createdAt, updatedAt, deletedAt, PackSize.of(packAmount, PackUnit.fromCode(packUnit)))
 
 private fun mapPrice(
     id: String,

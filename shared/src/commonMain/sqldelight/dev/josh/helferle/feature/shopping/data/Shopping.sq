@@ -18,7 +18,10 @@ CREATE TABLE product (
     group_name TEXT NOT NULL,
     created_at INTEGER NOT NULL,
     updated_at INTEGER NOT NULL,
-    deleted_at INTEGER
+    deleted_at INTEGER,
+    -- Optional pack size: pack_amount in "g" or "ml" (pack_unit). Converts piece prices and kg or L prices.
+    pack_amount REAL,
+    pack_unit TEXT
 );
 
 -- A receipt that was imported. Only the shop, the day and the total are kept, no card or branch data (ADR 0025).
@@ -236,7 +239,11 @@ updateProductGroup:
 UPDATE product SET group_name = ?, updated_at = ? WHERE id = ?;
 
 insertProduct:
-INSERT INTO product (id, name, group_name, created_at, updated_at) VALUES (?, ?, ?, ?, ?);
+INSERT INTO product (id, name, group_name, created_at, updated_at, pack_amount, pack_unit)
+VALUES (?, ?, ?, ?, ?, ?, ?);
+
+updateProductPack:
+UPDATE product SET pack_amount = ?, pack_unit = ?, updated_at = ? WHERE id = ?;
 
 insertPrice:
 INSERT INTO price (id, product_id, shop_id, amount_cents, bought_on, source, unit, created_at, updated_at, receipt_id)

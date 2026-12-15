@@ -1,5 +1,6 @@
 package dev.josh.helferle.feature.shopping.receipt
 
+import dev.josh.helferle.feature.shopping.price.PackSize
 import dev.josh.helferle.feature.shopping.price.PriceUnit
 import kotlinx.datetime.LocalDate
 
@@ -43,6 +44,8 @@ data class ReceiptPriceRow(
     val group: String,
     val amountCents: Int,
     val unit: PriceUnit,
+    /** What one piece holds, if known. Stored on the product when it has no pack size yet. */
+    val packSize: PackSize? = null,
 )
 
 /** What an import did. A receipt with the same shop, day and total is never stored twice. */
