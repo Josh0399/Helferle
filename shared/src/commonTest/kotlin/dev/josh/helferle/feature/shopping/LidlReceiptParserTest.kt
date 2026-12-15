@@ -174,6 +174,38 @@ class LidlReceiptParserTest {
         assertTrue(receipt.balanced)
     }
 
+    // Damage the text recogniser really did on real receipts: "X" for "x", a doubled x, junk or a missing count
+    // after the x, a space in "9, 90", a misspelt "Preisorteil" and an upper case x in the deposit detail row.
+    @Test
+    fun readsTheDamageTheRecogniserDoesToRealReceipts() {
+        val receipt =
+            parseLidlReceipt(
+                listOf(
+                    "Teststr. 1",
+                    "12345 Teststadt",
+                    "Brokkoli 1,59 X 2 3,18 A",
+                    "Milch 1,35 x x 2 2,70 A",
+                    "Zero 1,25 x NN 2 2,50 B",
+                    "Skyr 1,49 X 2,98 A",
+                    "Kastanien 3,29 A",
+                    "0,332 kg x 9, 90 EUR/kg",
+                    "Salz 0,85 A",
+                    "Preisorteil -0,16",
+                    "Pfandrückgabe -1,50 B",
+                    "-6 X 0,25",
+                    "zu zahlen 13,84",
+                ),
+            )
+
+        assertEquals(listOf(2.0, 2.0, 2.0, 2.0, 0.332, 1.0), receipt.lines.map { it.quantity })
+        assertEquals(listOf(159, 135, 125, 149), receipt.lines.take(4).map { it.unitCents })
+        assertEquals(PriceUnit.KG, receipt.lines[4].unit)
+        assertEquals(990, receipt.lines[4].unitCents)
+        assertEquals(69, receipt.lines[5].netCents)
+        assertEquals(-150, receipt.depositCents)
+        assertTrue(receipt.balanced)
+    }
+
     @Test
     fun textWithoutATotalGivesNothingToTrust() {
         val receipt = parseLidlReceipt(listOf("hello", "world"))

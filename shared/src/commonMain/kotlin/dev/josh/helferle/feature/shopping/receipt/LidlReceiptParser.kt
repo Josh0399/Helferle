@@ -12,22 +12,26 @@ private const val MONEY = "-?\\d{1,5},\\d{2}"
 // "zu zahlen        77,17"
 private val TOTAL = Regex("^zu zahlen\\s+($MONEY)", RegexOption.IGNORE_CASE)
 
-// "Broccoli      1,59 x   2    3,18 A"
-private val MULTI = Regex("^(.+?)\\s+(\\d{1,5},\\d{2})\\s*x\\s*(\\d{1,3})\\s+(\\d{1,5},\\d{2})\\s*[AB]?$")
+// "Broccoli      1,59 x   2    3,18 A". The OCR sometimes doubles the x ("x x 2"), drops the count
+// ("1,49 X 2,98") or puts junk after the x ("x NN 2"), so the count is optional and checked against the sum.
+private val MULTI =
+    Regex(
+        "^(.+?)\\s+(\\d{1,5},\\d{2})\\s*[xX×>]+(?:\\s*[xX×>]+)*\\D{0,4}?\\s*(\\d{1,3})?\\s*(\\d{1,5},\\d{2})\\s*[AB]?$",
+    )
 
 // "Bananen Fairtrade   1,27 A"
 private val SINGLE = Regex("^(.+?)\\s+($MONEY)\\s*[AB]?$")
 
 // "0,752 kg x 1,69   EUR/kg" (belongs to the line above)
 private val WEIGHT =
-    Regex("^(\\d{1,3},\\d{3})\\s*kg\\s*x\\s*(\\d{1,5},\\d{2})\\s*EUR\\s*/\\s*kg$", RegexOption.IGNORE_CASE)
+    Regex("^(\\d{1,3},\\d{3})\\s*k[gqe9]\\s*[xX]\\s*(\\d{1,5},\\d{2})\\s*EUR\\s*/\\s*k[gq9]$", RegexOption.IGNORE_CASE)
 
 // "-6 x   0,25" (detail of a deposit return, nothing to store)
-private val COUNT_DETAIL = Regex("^-?\\d+\\s*x\\s*\\d{1,5},\\d{2}$")
+private val COUNT_DETAIL = Regex("^-?\\d+\\s*[xX×]\\s*\\d{1,5},\\d{2}$")
 
-// "Lidl Plus Rabatt  -0,20", "Preisvorteil -0,50", "Rabattaktion ..." (lowers the line above)
-private val DISCOUNT =
-    Regex("^(.*(rabatt|preisvorteil|aktionsrabatt).*?)\\s+(-\\d{1,5},\\d{2})\\s*[AB]?$", RegexOption.IGNORE_CASE)
+// "Lidl Plus Rabatt  -0,20", "Preisvorteil -0,50", "Rabattaktion ..." (lowers the line above). Any row that ends
+// in a negative amount counts, so a misread "Preisorteil" still lowers the line above.
+private val DISCOUNT = Regex("^(.*?)\\s+(-\\d{1,5},\\d{2})\\s*[AB]?$")
 
 // "05.10.26 11:49" or "05.10.2026 11:49"
 private val DATE_TIME = Regex("(\\d{2})\\.(\\d{2})\\.(\\d{2}|\\d{4})\\s+\\d{2}:\\d{2}")
@@ -73,21 +77,32 @@ fun parseLidlReceipt(rows: List<String>): ParsedReceipt {
                 }
             }
 
-            discount != null -> {
+            // A deposit return ("Pfandrückgabe -2,25") is a negative amount too, but not a discount.
+            discount != null && !isDeposit(discount.groupValues[1]) -> {
                 lines.lastOrNull()?.let { last ->
                     lines[lines.lastIndex] =
-                        last.copy(discountCents = last.discountCents - cents(discount.groupValues[3]))
+                        last.copy(discountCents = last.discountCents - cents(discount.groupValues[2]))
                 }
             }
 
             multi != null && !isDeposit(multi.groupValues[1]) -> {
+                val unit = cents(multi.groupValues[2])
+                val total = cents(multi.groupValues[4])
+                val read = multi.groupValues[3].toIntOrNull()
+                // The sum is what counts. A misread count is replaced by the one that fits the sum.
+                val count =
+                    when {
+                        read != null && read * unit == total -> read
+                        unit > 0 && total % unit == 0 -> total / unit
+                        else -> 1
+                    }
                 lines +=
                     ReceiptLine(
                         multi.groupValues[1],
-                        multi.groupValues[3].toDouble(),
+                        count.toDouble(),
                         PriceUnit.PIECE,
-                        cents(multi.groupValues[2]),
-                        cents(multi.groupValues[4]),
+                        if (count == 1) total else unit,
+                        total,
                     )
             }
 
@@ -124,6 +139,7 @@ private fun clean(row: String): String =
     row
         .replace(' ', ' ')
         .replace("€", " ")
+        .replace(Regex("(\\d), (\\d{2})\\b"), "$1,$2")
         .replace(Regex("\\s+"), " ")
         .trim()
 
