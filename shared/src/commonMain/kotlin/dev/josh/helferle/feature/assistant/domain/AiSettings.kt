@@ -2,8 +2,8 @@ package dev.josh.helferle.feature.assistant.domain
 
 const val DEFAULT_MAX_ACTIONS = 5
 val MAX_ACTIONS_RANGE = 1..20
-const val DEFAULT_TOOL_ROUNDS = 4
-val TOOL_ROUNDS_RANGE = 1..8
+const val DEFAULT_TOOL_ROUNDS = 8
+val TOOL_ROUNDS_RANGE = 1..12
 
 /**
  * AI settings, stored on the device only and kept out of the database (ADR 0015), so they are

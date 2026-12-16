@@ -17,6 +17,9 @@ import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 
 private const val OPEN_MODULES = "open_modules"
+private const val OUT_OF_ROUNDS =
+    "Not run: no tool rounds are left for this message. Do not call tools. Tell the user briefly what is done " +
+        "and what is still missing."
 
 /** What one user message led to. Cards stay even when a later model call fails. */
 data class AgentTurn(
@@ -48,17 +51,26 @@ class AgentRunner(
 
         val maxRounds = settings.maxToolRounds.coerceIn(TOOL_ROUNDS_RANGE)
         var round = 0
+        var closing = false
         while (true) {
             val reply =
-                when (val result = llm.reply(LlmRequest(system, messages.toList(), tools))) {
+                when (val result = llm.reply(LlmRequest(system, messages.toList(), tools, effort = LlmEffort.MEDIUM))) {
                     is LlmResult.Failure -> return AgentTurn(cards, failure = result)
                     is LlmResult.Success -> result
                 }
             val turn = reply.turn
-            if (reply.toolCalls.isEmpty() || turn == null || modules.isEmpty() || round == maxRounds) {
-                return finish(cards, reply.text)
+            if (reply.toolCalls.isEmpty() || turn == null || modules.isEmpty()) return finish(cards, reply.text)
+            if (closing) {
+                return AgentTurn(cards, failure = LlmResult.Failure(LlmFailure.TOO_MANY_STEPS))
             }
             messages += turn
+            if (round == maxRounds) {
+                // Without this request the user would get no words at all about a half finished job.
+                closing = true
+                messages +=
+                    LlmMessage.ToolResults(reply.toolCalls.map { ToolResult(it.id, OUT_OF_ROUNDS, isError = true) })
+                continue
+            }
             val openedBefore = opened.size
             // One result per call, all in one message.
             val results =

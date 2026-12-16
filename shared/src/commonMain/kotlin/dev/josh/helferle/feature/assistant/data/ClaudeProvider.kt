@@ -41,8 +41,10 @@ import kotlin.io.encoding.ExperimentalEncodingApi
 private const val URL = "https://api.anthropic.com/v1/messages"
 private const val API_VERSION = "2026-10-21"
 private const val MODEL = "claude-haiku-5-5"
-private const val MAX_TOKENS = 4096
-private const val TIMEOUT_MILLIS = 60_000L
+
+// Thinking, tool calls and the visible text share this budget. A week of recipes needs far more than a chat reply.
+private const val MAX_TOKENS = 16_000
+private const val TIMEOUT_MILLIS = 180_000L
 
 /**
  * Calls the Claude Messages API with plain HTTP, so Android and iOS share one implementation.
@@ -96,7 +98,7 @@ class ClaudeProvider(
             put("model", MODEL)
             put("max_tokens", request.maxTokens ?: MAX_TOKENS)
             put("system", request.system)
-            putJsonObject("output_config") { put("effort", "low") }
+            putJsonObject("output_config") { put("effort", request.effort.code) }
             if (request.tools.isNotEmpty()) {
                 putJsonArray("tools") { request.tools.forEach { add(toolJson(it)) } }
             }
@@ -206,7 +208,8 @@ class ClaudeProvider(
             } else {
                 emptyList()
             }
-        val cutOff = response.stopReason == "max_tokens" && text.isNotBlank()
+        if (response.stopReason == "max_tokens" && text.isBlank()) return LlmResult.Failure(LlmFailure.TOO_LONG)
+        val cutOff = response.stopReason == "max_tokens"
         return LlmResult.Success(
             text = if (cutOff) "$text …" else text,
             toolCalls = calls,

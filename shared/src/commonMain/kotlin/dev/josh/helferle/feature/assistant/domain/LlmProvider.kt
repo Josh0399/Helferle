@@ -47,6 +47,14 @@ data class ToolResult(
     val loadedTools: List<String> = emptyList(),
 )
 
+/** How much the model may think and do before it answers. More is slower and costs more. */
+enum class LlmEffort(
+    val code: String,
+) {
+    LOW("low"),
+    MEDIUM("medium"),
+}
+
 data class LlmRequest(
     val system: String,
     val messages: List<LlmMessage>,
@@ -57,9 +65,20 @@ data class LlmRequest(
     val maxTokens: Int? = null,
     /** For jobs that take longer than a chat message. Null means the provider's default. */
     val timeoutMillis: Long? = null,
+    val effort: LlmEffort = LlmEffort.LOW,
 )
 
-enum class LlmFailure { NO_KEY, UNAUTHORIZED, RATE_LIMITED, OVERLOADED, NETWORK, REFUSED, OTHER }
+enum class LlmFailure {
+    NO_KEY,
+    UNAUTHORIZED,
+    RATE_LIMITED,
+    OVERLOADED,
+    NETWORK,
+    REFUSED,
+    TOO_LONG,
+    TOO_MANY_STEPS,
+    OTHER,
+}
 
 sealed interface LlmResult {
     data class Success(

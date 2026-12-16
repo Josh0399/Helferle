@@ -15,7 +15,8 @@ import dev.josh.helferle.feature.assistant.domain.AgentTurn
 import dev.josh.helferle.feature.assistant.domain.AiSettings
 import dev.josh.helferle.feature.assistant.domain.ChatMessage
 import dev.josh.helferle.feature.assistant.domain.DEFAULT_MAX_ACTIONS
-import dev.josh.helferle.feature.assistant.domain.DEFAULT_TOOL_ROUNDS
+import dev.josh.helferle.feature.assistant.domain.LlmEffort
+import dev.josh.helferle.feature.assistant.domain.LlmFailure
 import dev.josh.helferle.feature.assistant.domain.LlmMessage
 import dev.josh.helferle.feature.assistant.domain.LlmProvider
 import dev.josh.helferle.feature.assistant.domain.LlmRequest
@@ -156,7 +157,17 @@ class AgentRunnerTest {
             val turn = run(provider, settings)
 
             assertEquals(1, turn.cards.size)
-            assertEquals(3, provider.requests.size)
+            assertEquals(4, provider.requests.size)
+        }
+
+    @Test
+    fun theChatAsksForMediumEffort() =
+        runTest {
+            val provider = ScriptedProvider(answer)
+
+            run(provider)
+
+            assertEquals(LlmEffort.MEDIUM, provider.requests.single().effort)
         }
 
     @Test
@@ -217,8 +228,20 @@ class AgentRunnerTest {
 
             val turn = run(provider)
 
-            assertEquals(DEFAULT_TOOL_ROUNDS + 1, provider.requests.size)
-            assertTrue(turn.failure != null)
+            assertEquals(Settings().maxToolRounds + 2, provider.requests.size)
+            assertEquals(LlmFailure.TOO_MANY_STEPS, turn.failure?.kind)
+        }
+
+    @Test
+    fun outOfRoundsTheModelGetsOneRequestToReport() =
+        runTest {
+            val provider = ScriptedProvider(calls("read"), calls("add"), answer)
+
+            val turn = run(provider, Settings(autoMode = true).apply { maxToolRounds = 1 })
+
+            assertEquals("answer", turn.text)
+            assertEquals(0, handler.applied)
+            assertTrue(provider.lastToolResults().single().isError)
         }
 
     @Test
@@ -267,7 +290,7 @@ class AgentRunnerTest {
 
             run(provider, Settings().apply { maxToolRounds = 2 })
 
-            assertEquals(4, provider.requests.size)
+            assertEquals(5, provider.requests.size)
         }
 
     @Test

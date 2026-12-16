@@ -48,11 +48,18 @@ class PriceAgentTools(
         "Prices: they come from the user's past purchases. For a shopping list within a budget, pick items from " +
             "prices_products, check them with prices_estimate and the budget, adjust until they fit, and only then " +
             "add them with shopping_add_items (open the shopping module too), under the same names and amounts you " +
-            "estimated. Never invent or add up prices yourself. Tell the user the estimated total and which items " +
-            "have no known price."
+            "estimated. If the items go onto an existing list, pass that list to prices_estimate, so what is already " +
+            "on it counts. Never invent or add up prices yourself. An item without a known price (never bought yet) " +
+            "still goes on the list when a meal needs it: leave some of the budget free for it and tell the user " +
+            "that it is not in the total. Tell the user the estimated total."
 
-    private suspend fun shopNamed(name: String): Shop? =
-        shopping.observeShops().first().firstOrNull { sameName(it.name, name) || sameName(it.label, name) }
+    /** The shops a name stands for: the one with exactly this name, else all that contain it ("Lidl"). */
+    private suspend fun shopsNamed(name: String): List<Shop> {
+        val shops = shopping.observeShops().first()
+        val exact = shops.filter { sameName(it.name, name) || sameName(it.label, name) }
+        if (exact.isNotEmpty() || name.isBlank()) return exact
+        return shops.filter { it.label.contains(name.trim(), ignoreCase = true) }
+    }
 
     private suspend fun unknownShop(): ToolOutcome {
         val known = shopping.observeShops().first().joinToString(", ") { it.label }
@@ -71,10 +78,15 @@ class PriceAgentTools(
                 property("shop", "string", "Only prices from this shop. Leave out for all shops.")
             },
         ) { input ->
-            val shop = input.text("shop")?.let { shopNamed(it) ?: return@agentTool unknownShop() }
+            val shopIds =
+                input.text("shop")?.let { name ->
+                    shopsNamed(name).map { it.id }.ifEmpty { return@agentTool unknownShop() }
+                }
             val search = input.text("search")?.trim().orEmpty()
+            val book = shopping.observePriceBook().first()
+            val prices = book.prices.filter { shopIds == null || it.shopId in shopIds }
             val rows =
-                productGroups(shopping.observePriceBook().first(), shop?.id)
+                productGroups(book.copy(prices = prices))
                     .flatMap { it.products }
                     .filter { it.latest != null }
                     .filter {
@@ -138,13 +150,23 @@ class PriceAgentTools(
                     shopping.observeLists().first().firstOrNull { sameName(it.name, wanted) }
                         ?: return@agentTool ToolOutcome.Error("No list with this name. Call shopping_lists.")
                 }
-            val shop = input.text("shop")?.let { shopNamed(it) ?: return@agentTool unknownShop() } ?: list?.shop
+            val book = shopping.observePriceBook().first()
+            val named =
+                input.text("shop")?.let { name -> shopsNamed(name).ifEmpty { return@agentTool unknownShop() } }
+            // Of several shops with the name, the list's own one, else the one most is known about.
+            val shop =
+                if (named == null) {
+                    list?.shop
+                } else {
+                    named.firstOrNull { it.id == list?.shop?.id }
+                        ?: named.maxBy { candidate -> book.prices.count { it.shopId == candidate.id } }
+                }
             val onList = list?.let { shopping.observeItems(it.id).first() }.orEmpty()
             val items = onList + draftItems(input)
             if (items.isEmpty()) return@agentTool ToolOutcome.Error("Nothing to price: give items or a list")
             require(items.size <= MAX_ESTIMATED) { "At most $MAX_ESTIMATED items" }
 
-            val index = PriceIndex(shopping.observePriceBook().first())
+            val index = PriceIndex(book)
             val estimates = items.map { it to estimatePrice(it, shop?.id, index) }
             val total = listTotal(estimates.map { it.second })
             ToolOutcome.Data(
@@ -163,8 +185,9 @@ class PriceAgentTools(
                             }
                         }
                     }
+                    shop?.let { put("shop", it.label) }
                     put("total", formatCents(total.cents))
-                    if (total.unknown > 0) put("items_without_price", total.unknown)
+                    put("items_without_price", total.unknown)
                     input.number("budget_euros")?.let { euros ->
                         val left = (euros * 100).roundToInt() - total.cents
                         if (left >= 0) put("fits_with_left", formatCents(left)) else put("over_by", formatCents(-left))

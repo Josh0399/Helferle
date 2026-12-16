@@ -145,12 +145,40 @@ class AssistantViewModel(
 
     private fun failureText(failure: LlmResult.Failure): String =
         when (failure.kind) {
-            LlmFailure.NO_KEY -> "Add your API key in settings first."
-            LlmFailure.UNAUTHORIZED -> "The API key was rejected. Check it in settings."
-            LlmFailure.RATE_LIMITED -> "Too many requests. Try again in a moment."
-            LlmFailure.OVERLOADED -> "Claude is busy or has a problem. Try again later."
-            LlmFailure.NETWORK -> "No connection. Check your internet and try again."
-            LlmFailure.REFUSED -> "Claude declined to answer this."
-            LlmFailure.OTHER -> "Something went wrong." + failure.detail?.let { " ($it)" }.orEmpty()
+            LlmFailure.NO_KEY -> {
+                "Add your API key in settings first."
+            }
+
+            LlmFailure.UNAUTHORIZED -> {
+                "The API key was rejected. Check it in settings."
+            }
+
+            LlmFailure.RATE_LIMITED -> {
+                "Too many requests. Try again in a moment."
+            }
+
+            LlmFailure.OVERLOADED -> {
+                "Claude is busy or has a problem. Try again later."
+            }
+
+            LlmFailure.NETWORK -> {
+                "No connection. Check your internet and try again."
+            }
+
+            LlmFailure.REFUSED -> {
+                "Claude declined to answer this."
+            }
+
+            LlmFailure.TOO_LONG -> {
+                "The answer got too long and was cut off. Ask for a bit less at once."
+            }
+
+            LlmFailure.TOO_MANY_STEPS -> {
+                "This needed more steps than allowed. Ask for less, or raise the tool rounds in settings."
+            }
+
+            LlmFailure.OTHER -> {
+                "Something went wrong." + failure.detail?.let { " ($it)" }.orEmpty()
+            }
         }
 }

@@ -151,7 +151,7 @@ class ClaudeReceiptTidier(
             LlmFailure.NO_KEY, LlmFailure.UNAUTHORIZED -> "The AI key was not accepted, so the lines stay as printed."
             LlmFailure.NETWORK -> "No connection to the AI, so the lines stay as printed."
             LlmFailure.RATE_LIMITED, LlmFailure.OVERLOADED -> "The AI is busy, so the lines stay as printed."
-            LlmFailure.REFUSED, LlmFailure.OTHER -> "The AI could not sort this receipt, so the lines stay as printed."
+            else -> "The AI could not sort this receipt, so the lines stay as printed."
         }
 }
 

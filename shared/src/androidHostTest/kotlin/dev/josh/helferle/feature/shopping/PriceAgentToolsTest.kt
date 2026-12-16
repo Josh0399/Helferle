@@ -107,6 +107,41 @@ class PriceAgentToolsTest {
         }
 
     @Test
+    fun theNameOfAChainFindsAllItsShops() =
+        runTest {
+            val west = shopping.addShop(ShopDraft(name = "Lidl West"))
+            val east = shopping.addShop(ShopDraft(name = "Lidl Ost"))
+            bought("Milch", 109, shopId = west)
+            bought("Brot", 199, shopId = east)
+            bought("Kaffee", 599, shopId = shopping.addShop(ShopDraft(name = "REWE")))
+
+            val atLidl = data("prices_products") { put("shop", "Lidl") }.getValue("products").jsonArray
+
+            assertEquals(setOf("Milch", "Brot"), atLidl.map { it.jsonObject.value("name") }.toSet())
+        }
+
+    @Test
+    fun ofSeveralShopsWithTheNameTheListsOwnIsUsed() =
+        runTest {
+            val west = shopping.addShop(ShopDraft(name = "Lidl West"))
+            val east = shopping.addShop(ShopDraft(name = "Lidl Ost"))
+            bought("Milch", 109, shopId = west)
+            bought("Milch", 139, shopId = east, day = 2)
+            val list = shopping.addList("Woche")
+            shopping.setListShop(list, west)
+
+            val result =
+                data("prices_estimate") {
+                    put("list", "Woche")
+                    put("shop", "Lidl")
+                    items("Milch" to 1.0)
+                }
+
+            assertEquals("Lidl West", result.value("shop"))
+            assertEquals("1,09 €", result.value("total"))
+        }
+
+    @Test
     fun anUnknownShopIsAnErrorThatNamesTheKnownOnes() =
         runTest {
             shopping.addShop(ShopDraft(name = "Lidl"))
