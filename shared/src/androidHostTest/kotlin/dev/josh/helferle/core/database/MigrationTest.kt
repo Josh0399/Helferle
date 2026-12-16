@@ -5,6 +5,10 @@ import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import dev.josh.helferle.feature.assistant.data.SqlDelightChatRepository
 import dev.josh.helferle.feature.assistant.domain.ChatMessage
 import dev.josh.helferle.feature.assistant.domain.MessageOrigin
+import dev.josh.helferle.feature.cookbook.data.SqlDelightRecipeRepository
+import dev.josh.helferle.feature.cookbook.domain.Ingredient
+import dev.josh.helferle.feature.cookbook.domain.RecipeDraft
+import dev.josh.helferle.feature.cookbook.domain.RecipeUnit
 import dev.josh.helferle.feature.shopping.data.SqlDelightShoppingRepository
 import dev.josh.helferle.feature.shopping.domain.ShoppingItemDraft
 import dev.josh.helferle.feature.shopping.price.PackSize
@@ -378,6 +382,37 @@ class MigrationTest {
                 aliases = AliasChanges(remember = listOf(alias)),
             )
             assertEquals(listOf(alias), shopping.loadReceiptAliases())
+        }
+
+    @Test
+    fun version14To15AddsTheCookbookAndKeepsShoppingLists() =
+        runTest {
+            createVersion1()
+            HelferleDatabase.Schema.migrate(driver, oldVersion = 1, newVersion = 14)
+            execute("INSERT INTO shopping_list (id, name, created_at, updated_at) VALUES ('l', 'Woche', 1, 1)")
+
+            HelferleDatabase.Schema.migrate(driver, oldVersion = 14, newVersion = 15)
+
+            val database = HelferleDatabase(driver)
+            assertEquals(
+                "Woche",
+                SqlDelightShoppingRepository(database)
+                    .observeLists()
+                    .first()
+                    .single()
+                    .name,
+            )
+            val recipes = SqlDelightRecipeRepository(database)
+            val draft = RecipeDraft(name = "Porridge", ingredients = listOf(Ingredient("Milch", 400.0, RecipeUnit.ML)))
+            recipes.insert("r", draft, now = 2)
+            assertEquals(
+                draft,
+                recipes
+                    .observeActive()
+                    .first()
+                    .single()
+                    .toDraft(),
+            )
         }
 
     private var counter = 0

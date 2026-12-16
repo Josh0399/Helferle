@@ -1,0 +1,78 @@
+-- Current schema. Changes to existing databases go in migrations/<version>.sqm.
+-- Nutrition is per portion. Steps are one text, one step per line.
+CREATE TABLE recipe (
+    id TEXT NOT NULL PRIMARY KEY,
+    name TEXT NOT NULL,
+    servings INTEGER NOT NULL,
+    minutes INTEGER,
+    steps TEXT NOT NULL DEFAULT '',
+    kcal INTEGER,
+    protein_g INTEGER,
+    carbs_g INTEGER,
+    fat_g INTEGER,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    deleted_at INTEGER
+);
+
+CREATE TABLE recipe_ingredient (
+    id TEXT NOT NULL PRIMARY KEY,
+    recipe_id TEXT NOT NULL,
+    name TEXT NOT NULL,
+    amount REAL,
+    unit TEXT NOT NULL,
+    position INTEGER NOT NULL,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    deleted_at INTEGER
+);
+
+CREATE INDEX recipe_ingredient_recipe ON recipe_ingredient(recipe_id) WHERE deleted_at IS NULL;
+
+selectActiveRecipes:
+SELECT * FROM recipe WHERE deleted_at IS NULL ORDER BY name COLLATE NOCASE, created_at;
+
+selectDeletedRecipes:
+SELECT * FROM recipe WHERE deleted_at IS NOT NULL ORDER BY deleted_at DESC;
+
+selectIngredients:
+SELECT * FROM recipe_ingredient WHERE deleted_at IS NULL ORDER BY position;
+
+insertRecipe:
+INSERT INTO recipe (id, name, servings, minutes, steps, kcal, protein_g, carbs_g, fat_g, created_at, updated_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+updateRecipe:
+UPDATE recipe SET
+    name = :name, servings = :servings, minutes = :minutes, steps = :steps,
+    kcal = :kcal, protein_g = :protein_g, carbs_g = :carbs_g, fat_g = :fat_g, updated_at = :updated_at
+WHERE id = :id;
+
+insertIngredient:
+INSERT INTO recipe_ingredient (id, recipe_id, name, amount, unit, position, created_at, updated_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?);
+
+-- An edit replaces the ingredient list. The old rows stay as tombstones for a later sync.
+softDeleteIngredients:
+UPDATE recipe_ingredient SET deleted_at = :now, updated_at = :now
+WHERE recipe_id = :recipe_id AND deleted_at IS NULL;
+
+softDeleteRecipe:
+UPDATE recipe SET deleted_at = ?, updated_at = ? WHERE id = ?;
+
+restoreRecipe:
+UPDATE recipe SET deleted_at = NULL, updated_at = ? WHERE id = ?;
+
+-- Hard deletes only ever touch recipes that are already in the trash. Ingredients go first.
+deleteTrashedRecipeIngredients:
+DELETE FROM recipe_ingredient
+WHERE recipe_id IN (SELECT id FROM recipe WHERE id = ? AND deleted_at IS NOT NULL);
+
+deleteTrashedRecipe:
+DELETE FROM recipe WHERE id = ? AND deleted_at IS NOT NULL;
+
+deleteAllTrashedIngredients:
+DELETE FROM recipe_ingredient WHERE recipe_id IN (SELECT id FROM recipe WHERE deleted_at IS NOT NULL);
+
+deleteAllTrashedRecipes:
+DELETE FROM recipe WHERE deleted_at IS NOT NULL;

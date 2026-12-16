@@ -26,7 +26,10 @@ Order of phases. Each phase is one small, shippable step. Sizes are not estimate
      - P2 (built, device test open). Import Lidl Plus receipts (screenshots, on-device OCR) with a review screen. ADR 0025.
      - P3 (started, ADR 0027). Photo of a paper receipt, a generic parser next to the Lidl one.
    - Meal planner link: list fills from planned meals. Waits for the cookbook (phase 8).
-8. **Cookbook.** Until then, recipes with estimated calories come from the chat, without saving them.
+8. **Cookbook.** In three steps (planned 2026-12-16):
+   - 8a (built, device test open). Recipes with ingredients, steps, nutrition per portion and portion scaling. ADR 0032.
+   - 8b. Put a recipe on a shopping list (amounts add up), and AI tools for the cookbook with their own switch.
+   - 8c. Meal plan for the week, with one shopping list for the whole week.
 9. **Food tracker.**
 10. **Calendar.** Moved to the end on 2026-12-13.
 

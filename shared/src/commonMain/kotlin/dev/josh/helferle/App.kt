@@ -24,6 +24,13 @@ import dev.josh.helferle.feature.assistant.ui.AssistantViewModel
 import dev.josh.helferle.feature.assistant.ui.ChatHistoryScreen
 import dev.josh.helferle.feature.assistant.ui.ChatHistoryViewModel
 import dev.josh.helferle.feature.assistant.ui.StartScreen
+import dev.josh.helferle.feature.cookbook.data.SqlDelightRecipeRepository
+import dev.josh.helferle.feature.cookbook.domain.CookbookUseCases
+import dev.josh.helferle.feature.cookbook.ui.CookbookScreen
+import dev.josh.helferle.feature.cookbook.ui.CookbookViewModel
+import dev.josh.helferle.feature.cookbook.ui.RecipeEditorScreen
+import dev.josh.helferle.feature.cookbook.ui.RecipeEditorViewModel
+import dev.josh.helferle.feature.cookbook.ui.RecipeScreen
 import dev.josh.helferle.feature.settings.ui.AiSettingsScreen
 import dev.josh.helferle.feature.shopping.ai.PriceAgentTools
 import dev.josh.helferle.feature.shopping.ai.ShoppingAgentTools
@@ -56,6 +63,7 @@ import dev.josh.helferle.feature.workout.ui.WorkoutScreen
 import dev.josh.helferle.feature.workout.ui.WorkoutViewModel
 import helferle.shared.generated.resources.Res
 import helferle.shared.generated.resources.ic_checklist
+import helferle.shared.generated.resources.ic_cookbook
 import helferle.shared.generated.resources.ic_fitness
 import helferle.shared.generated.resources.ic_shopping_cart
 import kotlinx.datetime.TimeZone
@@ -95,6 +103,10 @@ fun App(
             remember(
                 database,
             ) { ShoppingUseCases(SqlDelightShoppingRepository(database), RandomIdGenerator, SystemTimeProvider) }
+        val cookbook =
+            remember(
+                database,
+            ) { CookbookUseCases(SqlDelightRecipeRepository(database), RandomIdGenerator, SystemTimeProvider) }
         val workoutRepository = remember(database) { SqlDelightWorkoutRepository(database) }
         val workouts = remember(workoutRepository) { WorkoutUseCases(workoutRepository) }
         // Each module adds its AI tools, handlers and prompt hint here.
@@ -251,6 +263,32 @@ fun App(
                 }
             }
 
+            Route.Cookbook -> {
+                CookbookScreen(
+                    viewModel = viewModel { CookbookViewModel(cookbook) },
+                    onBack = navigator::back,
+                    onOpenRecipe = { navigator.navigate(Route.Recipe(it)) },
+                    onNewRecipe = { navigator.navigate(Route.RecipeEditor(null)) },
+                )
+            }
+
+            is Route.Recipe -> {
+                RecipeScreen(
+                    viewModel = viewModel { CookbookViewModel(cookbook) },
+                    recipeId = route.recipeId,
+                    onBack = navigator::back,
+                    onEdit = { navigator.navigate(Route.RecipeEditor(route.recipeId)) },
+                )
+            }
+
+            is Route.RecipeEditor -> {
+                RecipeEditorScreen(
+                    viewModel = viewModel { RecipeEditorViewModel(cookbook) },
+                    recipeId = route.recipeId,
+                    onClose = navigator::back,
+                )
+            }
+
             is Route.ShoppingList -> {
                 ShoppingListScreen(
                     // One ViewModel per list, keyed by its id.
@@ -274,5 +312,6 @@ private fun toolMenu(navigator: Navigator): List<FanMenuItem> =
             "Shopping",
             painterResource(Res.drawable.ic_shopping_cart),
         ) { navigator.navigate(Route.ShoppingLists) },
+        FanMenuItem("Cookbook", painterResource(Res.drawable.ic_cookbook)) { navigator.navigate(Route.Cookbook) },
         FanMenuItem("Workout", painterResource(Res.drawable.ic_fitness)) { navigator.navigate(Route.Workout) },
     )
