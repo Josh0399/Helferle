@@ -62,6 +62,7 @@ class ShoppingUseCases(
     val observeTrash = ObserveShoppingTrash(repository)
     val addItem = AddShoppingItem(repository, ids, time)
     val undoAddItem = UndoAddShoppingItem(repository, time)
+    val addToList = AddToShoppingList(repository, addItem, undoAddItem)
     val updateItem = UpdateShoppingItem(repository, time)
     val changeQuantity = ChangeShoppingItemQuantity(repository, time)
     val moveItem = MoveShoppingItem(repository, time)
