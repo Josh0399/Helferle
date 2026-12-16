@@ -26,6 +26,7 @@ import dev.josh.helferle.feature.assistant.ui.ChatHistoryViewModel
 import dev.josh.helferle.feature.assistant.ui.StartScreen
 import dev.josh.helferle.feature.cookbook.data.SqlDelightRecipeRepository
 import dev.josh.helferle.feature.cookbook.domain.CookbookUseCases
+import dev.josh.helferle.feature.cookbook.ui.AddToListViewModel
 import dev.josh.helferle.feature.cookbook.ui.CookbookScreen
 import dev.josh.helferle.feature.cookbook.ui.CookbookViewModel
 import dev.josh.helferle.feature.cookbook.ui.RecipeEditorScreen
@@ -275,6 +276,7 @@ fun App(
             is Route.Recipe -> {
                 RecipeScreen(
                     viewModel = viewModel { CookbookViewModel(cookbook) },
+                    addToListViewModel = viewModel { AddToListViewModel(shopping) },
                     recipeId = route.recipeId,
                     onBack = navigator::back,
                     onEdit = { navigator.navigate(Route.RecipeEditor(route.recipeId)) },
