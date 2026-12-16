@@ -29,19 +29,30 @@ import dev.josh.helferle.feature.shopping.receipt.key
 import dev.josh.helferle.feature.shopping.receipt.parseReceipt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.datetime.LocalDate
 
 private const val STOP_TIMEOUT_MS = 5_000L
 
 /** Lines per AI request. An answer takes about 50 tokens a line and has to fit into the provider's token limit. */
 private const val LINES_PER_REQUEST = 50
+
+/** How many pictures the AI reads at the same time. */
+private const val PARALLEL_AI_READS = 3
 
 private const val AI_FAILED = "The AI could not sort these lines, so they stay as printed."
 
@@ -140,6 +151,9 @@ class ReceiptImportViewModel(
     private var sortJob: Job? = null
     private var readJob: Job? = null
 
+    // Text recognition holds a full-size picture in memory, so only one runs at a time, also between AI requests.
+    private val recognition = Mutex()
+
     // The pictures of the running import. They are needed for the previews until it is over.
     private var picked: List<String> = emptyList()
 
@@ -152,26 +166,47 @@ class ReceiptImportViewModel(
         readJob =
             viewModelScope.launch {
                 val shops = shopping.observeShops().first()
-                val reviews = mutableListOf<ReceiptReview>()
-                var unreadable = 0
+                // A single receipt is filed by the request that reads it. Several are only read, and their
+                // products are filed together afterwards, each asked about once.
+                val fileInto = if (ai && files.size == 1) knownGroups() else null
+                val slots = Semaphore(if (ai) PARALLEL_AI_READS else 1)
+                var done = 0
                 var lastNote: String? = null
-                val groups = if (ai) knownGroups() else emptyList()
-                files.forEachIndexed { index, file ->
-                    mutableState.value = ReceiptImportState.Reading(index, files.size, ai)
-                    try {
-                        val (parsed, note) = read(file, ai, groups)
-                        lastNote = note
-                        if (parsed.lines.isEmpty()) {
-                            unreadable++
-                        } else {
-                            reviews += buildReview(parsed, shops, today()).copy(image = file, readNote = note)
-                        }
-                    } catch (cancelled: CancellationException) {
-                        throw cancelled
-                    } catch (_: Exception) {
-                        unreadable++
+                val results =
+                    coroutineScope {
+                        files
+                            .map { file ->
+                                async {
+                                    slots.withPermit {
+                                        try {
+                                            val (parsed, note) = read(file, ai, fileInto)
+                                            lastNote = note
+                                            parsed
+                                                .takeIf { it.lines.isNotEmpty() }
+                                                ?.let {
+                                                    buildReview(
+                                                        it,
+                                                        shops,
+                                                        today(),
+                                                    ).copy(image = file, readNote = note)
+                                                }
+                                        } catch (cancelled: CancellationException) {
+                                            throw cancelled
+                                        } catch (_: Exception) {
+                                            null
+                                        } finally {
+                                            done++
+                                            mutableState.update {
+                                                if (it is ReceiptImportState.Reading) it.copy(done = done) else it
+                                            }
+                                        }
+                                    }
+                                }
+                            }.awaitAll()
                     }
-                }
+                // In the order of the files, however the requests finished.
+                val reviews = results.filterNotNull()
+                val unreadable = results.size - reviews.size
                 if (reviews.isEmpty()) {
                     release()
                     mutableState.value =
@@ -199,11 +234,11 @@ class ReceiptImportViewModel(
     private suspend fun read(
         file: String,
         ai: Boolean,
-        groups: List<String>,
+        fileInto: List<String>?,
     ): Pair<ParsedReceipt, String?> {
         var note: String? = null
         if (ai) {
-            when (val result = analyzer.analyze(file, groups)) {
+            when (val result = analyzer.analyze(file, fileInto)) {
                 is AnalyzeResult.Read -> {
                     if (result.receipt.lines.isNotEmpty()) return result.receipt to null
                     note = "The AI found no products, so this was read on the phone."
@@ -214,7 +249,7 @@ class ReceiptImportViewModel(
                 }
             }
         }
-        return parseReceipt(scanner.readRows(file)) to note
+        return recognition.withLock { parseReceipt(scanner.readRows(file)) } to note
     }
 
     fun reviewOneByOne() {
@@ -521,15 +556,12 @@ class ReceiptImportViewModel(
                                 acc.deciding(key) { if (line.remembered && it.untouched) line else it }
                             },
                     )
-                val open = filed.filterValues { !it.remembered }
-                val suggested = open.mapNotNull { (key, line) -> line.suggested?.let { key to it } }.toMap()
-                val keys = (open.keys - suggested.keys).toList()
-                val (answers, note) = askTidier(keys.map(batch.decisions::getValue))
-                val proposals = suggested + answers.mapKeys { keys[it.key] }
+                val keys = filed.filterValues { !it.remembered }.keys.toList()
+                val (proposals, note) = askTidier(keys.map(batch.decisions::getValue))
                 val current = mutableState.value as? ReceiptImportState.Batch ?: return@launch
                 val sorted =
-                    proposals.entries.fold(current.batch) { acc, (key, proposal) ->
-                        acc.deciding(key) { it.proposed(proposal) }
+                    proposals.entries.fold(current.batch) { acc, (i, proposal) ->
+                        acc.deciding(keys[i]) { it.proposed(proposal) }
                     }
                 mutableState.value = current.copy(batch = sorted, sorting = false, aiNote = note)
             }

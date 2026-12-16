@@ -40,7 +40,7 @@ private const val MAX_GROUPS = 60
 private const val MAX_TOKENS = 16_000
 private const val TIMEOUT_MILLIS = 180_000L
 
-private val SYSTEM =
+private val READ_RULES =
     """
     You read a German supermarket receipt from a picture and report what is printed on it. The pictures are one
     receipt from top to bottom. A long receipt comes in several pictures that overlap a little: report a line that
@@ -59,6 +59,10 @@ private val SYSTEM =
     - date is the purchase date as YYYY-MM-DD. postal_code and city are those of the shop.
     - Never guess. What you cannot read is an empty string or 0, and a line without a readable amount is left out.
       If the picture is not a receipt, report no lines.
+    """.trimIndent()
+
+private val FILING_RULES =
+    """
     Also file every line for a shopping price book, in bucket:
     - keep: the printed name is already a readable product name.
     - tidy: the name is abbreviated. Give clean_name, a short, clean German product name (keep the brand and the
@@ -69,15 +73,41 @@ private val SYSTEM =
     are empty for keep and drop lines. pack_amount and pack_unit (g or ml) say what ONE piece holds, but only when the
     receipt or your certain knowledge of the product tells you. Never guess: use pack_amount 0 and pack_unit "none" if
     unsure, and for goods sold by weight or volume.
-    Answer by calling the tool once.
     """.trimIndent()
+
+private fun system(filing: Boolean): String =
+    listOfNotNull(READ_RULES, FILING_RULES.takeIf { filing }, "Answer by calling the tool once.").joinToString("\n")
 
 private fun JsonObjectBuilder.field(
     name: String,
     type: String,
 ) = putJsonObject(name) { put("type", type) }
 
-private val SPEC =
+private val FILING_FIELDS = listOf("bucket", "clean_name", "group", "pack_amount", "pack_unit")
+
+private fun JsonObjectBuilder.filingFields() {
+    putJsonObject("bucket") {
+        put("type", "string")
+        putJsonArray("enum") {
+            add("keep")
+            add("tidy")
+            add("drop")
+        }
+    }
+    field("clean_name", "string")
+    field("group", "string")
+    field("pack_amount", "number")
+    putJsonObject("pack_unit") {
+        put("type", "string")
+        putJsonArray("enum") {
+            add("g")
+            add("ml")
+            add("none")
+        }
+    }
+}
+
+private fun spec(filing: Boolean) =
     ToolSpec(
         name = TOOL,
         description = "Reports the content of one receipt.",
@@ -114,40 +144,12 @@ private val SPEC =
                                 field("unit_cents", "integer")
                                 field("gross_cents", "integer")
                                 field("discount_cents", "integer")
-                                putJsonObject("bucket") {
-                                    put("type", "string")
-                                    putJsonArray("enum") {
-                                        add("keep")
-                                        add("tidy")
-                                        add("drop")
-                                    }
-                                }
-                                field("clean_name", "string")
-                                field("group", "string")
-                                field("pack_amount", "number")
-                                putJsonObject("pack_unit") {
-                                    put("type", "string")
-                                    putJsonArray("enum") {
-                                        add("g")
-                                        add("ml")
-                                        add("none")
-                                    }
-                                }
+                                if (filing) filingFields()
                             }
                             putJsonArray("required") {
-                                listOf(
-                                    "name",
-                                    "unit",
-                                    "quantity",
-                                    "unit_cents",
-                                    "gross_cents",
-                                    "discount_cents",
-                                    "bucket",
-                                    "clean_name",
-                                    "group",
-                                    "pack_amount",
-                                    "pack_unit",
-                                ).forEach(::add)
+                                listOf("name", "unit", "quantity", "unit_cents", "gross_cents", "discount_cents")
+                                    .forEach(::add)
+                                if (filing) FILING_FIELDS.forEach(::add)
                             }
                             put("additionalProperties", false)
                         }
@@ -175,7 +177,7 @@ class ClaudeReceiptAnalyzer(
 
     override suspend fun analyze(
         file: String,
-        knownGroups: List<String>,
+        fileInto: List<String>?,
     ): AnalyzeResult {
         if (!available) return AnalyzeResult.Failed("AI is off.")
         val images =
@@ -190,16 +192,20 @@ class ClaudeReceiptAnalyzer(
         val result =
             llm.reply(
                 LlmRequest(
-                    system = SYSTEM,
+                    system = system(filing = fileInto != null),
                     messages =
                         listOf(
                             LlmMessage.Pictures(
                                 images,
-                                "Report this receipt. Known groups: " +
-                                    knownGroups.take(MAX_GROUPS).joinToString(", ").ifBlank { "(none yet)" },
+                                if (fileInto == null) {
+                                    "Report this receipt."
+                                } else {
+                                    "Report this receipt. Known groups: " +
+                                        fileInto.take(MAX_GROUPS).joinToString(", ").ifBlank { "(none yet)" }
+                                },
                             ),
                         ),
-                    tools = listOf(SPEC),
+                    tools = listOf(spec(filing = fileInto != null)),
                     forceTool = TOOL,
                     maxTokens = MAX_TOKENS,
                     timeoutMillis = TIMEOUT_MILLIS,

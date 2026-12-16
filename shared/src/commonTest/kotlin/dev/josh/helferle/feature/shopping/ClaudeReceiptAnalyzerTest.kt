@@ -19,6 +19,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -133,6 +134,25 @@ class ClaudeReceiptAnalyzerTest {
 
             val message = assertIs<LlmMessage.Pictures>(sent!!.messages.single())
             assertEquals("Report this receipt. Known groups: Milch, Skyr", message.text)
+        }
+
+    @Test
+    fun aReadOnlyRequestDoesNotAskForFiling() =
+        runTest {
+            analyzer(LlmResult.Success("")).analyze("file", null)
+
+            val request = sent!!
+            assertEquals(
+                "Report this receipt.",
+                assertIs<LlmMessage.Pictures>(request.messages.single()).text,
+            )
+            val schema =
+                request.tools
+                    .single()
+                    .inputSchema
+                    .toString()
+            assertFalse(schema.contains("bucket"))
+            assertFalse(request.system.contains("price book"))
         }
 
     @Test

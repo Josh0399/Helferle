@@ -131,8 +131,19 @@ fun ReceiptImportScreen(
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             CircularProgressIndicator()
                             Text(
-                                (if (current.ai) "AI is reading receipt " else "Reading receipt ") +
-                                    "${minOf(current.done + 1, current.total)} of ${current.total}",
+                                when {
+                                    !current.ai -> {
+                                        "Reading receipt ${minOf(current.done + 1, current.total)} of ${current.total}"
+                                    }
+
+                                    current.total == 1 -> {
+                                        "AI is reading the receipt"
+                                    }
+
+                                    else -> {
+                                        "AI is reading ${current.total} receipts, ${current.done} done"
+                                    }
+                                },
                                 modifier = Modifier.padding(top = 16.dp),
                             )
                         }

@@ -575,12 +575,18 @@ class ReceiptImportViewModelTest {
         override val available: Boolean = true,
     ) : ReceiptAnalyzer {
         val asked = mutableListOf<String>()
+        val filing = mutableListOf<Boolean>()
+
+        // A test can hold the answers back by putting an open gate here.
+        var gate: CompletableDeferred<Unit>? = null
 
         override suspend fun analyze(
             file: String,
-            knownGroups: List<String>,
+            fileInto: List<String>?,
         ): AnalyzeResult {
             asked += file
+            filing += fileInto != null
+            gate?.await()
             return result
         }
     }
@@ -674,15 +680,18 @@ class ReceiptImportViewModelTest {
         }
 
     @Test
-    fun aBatchReadByTheAiIsFiledWithoutTheTidier() =
+    fun severalReceiptsAreOnlyReadAndThenFiledInOneRequest() =
         runTest {
-            val tidier = FakeTidier { TidyResult.Sorted(emptyList()) }
-            val model = viewModel(FakeAnalyzer(filedByAi("KAESE" to cheese)), tidier)
+            val analyzer = FakeAnalyzer(filedByAi("KAESE" to null))
+            val tidier =
+                FakeTidier { TidyResult.Sorted(listOf(TidyProposal(0, LineBucket.TIDY, "Gouda", "Käse", null))) }
+            val model = viewModel(analyzer, tidier)
             model.setAnalyzeWithAi(true)
 
             model.together("a", "b")
 
-            assertEquals(emptyList(), tidier.asked)
+            assertEquals(listOf(false, false), analyzer.filing)
+            assertEquals(listOf("KAESE"), tidier.asked.map { it.name })
             assertEquals(
                 "Gouda",
                 model
@@ -691,6 +700,40 @@ class ReceiptImportViewModelTest {
                     .single()
                     .line.savedName,
             )
+        }
+
+    @Test
+    fun aSingleReceiptIsReadAndFiledInOneRequest() =
+        runTest {
+            val analyzer = FakeAnalyzer(filedByAi("KAESE" to cheese))
+            val model = viewModel(analyzer)
+            model.setAnalyzeWithAi(true)
+
+            model.filesPicked(listOf("a"))
+            model.settle()
+
+            assertEquals(listOf(true), analyzer.filing)
+        }
+
+    @Test
+    fun theAiReadsThreePicturesAtATime() =
+        runTest {
+            val open = CompletableDeferred<Unit>()
+            val analyzer = FakeAnalyzer(aiReceipt).apply { gate = open }
+            val model = viewModel(analyzer)
+            model.setAnalyzeWithAi(true)
+
+            model.filesPicked(listOf("a", "b", "c", "d", "e"))
+            withContext(Dispatchers.Default) {
+                withTimeout(SETTLE_TIMEOUT_MS) { while (analyzer.asked.size < 3) kotlinx.coroutines.delay(10) }
+                kotlinx.coroutines.delay(300)
+            }
+            assertEquals(3, analyzer.asked.size)
+
+            open.complete(Unit)
+            model.settle()
+            assertEquals(5, analyzer.asked.size)
+            assertEquals(ReceiptImportState.Choose(5), model.state.value)
         }
 
     @Test

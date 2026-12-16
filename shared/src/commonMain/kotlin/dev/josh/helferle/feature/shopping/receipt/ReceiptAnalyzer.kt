@@ -19,10 +19,13 @@ interface ReceiptAnalyzer {
     /** Whether AI is switched on and has a key. */
     val available: Boolean
 
-    /** Reads the receipt and suggests how to file each line, preferring the user's [knownGroups]. */
+    /**
+     * Reads the receipt. With [fileInto] (the user's groups, may be empty) the same request also suggests how to
+     * file each line. Null means read only, which is a much shorter answer.
+     */
     suspend fun analyze(
         file: String,
-        knownGroups: List<String>,
+        fileInto: List<String>?,
     ): AnalyzeResult
 }
 
@@ -31,6 +34,6 @@ object NoReceiptAnalyzer : ReceiptAnalyzer {
 
     override suspend fun analyze(
         file: String,
-        knownGroups: List<String>,
+        fileInto: List<String>?,
     ): AnalyzeResult = AnalyzeResult.Failed("AI is off.")
 }
