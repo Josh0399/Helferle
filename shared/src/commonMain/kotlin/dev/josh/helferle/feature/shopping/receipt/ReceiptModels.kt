@@ -17,6 +17,8 @@ data class ReceiptLine(
     val unitCents: Int,
     val grossCents: Int,
     val discountCents: Int = 0,
+    /** How to file the line, if whoever read the receipt already said so (the AI does). */
+    val suggested: TidyProposal? = null,
 ) {
     val netCents: Int get() = grossCents - discountCents
 }

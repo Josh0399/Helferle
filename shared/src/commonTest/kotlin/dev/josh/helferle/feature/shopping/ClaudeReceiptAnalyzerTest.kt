@@ -11,6 +11,8 @@ import dev.josh.helferle.feature.shopping.data.parseAnalyzedReceipt
 import dev.josh.helferle.feature.shopping.domain.ShopChain
 import dev.josh.helferle.feature.shopping.price.PriceUnit
 import dev.josh.helferle.feature.shopping.receipt.AnalyzeResult
+import dev.josh.helferle.feature.shopping.receipt.LineBucket
+import dev.josh.helferle.feature.shopping.receipt.TidyProposal
 import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.LocalDate
 import kotlinx.serialization.json.Json
@@ -96,7 +98,7 @@ class ClaudeReceiptAnalyzerTest {
         runTest {
             val success = LlmResult.Success("", listOf(ToolCall("t1", "report_receipt", ANSWER)))
 
-            assertIs<AnalyzeResult.Read>(analyzer(success).analyze("file"))
+            assertIs<AnalyzeResult.Read>(analyzer(success).analyze("file", listOf("Milch")))
 
             val request = sent!!
             assertEquals("report_receipt", request.forceTool)
@@ -104,9 +106,39 @@ class ClaudeReceiptAnalyzerTest {
         }
 
     @Test
+    fun theLinesComeBackFiled() {
+        val input =
+            Json
+                .parseToJsonElement(
+                    """
+                    {"lines":[
+                     {"name":"SCHI-KAESE-CROIS","gross_cents":79,"bucket":"tidy","clean_name":"Schinken-Käse-Croissant",
+                      "group":"Croissant","pack_amount":0,"pack_unit":"none"},
+                     {"name":"Tüte","gross_cents":25,"bucket":"drop","clean_name":"","group":""},
+                     {"name":"Apfelringe","gross_cents":149}]}
+                    """,
+                ).jsonObject
+
+        val suggestions = parseAnalyzedReceipt(input).lines.map { it.suggested }
+
+        assertEquals(TidyProposal(0, LineBucket.TIDY, "Schinken-Käse-Croissant", "Croissant", null), suggestions[0])
+        assertEquals(LineBucket.DROP, suggestions[1]?.bucket)
+        assertNull(suggestions[2])
+    }
+
+    @Test
+    fun theKnownGroupsGoWithThePicture() =
+        runTest {
+            analyzer(LlmResult.Success("")).analyze("file", listOf("Milch", "Skyr"))
+
+            val message = assertIs<LlmMessage.Pictures>(sent!!.messages.single())
+            assertEquals("Report this receipt. Known groups: Milch, Skyr", message.text)
+        }
+
+    @Test
     fun whenAiIsOffNothingIsSent() =
         runTest {
-            val result = analyzer(LlmResult.Success(""), available = false).analyze("file")
+            val result = analyzer(LlmResult.Success(""), available = false).analyze("file", listOf("Milch"))
 
             assertIs<AnalyzeResult.Failed>(result)
             assertNull(sent)
@@ -115,7 +147,7 @@ class ClaudeReceiptAnalyzerTest {
     @Test
     fun aPictureThatCannotBeOpenedIsNotSent() =
         runTest {
-            val result = analyzer(LlmResult.Success(""), images = emptyList()).analyze("file")
+            val result = analyzer(LlmResult.Success(""), images = emptyList()).analyze("file", listOf("Milch"))
 
             assertIs<AnalyzeResult.Failed>(result)
             assertNull(sent)
@@ -124,7 +156,7 @@ class ClaudeReceiptAnalyzerTest {
     @Test
     fun aFailureIsExplained() =
         runTest {
-            val result = analyzer(LlmResult.Failure(LlmFailure.NETWORK)).analyze("file")
+            val result = analyzer(LlmResult.Failure(LlmFailure.NETWORK)).analyze("file", listOf("Milch"))
 
             assertEquals(AnalyzeResult.Failed("No connection to the AI."), result)
         }

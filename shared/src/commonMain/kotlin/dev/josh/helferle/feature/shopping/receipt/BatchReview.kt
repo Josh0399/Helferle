@@ -87,7 +87,12 @@ data class BatchReview(
                 receipts = sorted.map { BatchReceipt(it, included = it.balanced && it.dateFound) },
                 decisions =
                     sorted.flatMap { it.lines }.groupBy { it.key }.mapValues { (_, seen) ->
-                        seen.last().copy(name = seen.first().name, printed = seen.first().printed)
+                        seen.last().copy(
+                            name = seen.first().name,
+                            printed = seen.first().printed,
+                            // Not every receipt has to be read by the AI, so the newest line may have none.
+                            suggested = seen.asReversed().firstNotNullOfOrNull { it.suggested },
+                        )
                     },
             )
         }

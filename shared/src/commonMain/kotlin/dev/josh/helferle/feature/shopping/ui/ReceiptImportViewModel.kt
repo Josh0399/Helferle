@@ -155,10 +155,11 @@ class ReceiptImportViewModel(
                 val reviews = mutableListOf<ReceiptReview>()
                 var unreadable = 0
                 var lastNote: String? = null
+                val groups = if (ai) knownGroups() else emptyList()
                 files.forEachIndexed { index, file ->
                     mutableState.value = ReceiptImportState.Reading(index, files.size, ai)
                     try {
-                        val (parsed, note) = read(file, ai)
+                        val (parsed, note) = read(file, ai, groups)
                         lastNote = note
                         if (parsed.lines.isEmpty()) {
                             unreadable++
@@ -198,10 +199,11 @@ class ReceiptImportViewModel(
     private suspend fun read(
         file: String,
         ai: Boolean,
+        groups: List<String>,
     ): Pair<ParsedReceipt, String?> {
         var note: String? = null
         if (ai) {
-            when (val result = analyzer.analyze(file)) {
+            when (val result = analyzer.analyze(file, groups)) {
                 is AnalyzeResult.Read -> {
                     if (result.receipt.lines.isNotEmpty()) return result.receipt to null
                     note = "The AI found no products, so this was read on the phone."
@@ -492,8 +494,11 @@ class ReceiptImportViewModel(
             viewModelScope.launch {
                 // Remembered lines are already filed, so they are not sent.
                 val open = review.lines.withIndex().filter { !it.value.remembered }
-                val (answers, note) = askTidier(open.map { it.value })
-                val proposals = answers.mapKeys { open[it.key].index }
+                // Lines the AI filed while reading the picture need no second request.
+                val (filed, rest) = open.partition { it.value.suggested != null }
+                val (answers, note) = askTidier(rest.map { it.value })
+                val proposals =
+                    filed.associate { it.index to it.value.suggested!! } + answers.mapKeys { rest[it.key].index }
                 val current = mutableState.value as? ReceiptImportState.Review ?: return@launch
                 if (position != forPosition) return@launch
                 val lines = current.review.lines.mapIndexed { i, line -> proposals[i]?.let(line::proposed) ?: line }
@@ -516,12 +521,15 @@ class ReceiptImportViewModel(
                                 acc.deciding(key) { if (line.remembered && it.untouched) line else it }
                             },
                     )
-                val keys = filed.filterValues { !it.remembered }.keys.toList()
-                val (proposals, note) = askTidier(keys.map(batch.decisions::getValue))
+                val open = filed.filterValues { !it.remembered }
+                val suggested = open.mapNotNull { (key, line) -> line.suggested?.let { key to it } }.toMap()
+                val keys = (open.keys - suggested.keys).toList()
+                val (answers, note) = askTidier(keys.map(batch.decisions::getValue))
+                val proposals = suggested + answers.mapKeys { keys[it.key] }
                 val current = mutableState.value as? ReceiptImportState.Batch ?: return@launch
                 val sorted =
-                    proposals.entries.fold(current.batch) { acc, (i, proposal) ->
-                        acc.deciding(keys[i]) { it.proposed(proposal) }
+                    proposals.entries.fold(current.batch) { acc, (key, proposal) ->
+                        acc.deciding(key) { it.proposed(proposal) }
                     }
                 mutableState.value = current.copy(batch = sorted, sorting = false, aiNote = note)
             }
@@ -533,16 +541,9 @@ class ReceiptImportViewModel(
      */
     private suspend fun askTidier(lines: List<ReviewLine>): Pair<Map<Int, TidyProposal>, String?> {
         val proposals = mutableMapOf<Int, TidyProposal>()
+        if (lines.isEmpty()) return proposals to null
         try {
-            // A product that is its own group (the import default) is no real group to suggest.
-            val groups =
-                shopping
-                    .observePriceBook()
-                    .first()
-                    .products
-                    .filter { !it.group.equals(it.name, ignoreCase = true) }
-                    .map { it.group }
-                    .distinct()
+            val groups = knownGroups()
             for (chunk in lines.withIndex().chunked(LINES_PER_REQUEST)) {
                 val input = chunk.mapIndexed { i, (_, l) -> TidyInput(i, l.printed, l.unit, l.unitCents) }
                 when (val result = tidier.sort(input, groups)) {
@@ -568,6 +569,16 @@ class ReceiptImportViewModel(
         }
         return proposals to null
     }
+
+    /** The user's product groups, as suggestions for the AI. A product that is its own group is no real group. */
+    private suspend fun knownGroups(): List<String> =
+        shopping
+            .observePriceBook()
+            .first()
+            .products
+            .filter { !it.group.equals(it.name, ignoreCase = true) }
+            .map { it.group }
+            .distinct()
 
     private fun ReviewLine.edited(
         name: String,

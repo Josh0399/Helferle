@@ -19,11 +19,18 @@ interface ReceiptAnalyzer {
     /** Whether AI is switched on and has a key. */
     val available: Boolean
 
-    suspend fun analyze(file: String): AnalyzeResult
+    /** Reads the receipt and suggests how to file each line, preferring the user's [knownGroups]. */
+    suspend fun analyze(
+        file: String,
+        knownGroups: List<String>,
+    ): AnalyzeResult
 }
 
 object NoReceiptAnalyzer : ReceiptAnalyzer {
     override val available = false
 
-    override suspend fun analyze(file: String): AnalyzeResult = AnalyzeResult.Failed("AI is off.")
+    override suspend fun analyze(
+        file: String,
+        knownGroups: List<String>,
+    ): AnalyzeResult = AnalyzeResult.Failed("AI is off.")
 }

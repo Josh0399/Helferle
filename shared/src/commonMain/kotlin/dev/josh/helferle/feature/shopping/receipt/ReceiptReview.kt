@@ -30,6 +30,8 @@ data class ReviewLine(
     val printed: String = name,
     /** True when the line was filed by a decision remembered from an earlier receipt. */
     val remembered: Boolean = false,
+    /** The filing the AI proposed while reading the picture. Applied like a tidier answer, after the aliases. */
+    val suggested: TidyProposal? = null,
 ) {
     /** A line the AI has not touched: still where the parser put it. */
     val untouched: Boolean get() = bucket == LineBucket.KEEP && tidy == null
@@ -174,7 +176,7 @@ fun buildReview(
         totalFound = parsed.totalCents != null,
         depositCents = parsed.depositCents,
         shopId = byPostalCode.singleOrNull()?.id,
-        lines = parsed.lines.map { ReviewLine(it.name, it.unit, it.unitCents, it.netCents) },
+        lines = parsed.lines.map { ReviewLine(it.name, it.unit, it.unitCents, it.netCents, suggested = it.suggested) },
         proposedShop = proposed,
     )
 }

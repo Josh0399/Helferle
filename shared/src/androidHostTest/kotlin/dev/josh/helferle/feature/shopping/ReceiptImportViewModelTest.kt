@@ -576,7 +576,10 @@ class ReceiptImportViewModelTest {
     ) : ReceiptAnalyzer {
         val asked = mutableListOf<String>()
 
-        override suspend fun analyze(file: String): AnalyzeResult {
+        override suspend fun analyze(
+            file: String,
+            knownGroups: List<String>,
+        ): AnalyzeResult {
             asked += file
             return result
         }
@@ -593,8 +596,102 @@ class ReceiptImportViewModelTest {
             ),
         )
 
-    private fun viewModel(analyzer: ReceiptAnalyzer) =
-        ReceiptImportViewModel(scanner, shopping, NoReceiptTidier, analyzer) { LocalDate(2026, 12, 15) }
+    private fun viewModel(
+        analyzer: ReceiptAnalyzer,
+        tidier: ReceiptTidier = NoReceiptTidier,
+    ) = ReceiptImportViewModel(scanner, shopping, tidier, analyzer) { LocalDate(2026, 12, 15) }
+
+    private fun filedByAi(vararg names: Pair<String, TidyProposal?>) =
+        AnalyzeResult.Read(
+            ParsedReceipt(
+                boughtOn = LocalDate(2026, 10, 5),
+                postalCode = null,
+                totalCents = 280 * names.size,
+                lines = names.map { ReceiptLine(it.first, 1.0, PriceUnit.PIECE, 280, 280, suggested = it.second) },
+                chain = null,
+            ),
+        )
+
+    private val cheese = TidyProposal(0, LineBucket.TIDY, "Gouda", "Käse", null)
+
+    @Test
+    fun aReceiptFiledWhileReadingIsNotSentToTheTidier() =
+        runTest {
+            val tidier = FakeTidier { TidyResult.Sorted(emptyList()) }
+            val model = viewModel(FakeAnalyzer(filedByAi("KAESE" to cheese)), tidier)
+            model.setAnalyzeWithAi(true)
+
+            model.filesPicked(listOf("a"))
+            model.settle()
+
+            assertEquals(emptyList(), tidier.asked)
+            val line =
+                model
+                    .review()
+                    .review.lines
+                    .single()
+            assertEquals(LineBucket.TIDY, line.bucket)
+            assertEquals("Gouda", line.savedName)
+        }
+
+    @Test
+    fun onlyLinesTheReaderDidNotFileGoToTheTidier() =
+        runTest {
+            val tidier = FakeTidier { TidyResult.Sorted(emptyList()) }
+            val model = viewModel(FakeAnalyzer(filedByAi("KAESE" to cheese, "BROT" to null)), tidier)
+            model.setAnalyzeWithAi(true)
+
+            model.filesPicked(listOf("a"))
+            model.settle()
+
+            assertEquals(listOf("BROT"), tidier.asked.map { it.name })
+        }
+
+    @Test
+    fun aRememberedNameBeatsTheFilingFromReading() =
+        runTest {
+            val first = viewModel(FakeAnalyzer(filedByAi("KAESE" to null)))
+            first.setAnalyzeWithAi(true)
+            first.filesPicked(listOf("a"))
+            first.settle()
+            first.moveLine(0, LineBucket.TIDY)
+            first.editLine(0, "Bergkäse", 280, PriceUnit.PIECE)
+            first.save()
+            first.settle()
+
+            val second = viewModel(FakeAnalyzer(filedByAi("KAESE" to cheese)))
+            second.setAnalyzeWithAi(true)
+            second.filesPicked(listOf("b"))
+            second.settle()
+
+            val line =
+                second
+                    .review()
+                    .review.lines
+                    .single()
+            assertTrue(line.remembered)
+            assertEquals("Bergkäse", line.savedName)
+        }
+
+    @Test
+    fun aBatchReadByTheAiIsFiledWithoutTheTidier() =
+        runTest {
+            val tidier = FakeTidier { TidyResult.Sorted(emptyList()) }
+            val model = viewModel(FakeAnalyzer(filedByAi("KAESE" to cheese)), tidier)
+            model.setAnalyzeWithAi(true)
+
+            model.together("a", "b")
+
+            assertEquals(emptyList(), tidier.asked)
+            assertEquals(
+                "Gouda",
+                model
+                    .batch()
+                    .batch.lines
+                    .single()
+                    .line.savedName,
+            )
+        }
 
     @Test
     fun withoutTheSwitchNoPictureGoesToTheAi() =

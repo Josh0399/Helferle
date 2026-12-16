@@ -7,11 +7,15 @@ import dev.josh.helferle.feature.assistant.domain.LlmProvider
 import dev.josh.helferle.feature.assistant.domain.LlmRequest
 import dev.josh.helferle.feature.assistant.domain.LlmResult
 import dev.josh.helferle.feature.shopping.domain.ShopChain
+import dev.josh.helferle.feature.shopping.price.PackSize
+import dev.josh.helferle.feature.shopping.price.PackUnit
 import dev.josh.helferle.feature.shopping.price.PriceUnit
 import dev.josh.helferle.feature.shopping.receipt.AnalyzeResult
+import dev.josh.helferle.feature.shopping.receipt.LineBucket
 import dev.josh.helferle.feature.shopping.receipt.ParsedReceipt
 import dev.josh.helferle.feature.shopping.receipt.ReceiptAnalyzer
 import dev.josh.helferle.feature.shopping.receipt.ReceiptLine
+import dev.josh.helferle.feature.shopping.receipt.TidyProposal
 import kotlinx.coroutines.CancellationException
 import kotlinx.datetime.LocalDate
 import kotlinx.serialization.json.JsonArray
@@ -30,6 +34,7 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 private const val TOOL = "report_receipt"
+private const val MAX_GROUPS = 60
 
 // A long receipt is a long answer, and pictures take the model longer than text.
 private const val MAX_TOKENS = 16_000
@@ -54,6 +59,16 @@ private val SYSTEM =
     - date is the purchase date as YYYY-MM-DD. postal_code and city are those of the shop.
     - Never guess. What you cannot read is an empty string or 0, and a line without a readable amount is left out.
       If the picture is not a receipt, report no lines.
+    Also file every line for a shopping price book, in bucket:
+    - keep: the printed name is already a readable product name.
+    - tidy: the name is abbreviated. Give clean_name, a short, clean German product name (keep the brand and the
+      variant, drop pack sizes and percentages), and a group.
+    - drop: not a product that should be remembered (a bag fee, for example).
+    A group is a plain German noun for what the product is ("Milch", "Skyr", "Tomaten"). If one of the known groups
+    fits, use it exactly. Otherwise make a short generic one, never the printed name or a brand. clean_name and group
+    are empty for keep and drop lines. pack_amount and pack_unit (g or ml) say what ONE piece holds, but only when the
+    receipt or your certain knowledge of the product tells you. Never guess: use pack_amount 0 and pack_unit "none" if
+    unsure, and for goods sold by weight or volume.
     Answer by calling the tool once.
     """.trimIndent()
 
@@ -99,10 +114,40 @@ private val SPEC =
                                 field("unit_cents", "integer")
                                 field("gross_cents", "integer")
                                 field("discount_cents", "integer")
+                                putJsonObject("bucket") {
+                                    put("type", "string")
+                                    putJsonArray("enum") {
+                                        add("keep")
+                                        add("tidy")
+                                        add("drop")
+                                    }
+                                }
+                                field("clean_name", "string")
+                                field("group", "string")
+                                field("pack_amount", "number")
+                                putJsonObject("pack_unit") {
+                                    put("type", "string")
+                                    putJsonArray("enum") {
+                                        add("g")
+                                        add("ml")
+                                        add("none")
+                                    }
+                                }
                             }
                             putJsonArray("required") {
-                                listOf("name", "unit", "quantity", "unit_cents", "gross_cents", "discount_cents")
-                                    .forEach(::add)
+                                listOf(
+                                    "name",
+                                    "unit",
+                                    "quantity",
+                                    "unit_cents",
+                                    "gross_cents",
+                                    "discount_cents",
+                                    "bucket",
+                                    "clean_name",
+                                    "group",
+                                    "pack_amount",
+                                    "pack_unit",
+                                ).forEach(::add)
                             }
                             put("additionalProperties", false)
                         }
@@ -128,7 +173,10 @@ class ClaudeReceiptAnalyzer(
 ) : ReceiptAnalyzer {
     override val available: Boolean get() = isAvailable()
 
-    override suspend fun analyze(file: String): AnalyzeResult {
+    override suspend fun analyze(
+        file: String,
+        knownGroups: List<String>,
+    ): AnalyzeResult {
         if (!available) return AnalyzeResult.Failed("AI is off.")
         val images =
             try {
@@ -143,7 +191,14 @@ class ClaudeReceiptAnalyzer(
             llm.reply(
                 LlmRequest(
                     system = SYSTEM,
-                    messages = listOf(LlmMessage.Pictures(images, "Report this receipt.")),
+                    messages =
+                        listOf(
+                            LlmMessage.Pictures(
+                                images,
+                                "Report this receipt. Known groups: " +
+                                    knownGroups.take(MAX_GROUPS).joinToString(", ").ifBlank { "(none yet)" },
+                            ),
+                        ),
                     tools = listOf(SPEC),
                     forceTool = TOOL,
                     maxTokens = MAX_TOKENS,
@@ -200,6 +255,7 @@ internal fun parseAnalyzedReceipt(input: JsonObject): ParsedReceipt {
                 unitCents = line.int("unit_cents").takeIf { it > 0 } ?: (gross / quantity).roundToInt(),
                 grossCents = gross,
                 discountCents = abs(line.int("discount_cents")),
+                suggested = line.suggestion(),
             )
         }
     return ParsedReceipt(
@@ -210,5 +266,28 @@ internal fun parseAnalyzedReceipt(input: JsonObject): ParsedReceipt {
         depositCents = input.int("deposit_cents"),
         city = input.text("city").ifEmpty { null },
         chain = ShopChain.entries.firstOrNull { it.code == input.text("chain") && it != ShopChain.OTHER },
+    )
+}
+
+/** How the model filed a line, or null if it did not say, so the line is sorted by the tidier instead. */
+private fun JsonObject.suggestion(): TidyProposal? {
+    fun text(name: String) = (this[name] as? JsonPrimitive)?.contentOrNull.orEmpty().trim()
+    val bucket =
+        when (text("bucket")) {
+            "keep" -> LineBucket.KEEP
+            "tidy" -> LineBucket.TIDY
+            "drop" -> LineBucket.DROP
+            else -> return null
+        }
+    return TidyProposal(
+        index = 0,
+        bucket = bucket,
+        name = text("clean_name"),
+        group = text("group"),
+        packSize =
+            PackSize.of(
+                (this["pack_amount"] as? JsonPrimitive)?.doubleOrNull,
+                PackUnit.fromCode(text("pack_unit")),
+            ),
     )
 }
