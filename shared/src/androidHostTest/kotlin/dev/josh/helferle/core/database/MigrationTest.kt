@@ -10,7 +10,11 @@ import dev.josh.helferle.feature.shopping.domain.ShoppingItemDraft
 import dev.josh.helferle.feature.shopping.price.PackSize
 import dev.josh.helferle.feature.shopping.price.PackUnit
 import dev.josh.helferle.feature.shopping.price.PriceUnit
+import dev.josh.helferle.feature.shopping.receipt.AliasChanges
+import dev.josh.helferle.feature.shopping.receipt.LineBucket
+import dev.josh.helferle.feature.shopping.receipt.ReceiptAlias
 import dev.josh.helferle.feature.shopping.receipt.ReceiptPriceRow
+import dev.josh.helferle.feature.shopping.receipt.Tidy
 import dev.josh.helferle.feature.todo.data.SqlDelightTodoRepository
 import dev.josh.helferle.feature.workout.data.SqlDelightWorkoutRepository
 import dev.josh.helferle.feature.workout.domain.WorkoutRows
@@ -344,6 +348,36 @@ class MigrationTest {
                     .single()
                     .packSize,
             )
+        }
+
+    @Test
+    fun version13To14AddsReceiptAliasesAndKeepsReceipts() =
+        runTest {
+            createVersion1()
+            HelferleDatabase.Schema.migrate(driver, oldVersion = 1, newVersion = 13)
+            execute(
+                "INSERT INTO receipt (id, bought_on, total_cents, created_at, updated_at) " +
+                    "VALUES ('r', '2026-12-15', 229, 1, 1)",
+            )
+
+            HelferleDatabase.Schema.migrate(driver, oldVersion = 13, newVersion = 14)
+
+            val shopping = SqlDelightShoppingRepository(HelferleDatabase(driver))
+            assertEquals("r", shopping.findReceipt(null, LocalDate(2026, 12, 15), 229))
+            assertEquals(emptyList(), shopping.loadReceiptAliases())
+            val alias =
+                ReceiptAlias("skyr nat", LineBucket.TIDY, Tidy("Skyr natur", "Skyr", PackSize(450.0, PackUnit.G)))
+            shopping.insertReceipt(
+                "r2",
+                null,
+                LocalDate(2026, 12, 16),
+                229,
+                listOf(ReceiptPriceRow("Skyr natur", "Skyr", 229, PriceUnit.PIECE)),
+                newId = { "n${counter++}" },
+                now = 5,
+                aliases = AliasChanges(remember = listOf(alias)),
+            )
+            assertEquals(listOf(alias), shopping.loadReceiptAliases())
         }
 
     private var counter = 0

@@ -19,16 +19,21 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -51,6 +56,9 @@ import dev.josh.helferle.feature.shopping.receipt.LineBucket
 import dev.josh.helferle.feature.shopping.receipt.ReceiptReview
 import dev.josh.helferle.feature.shopping.receipt.ReceiptScanner
 import dev.josh.helferle.feature.shopping.receipt.ReviewLine
+import helferle.shared.generated.resources.Res
+import helferle.shared.generated.resources.ic_close
+import org.jetbrains.compose.resources.painterResource
 
 /**
  * Import prices from a receipt screenshot. The text is read on the device. Nothing is saved before the user has
@@ -65,17 +73,65 @@ fun ReceiptImportScreen(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val shops by viewModel.shops.collectAsStateWithLifecycle()
+    val analyzeWithAi by viewModel.analyzeWithAi.collectAsStateWithLifecycle()
     val pick = scanner.rememberPicker(viewModel::filesPicked)
+    val takePhoto = scanner.rememberCamera { photo -> photo?.let { viewModel.filesPicked(listOf(it)) } }
+
+    // The picture shown fullscreen, and whether "Discard this import?" is being asked.
+    var openImage by remember { mutableStateOf<String?>(null) }
+    var confirmCancel by remember { mutableStateOf(false) }
 
     Scaffold(
         topBar = {
-            TopAppBar(title = { Text("Import receipt") }, navigationIcon = { BackButton(onBack) })
+            val current = state
+            val image = (current as? ReceiptImportState.Review)?.review?.image
+            TopAppBar(
+                title = { Text("Import receipt") },
+                navigationIcon = { BackButton(onBack) },
+                expandedHeight = if (image != null) 104.dp else TopAppBarDefaults.TopAppBarExpandedHeight,
+                actions = {
+                    if (image != null) {
+                        ReceiptThumbnail(
+                            image = image,
+                            scanner = scanner,
+                            onOpen = { openImage = it },
+                            modifier = Modifier.padding(end = 16.dp).size(width = 64.dp, height = 88.dp),
+                        )
+                    }
+                    // A single review has its Cancel next to Save.
+                    val cancel: (() -> Unit)? =
+                        when (current) {
+                            is ReceiptImportState.Batch, is ReceiptImportState.Choose -> {
+                                ({ confirmCancel = true })
+                            }
+
+                            is ReceiptImportState.Reading -> {
+                                if (current.total > 1) ({ confirmCancel = true }) else viewModel::cancel
+                            }
+
+                            else -> {
+                                null
+                            }
+                        }
+                    if (cancel != null) {
+                        IconButton(onClick = cancel) {
+                            Icon(painterResource(Res.drawable.ic_close), contentDescription = "Cancel import")
+                        }
+                    }
+                },
+            )
         },
     ) { innerPadding ->
         Column(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
             when (val current = state) {
                 ReceiptImportState.Idle -> {
-                    Intro(onPick = pick)
+                    Intro(
+                        aiAvailable = viewModel.aiAvailable,
+                        analyzeWithAi = analyzeWithAi,
+                        onAnalyzeWithAi = viewModel::setAnalyzeWithAi,
+                        onPick = pick,
+                        onPhoto = takePhoto,
+                    )
                 }
 
                 is ReceiptImportState.Reading -> {
@@ -83,7 +139,19 @@ fun ReceiptImportScreen(
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             CircularProgressIndicator()
                             Text(
-                                "Reading receipt ${minOf(current.done + 1, current.total)} of ${current.total}",
+                                when {
+                                    !current.ai -> {
+                                        "Reading receipt ${minOf(current.done + 1, current.total)} of ${current.total}"
+                                    }
+
+                                    current.total == 1 -> {
+                                        "AI is reading the receipt"
+                                    }
+
+                                    else -> {
+                                        "AI is reading ${current.total} receipts, ${current.done} done"
+                                    }
+                                },
                                 modifier = Modifier.padding(top = 16.dp),
                             )
                         }
@@ -94,11 +162,35 @@ fun ReceiptImportScreen(
                     CenteredBox { CircularProgressIndicator() }
                 }
 
+                is ReceiptImportState.Choose -> {
+                    ChooseReviewContent(
+                        count = current.count,
+                        onTogether = viewModel::reviewTogether,
+                        onOneByOne = viewModel::reviewOneByOne,
+                    )
+                }
+
+                is ReceiptImportState.Batch -> {
+                    BatchReviewContent(
+                        state = current,
+                        shops = shops,
+                        scanner = scanner,
+                        onOpenImage = { openImage = it },
+                        onIncluded = viewModel::setIncluded,
+                        onShop = viewModel::setBatchShop,
+                        onProposedShop = viewModel::useProposedBatchShop,
+                        onMove = viewModel::moveBatchLine,
+                        onEdit = viewModel::editBatchLine,
+                        onSave = viewModel::saveBatch,
+                    )
+                }
+
                 is ReceiptImportState.Review -> {
                     ReviewContent(
                         review = current.review,
                         position = current.position,
                         count = current.count,
+                        skippable = current.skippable,
                         error = current.error,
                         sorting = current.sorting,
                         aiNote = current.aiNote,
@@ -109,6 +201,7 @@ fun ReceiptImportScreen(
                         onEdit = viewModel::editLine,
                         onSave = viewModel::save,
                         onSkip = viewModel::skip,
+                        onCancel = { confirmCancel = true },
                     )
                 }
 
@@ -122,21 +215,90 @@ fun ReceiptImportScreen(
             }
         }
     }
+
+    openImage?.let { image ->
+        ReceiptImageDialog(image = image, scanner = scanner, onDismiss = { openImage = null })
+    }
+    if (confirmCancel) {
+        AlertDialog(
+            onDismissRequest = { confirmCancel = false },
+            title = { Text("Discard this import?") },
+            text = {
+                Text(
+                    when (state) {
+                        is ReceiptImportState.Reading -> "The receipts read so far are lost."
+                        is ReceiptImportState.Choose -> "The receipts that were read are lost."
+                        else -> "Receipts that are not saved yet and your changes to them are lost."
+                    },
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        confirmCancel = false
+                        viewModel.cancel()
+                    },
+                ) {
+                    Text("Discard")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmCancel = false }) {
+                    val reviewing = state is ReceiptImportState.Review || state is ReceiptImportState.Batch
+                    Text(if (reviewing) "Keep reviewing" else "Continue")
+                }
+            },
+        )
+    }
 }
 
 @Composable
-private fun Intro(onPick: () -> Unit) {
+private fun Intro(
+    aiAvailable: Boolean,
+    analyzeWithAi: Boolean,
+    onAnalyzeWithAi: (Boolean) -> Unit,
+    onPick: () -> Unit,
+    onPhoto: () -> Unit,
+) {
     Column(
         modifier = Modifier.fillMaxWidth().padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Text("Learn prices from receipts", style = MaterialTheme.typography.titleLarge)
         Text(
-            "Pick one or more screenshots of Lidl Plus receipts. The text is read on this phone, the images are " +
-                "not sent anywhere. You check every receipt before anything is saved.",
+            "Pick one or more screenshots of Lidl Plus receipts, or take a photo of a paper receipt. " +
+                "Nothing is saved before you confirm it.",
             style = MaterialTheme.typography.bodyMedium,
         )
-        Button(onClick = onPick) { Text("Choose screenshots") }
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text("Analyze with AI", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    when {
+                        !aiAvailable -> {
+                            "Turn on AI and add your API key in Settings to use this."
+                        }
+
+                        analyzeWithAi -> {
+                            "The whole picture is sent to Anthropic with your API key, including anything else " +
+                                "printed on it, such as card or loyalty numbers."
+                        }
+
+                        else -> {
+                            "Off: the text is read on this phone and the pictures are not sent anywhere."
+                        }
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Switch(checked = analyzeWithAi, onCheckedChange = onAnalyzeWithAi, enabled = aiAvailable)
+        }
+        Button(onClick = onPick) { Text("Choose images") }
+        OutlinedButton(onClick = onPhoto) { Text("Take photo") }
     }
 }
 
@@ -160,6 +322,7 @@ private fun ReviewContent(
     review: ReceiptReview,
     position: Int,
     count: Int,
+    skippable: Boolean,
     error: String?,
     sorting: Boolean,
     aiNote: String?,
@@ -170,6 +333,7 @@ private fun ReviewContent(
     onEdit: (index: Int, name: String, unitCents: Int, unit: PriceUnit, group: String, packSize: PackSize?) -> Unit,
     onSave: () -> Unit,
     onSkip: () -> Unit,
+    onCancel: () -> Unit,
 ) {
     var editing by remember { mutableStateOf<Int?>(null) }
     var open by remember { mutableStateOf(setOf(LineBucket.KEEP, LineBucket.TIDY)) }
@@ -184,6 +348,14 @@ private fun ReviewContent(
             )
         }
         CheckBanner(review)
+        review.readNote?.let {
+            Text(
+                it,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+            )
+        }
         error?.let {
             Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 16.dp))
         }
@@ -219,9 +391,8 @@ private fun ReviewContent(
                 // An empty "tidy" or "drop" section is not worth a header; "save as printed" always shows.
                 if (inBucket.isEmpty() && bucket != LineBucket.KEEP) return@forEach
                 item(key = "header-$bucket") {
-                    BucketHeader(
-                        bucket = bucket,
-                        count = inBucket.size,
+                    SectionHeader(
+                        title = "${bucketTitle(bucket)} (${inBucket.size})",
                         expanded = bucket in open,
                         onToggle = { open = if (bucket in open) open - bucket else open + bucket },
                     )
@@ -230,6 +401,7 @@ private fun ReviewContent(
                     items(inBucket, key = { "line-${it.index}" }) { (index, line) ->
                         LineRow(
                             line = line,
+                            price = "${formatCents(line.unitCents)} per ${line.unit.label}",
                             onMove = { onMove(index, it) },
                             onClick = { editing = index },
                         )
@@ -241,7 +413,8 @@ private fun ReviewContent(
             modifier = Modifier.fillMaxWidth().padding(16.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            if (count > 1) OutlinedButton(onClick = onSkip) { Text("Skip") }
+            OutlinedButton(onClick = onCancel) { Text("Cancel") }
+            if (skippable) OutlinedButton(onClick = onSkip) { Text("Skip") }
             Button(onClick = onSave, enabled = saveCount > 0 && !sorting, modifier = Modifier.weight(1f)) {
                 Text(if (saveCount == 1) "Save 1 price" else "Save $saveCount prices")
             }
@@ -262,17 +435,16 @@ private fun ReviewContent(
     }
 }
 
-private fun bucketTitle(bucket: LineBucket): String =
+internal fun bucketTitle(bucket: LineBucket): String =
     when (bucket) {
         LineBucket.KEEP -> "Save as printed"
-        LineBucket.TIDY -> "Tidied by AI"
+        LineBucket.TIDY -> "Tidied"
         LineBucket.DROP -> "Don't save"
     }
 
 @Composable
-private fun BucketHeader(
-    bucket: LineBucket,
-    count: Int,
+internal fun SectionHeader(
+    title: String,
     expanded: Boolean,
     onToggle: () -> Unit,
 ) {
@@ -281,7 +453,7 @@ private fun BucketHeader(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            "${bucketTitle(bucket)} ($count)",
+            title,
             style = MaterialTheme.typography.titleSmall,
             color = MaterialTheme.colorScheme.primary,
             modifier = Modifier.weight(1f),
@@ -327,36 +499,42 @@ private fun ShopChips(
     onSelect: (String?) -> Unit,
     onSelectProposed: () -> Unit,
 ) {
+    val choices =
+        buildList {
+            add(ShopChoice("No shop", selectedId == null && !proposedSelected) { onSelect(null) })
+            if (proposed != null) add(ShopChoice("New: $proposed", proposedSelected, onSelectProposed))
+            shops.forEach { shop -> add(ShopChoice(shop.label, shop.id == selectedId) { onSelect(shop.id) }) }
+        }
+    val scroll = rememberScrollState()
+    val selectedLabel = choices.firstOrNull { it.selected }?.label
+    // The chosen chip moves to the front, so the row goes back to the start to show it.
+    LaunchedEffect(selectedLabel) { scroll.scrollTo(0) }
     Row(
-        modifier = Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+        modifier = Modifier.horizontalScroll(scroll).padding(horizontal = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (proposed != null) {
+        // sortedBy is stable: everything that is not chosen keeps its usual order.
+        choices.sortedBy { !it.selected }.forEach { choice ->
             FilterChip(
-                selected = proposedSelected,
-                onClick = onSelectProposed,
-                label = { Text("New: $proposed", maxLines = 1, overflow = TextOverflow.Ellipsis) },
-            )
-        }
-        FilterChip(
-            selected = selectedId == null && !proposedSelected,
-            onClick = { onSelect(null) },
-            label = { Text("No shop") },
-        )
-        shops.forEach { shop ->
-            FilterChip(
-                selected = shop.id == selectedId,
-                onClick = { onSelect(shop.id) },
-                label = { Text(shop.label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                selected = choice.selected,
+                onClick = choice.onClick,
+                label = { Text(choice.label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
             )
         }
     }
 }
 
+private class ShopChoice(
+    val label: String,
+    val selected: Boolean,
+    val onClick: () -> Unit,
+)
+
 @Composable
-private fun LineRow(
+internal fun LineRow(
     line: ReviewLine,
+    price: String,
     onMove: (LineBucket) -> Unit,
     onClick: () -> Unit,
 ) {
@@ -367,20 +545,17 @@ private fun LineRow(
         headlineContent = { Text(tidy?.name ?: line.name, maxLines = 2, overflow = TextOverflow.Ellipsis) },
         supportingContent = {
             val detail =
-                if (tidy != null) {
-                    listOfNotNull(
-                        "was: ${line.name}",
-                        tidy.group.takeIf { it.isNotBlank() }?.let { "group $it" },
-                        tidy.packSize?.let { "${formatAmount(it.amount)} ${it.unit.code}" },
-                    ).joinToString(" · ")
-                } else {
-                    null
-                }
+                listOfNotNull(
+                    "remembered".takeIf { line.remembered },
+                    tidy?.let { "was: ${line.printed}" },
+                    tidy?.group?.takeIf { it.isNotBlank() }?.let { "group $it" },
+                    tidy?.packSize?.let { "${formatAmount(it.amount)} ${it.unit.code}" },
+                ).joinToString(" · ").ifEmpty { null }
             if (detail != null) Text(detail, maxLines = 2, overflow = TextOverflow.Ellipsis)
         },
         trailingContent = {
             Column(horizontalAlignment = Alignment.End) {
-                Text("${formatCents(line.unitCents)} per ${line.unit.label}")
+                Text(price)
                 Row {
                     LineBucket.entries.filter { it != line.bucket }.forEach { target ->
                         TextButton(onClick = { onMove(target) }) {
@@ -401,8 +576,9 @@ private fun LineRow(
 }
 
 @Composable
-private fun EditLineDialog(
+internal fun EditLineDialog(
     line: ReviewLine,
+    priceEditable: Boolean = true,
     onSave: (name: String, cents: Int, group: String, packSize: PackSize?) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -426,15 +602,17 @@ private fun EditLineDialog(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                OutlinedTextField(
-                    value = priceText,
-                    onValueChange = { priceText = it },
-                    label = { Text("Price in € per ${line.unit.label}") },
-                    singleLine = true,
-                    isError = cents == null,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    modifier = Modifier.fillMaxWidth(),
-                )
+                if (priceEditable) {
+                    OutlinedTextField(
+                        value = priceText,
+                        onValueChange = { priceText = it },
+                        label = { Text("Price in € per ${line.unit.label}") },
+                        singleLine = true,
+                        isError = cents == null,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
                 if (tidy != null) {
                     OutlinedTextField(
                         value = group,

@@ -1,5 +1,6 @@
 package dev.josh.helferle.feature.shopping.receipt
 
+import dev.josh.helferle.feature.shopping.domain.ShopChain
 import dev.josh.helferle.feature.shopping.price.PackSize
 import dev.josh.helferle.feature.shopping.price.PriceUnit
 import kotlinx.datetime.LocalDate
@@ -16,6 +17,8 @@ data class ReceiptLine(
     val unitCents: Int,
     val grossCents: Int,
     val discountCents: Int = 0,
+    /** How to file the line, if whoever read the receipt already said so (the AI does). */
+    val suggested: TidyProposal? = null,
 ) {
     val netCents: Int get() = grossCents - discountCents
 }
@@ -33,6 +36,8 @@ data class ParsedReceipt(
     val depositCents: Int = 0,
     /** The city printed next to the postal code, for naming a new shop. */
     val city: String? = null,
+    /** The chain the receipt is from, null if it is not one the app knows. */
+    val chain: ShopChain? = ShopChain.LIDL,
 ) {
     val itemsCents: Int get() = lines.sumOf { it.netCents }
     val balanced: Boolean get() = totalCents != null && itemsCents + depositCents == totalCents

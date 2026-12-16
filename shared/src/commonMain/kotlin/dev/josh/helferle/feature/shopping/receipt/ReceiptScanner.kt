@@ -1,6 +1,7 @@
 package dev.josh.helferle.feature.shopping.receipt
 
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.ImageBitmap
 
 /** A piece of recognised text and where it sits in the image (pixels, top left is 0,0). */
 data class TextFragment(
@@ -10,14 +11,36 @@ data class TextFragment(
     val bottom: Int,
 )
 
-/** The platform part of the receipt import: picking a screenshot and reading its text on the device. */
+/** The platform part of the receipt import: picking or taking a picture and reading its text on the device. */
 interface ReceiptScanner {
     /** Returns a function that opens the system picker for one or more images. [onPicked] gets an empty list if nothing was picked. */
     @Composable
     fun rememberPicker(onPicked: (List<String>) -> Unit): () -> Unit
 
-    /** Reads the picked image and returns its text as rows, top to bottom (see [joinRows]). */
+    /** Returns a function that opens the system camera. [onTaken] gets the photo, or null if none was taken. */
+    @Composable
+    fun rememberCamera(onTaken: (String?) -> Unit): () -> Unit
+
+    /** Reads the picked image or taken photo and returns its text as rows, top to bottom (see [joinRows]). */
     suspend fun readRows(file: String): List<String>
+
+    /** A small, upright version of the picture for a preview, or null if it cannot be opened. */
+    suspend fun loadThumbnail(file: String): ImageBitmap?
+
+    /**
+     * The picture for the fullscreen view, upright, as slices from top to bottom: a tall screenshot in one piece
+     * can be bigger than what the GPU draws. Empty if it cannot be opened.
+     */
+    suspend fun loadFull(file: String): List<ImageBitmap>
+
+    /**
+     * The picture for the AI: upright, scaled down and cut into JPEG slices from top to bottom. The files are
+     * encoded anew, so metadata of the original (such as a photo's location) is not in them.
+     */
+    suspend fun loadForUpload(file: String): List<ByteArray>
+
+    /** The import that used [files] is over. Photos the app took for it are deleted, picked images are not touched. */
+    fun release(files: List<String>)
 }
 
 private const val SAME_ROW = 0.5
