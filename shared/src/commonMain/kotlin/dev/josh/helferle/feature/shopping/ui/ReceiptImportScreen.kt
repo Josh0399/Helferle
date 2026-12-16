@@ -101,9 +101,17 @@ fun ReceiptImportScreen(
                     // A single review has its Cancel next to Save.
                     val cancel: (() -> Unit)? =
                         when (current) {
-                            is ReceiptImportState.Batch -> ({ confirmCancel = true })
-                            is ReceiptImportState.Choose, is ReceiptImportState.Reading -> viewModel::cancel
-                            else -> null
+                            is ReceiptImportState.Batch, is ReceiptImportState.Choose -> {
+                                ({ confirmCancel = true })
+                            }
+
+                            is ReceiptImportState.Reading -> {
+                                if (current.total > 1) ({ confirmCancel = true }) else viewModel::cancel
+                            }
+
+                            else -> {
+                                null
+                            }
                         }
                     if (cancel != null) {
                         IconButton(onClick = cancel) {
@@ -215,7 +223,15 @@ fun ReceiptImportScreen(
         AlertDialog(
             onDismissRequest = { confirmCancel = false },
             title = { Text("Discard this import?") },
-            text = { Text("Receipts that are not saved yet and your changes to them are lost.") },
+            text = {
+                Text(
+                    when (state) {
+                        is ReceiptImportState.Reading -> "The receipts read so far are lost."
+                        is ReceiptImportState.Choose -> "The receipts that were read are lost."
+                        else -> "Receipts that are not saved yet and your changes to them are lost."
+                    },
+                )
+            },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -226,7 +242,12 @@ fun ReceiptImportScreen(
                     Text("Discard")
                 }
             },
-            dismissButton = { TextButton(onClick = { confirmCancel = false }) { Text("Keep reviewing") } },
+            dismissButton = {
+                TextButton(onClick = { confirmCancel = false }) {
+                    val reviewing = state is ReceiptImportState.Review || state is ReceiptImportState.Batch
+                    Text(if (reviewing) "Keep reviewing" else "Continue")
+                }
+            },
         )
     }
 }
