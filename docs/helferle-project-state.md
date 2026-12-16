@@ -49,7 +49,7 @@ Builds, tests and the Android app were run locally (emulator, API 37). iOS was n
   - Tests (83 in total, partly listed here): `TodoUseCasesTest` (13), `ShoppingUseCasesTest` (16), `MigrationTest` (3) in `androidHostTest` (in-memory SQLite); `DueLabelTest` (5), `QuantityTest` (5), `NavigatorTest` (5), `FanMenuTest` (2) in `commonTest`.
 - `androidApp/`: `MainActivity` creates the DB lazily and calls `App(database)`. Manifest uses `windowSoftInputMode=adjustResize`. minSdk 26, targetSdk 37.
 - `iosApp/`: Xcode project from template. Not verified.
-- `docs/decisions/`: ADR 0001-0027 accepted (see section 5).
+- `docs/decisions/`: ADR 0001-0028 accepted (see section 5).
 - `docs/roadmap.md`: phases (shopping extensions are next). `docs/ideas/`: feature ideas not yet scheduled (`agent-layer.md` is the AI brainstorm).
 - `.github/workflows/ci.yml`: JDK 17, runs `spotlessCheck`, `:shared:testAndroidHostTest`, `:androidApp:assembleDebug` on push to master/main and on PRs.
 
@@ -62,6 +62,7 @@ Builds, tests and the Android app were run locally (emulator, API 37). iOS was n
 ## 4. Gotchas
 - **SwipeToDismissBox:** do not use `rememberSwipeToDismissBoxState()` in a `LazyColumn` with undo. It is saveable, so a restored item gets its "dismissed" state back and is deleted again. `TodoRow` uses a plain `remember` and a stable `onDismiss` (the box re-runs `onDismiss` when the lambda instance changes).
 - **Material3 1.5 deprecations:** `ListItem` takes the headline as trailing `content`; `rememberModalBottomSheetState` is replaced by `rememberBottomSheetState(initialValue = Hidden, enabledValues = ...)`.
+- **ML Kit upgrades:** the manifest removes datatransport's `cct` backend so nothing is uploaded (ADR 0028). After an upgrade, check that the merged manifest has no `backend:` entry.
 - **Migrations:** Android 8 SQLite cannot `DROP COLUMN`; rebuild the table (ADR 0011). Every migration needs a test with data.
 - **Sync vs. delete forever:** hard delete removes the tombstone. Must change before sync (ADR 0008).
 - **ktlint does not report unused imports** in this setup; check them by hand or in Android Studio.
@@ -79,13 +80,12 @@ Builds, tests and the Android app were run locally (emulator, API 37). iOS was n
 - Todos sort by date by default, so drag handles only show after turning off the "By date" chip.
 
 ## 5. Decisions (ADRs in `docs/decisions/`)
-0001 KMP + Compose, Android first. 0002 Local-first, one SQLite file. 0003 Sync-ready schema. 0004 Feature packages in the shared module. 0005 UI and AI use the same use cases. 0006 AI optional and off by default (soft delete and confirmation; auto mode deletes without asking, no AI hard deletes). 0007 Encryption postponed. 0008 Sync file-based first. 0009 Time handling (UTC epoch ms for moments, `LocalDate`/`LocalTime` as ISO text for calendar values, kotlinx-datetime). 0010 Testing and CI. 0011 SQLDelight for persistence. 0012 Manual dependency wiring. 0013 Shopping list uses its own tables. 0014 Hand-written navigation. All accepted. 0015 AI provider and API key on device: accepted. 0016 agent tools, bounded loop and confirmation cards: accepted. 0017 chat history stored on the device: accepted. 0018 the shopping trash is the memory: accepted. 0019 cloud backup is opt-in: accepted. 0020 the AI history is cut by turns: accepted. 0021 own workout tables, Strive wins on re-import: accepted. 0022 AI modules are loaded per message: accepted. 0023 shops own table, postal code only: accepted. 0024 approximate prices from receipts, 0025 receipt import: accepted. 0026 the AI sorts receipt lines, the user confirms; pack size per product: accepted. 0027 batch review and remembered receipt aliases: accepted.
+0001 KMP + Compose, Android first. 0002 Local-first, one SQLite file. 0003 Sync-ready schema. 0004 Feature packages in the shared module. 0005 UI and AI use the same use cases. 0006 AI optional and off by default (soft delete and confirmation; auto mode deletes without asking, no AI hard deletes). 0007 Encryption postponed. 0008 Sync file-based first. 0009 Time handling (UTC epoch ms for moments, `LocalDate`/`LocalTime` as ISO text for calendar values, kotlinx-datetime). 0010 Testing and CI. 0011 SQLDelight for persistence. 0012 Manual dependency wiring. 0013 Shopping list uses its own tables. 0014 Hand-written navigation. All accepted. 0015 AI provider and API key on device: accepted. 0016 agent tools, bounded loop and confirmation cards: accepted. 0017 chat history stored on the device: accepted. 0018 the shopping trash is the memory: accepted. 0019 cloud backup is opt-in: accepted. 0020 the AI history is cut by turns: accepted. 0021 own workout tables, Strive wins on re-import: accepted. 0022 AI modules are loaded per message: accepted. 0023 shops own table, postal code only: accepted. 0024 approximate prices from receipts, 0025 receipt import: accepted. 0026 the AI sorts receipt lines, the user confirms; pack size per product: accepted. 0027 batch review and remembered receipt aliases: accepted. 0028 ML Kit diagnostics upload switched off: accepted.
 
 ## 6. Open questions
 - Review ADRs 0004-0012: details beyond the original topic list were filled in (see their text).
 - Delete forever: keep a minimal tombstone now, or only when sync starts?
 - Todo lists: dropped for now. Bring back when a real need appears.
-- ML Kit brings `com.google.android.datatransport` (Clearcut backend) into the app, which uploads usage diagnostics to Google. Conflicts with principle 1; decide whether to switch it off.
 - Audit log (CLAUDE.md principle 4) is not implemented yet. Decided: later, before sync.
 - Tool limit: solved by ADR 0022. 14 strict tools (todo, shopping); a new module that writes has to watch the limit of 20. Cost budget and repeat stop: `docs/ideas/tool-selection.md`.
 - Theme: app uses the default Material theme. Own colors/typography, dynamic color on Android 12+?
