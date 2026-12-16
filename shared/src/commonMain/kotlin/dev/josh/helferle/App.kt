@@ -24,6 +24,7 @@ import dev.josh.helferle.feature.assistant.ui.AssistantViewModel
 import dev.josh.helferle.feature.assistant.ui.ChatHistoryScreen
 import dev.josh.helferle.feature.assistant.ui.ChatHistoryViewModel
 import dev.josh.helferle.feature.assistant.ui.StartScreen
+import dev.josh.helferle.feature.cookbook.ai.CookbookAgentTools
 import dev.josh.helferle.feature.cookbook.data.SqlDelightRecipeRepository
 import dev.josh.helferle.feature.cookbook.domain.CookbookUseCases
 import dev.josh.helferle.feature.cookbook.ui.AddToListViewModel
@@ -112,8 +113,10 @@ fun App(
         val workouts = remember(workoutRepository) { WorkoutUseCases(workoutRepository) }
         // Each module adds its AI tools, handlers and prompt hint here.
         val toolbox =
-            remember(todos, shopping, workouts, aiSettings) {
+            remember(todos, shopping, cookbook, workouts, aiSettings) {
                 val todoTools = TodoAgentTools(todos)
+                val cookbookTools = CookbookAgentTools(cookbook, shopping)
+                val cookbookAllowed = { aiSettings.dataAccess && aiSettings.cookbookAccess }
                 val priceTools = PriceAgentTools(shopping)
                 val shoppingTools = ShoppingAgentTools(shopping)
                 val workoutTools = WorkoutAgentTools(workouts)
@@ -124,7 +127,7 @@ fun App(
                             summary = "todos with due dates and priorities",
                             tools = todoTools.tools,
                             handlers = todoTools.handlers,
-                            instructions = todoTools.instructions,
+                            instructions = { todoTools.instructions(recipesAsTodos = !cookbookAllowed()) },
                             allowed = { aiSettings.dataAccess },
                         ),
                         AgentModule(
@@ -132,21 +135,29 @@ fun App(
                             summary = "shopping lists and what was bought before",
                             tools = shoppingTools.tools,
                             handlers = shoppingTools.handlers,
-                            instructions = shoppingTools.instructions,
+                            instructions = { shoppingTools.instructions },
                             allowed = { aiSettings.dataAccess },
                         ),
                         AgentModule(
                             name = "prices",
                             summary = "what products cost, from past purchases; for budgets and cost estimates",
                             tools = priceTools.tools,
-                            instructions = priceTools.instructions,
+                            instructions = { priceTools.instructions },
                             allowed = { aiSettings.dataAccess && aiSettings.priceAccess },
+                        ),
+                        AgentModule(
+                            name = "cookbook",
+                            summary = "saved recipes with ingredients, steps, calories and macros",
+                            tools = cookbookTools.tools,
+                            handlers = cookbookTools.handlers,
+                            instructions = { cookbookTools.instructions },
+                            allowed = cookbookAllowed,
                         ),
                         AgentModule(
                             name = "workout",
                             summary = "training history, exercises, weights and training notes",
                             tools = workoutTools.tools,
-                            instructions = workoutTools.instructions,
+                            instructions = { workoutTools.instructions },
                             allowed = { aiSettings.workoutAccess },
                         ),
                     ),

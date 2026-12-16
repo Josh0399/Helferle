@@ -58,11 +58,16 @@ class TodoAgentTools(
     val handlers: List<ActionHandler> =
         listOf(addHandler(), addManyHandler(), updateHandler(), completeHandler(), deleteHandler(), restoreHandler())
 
-    val instructions =
-        "Todos: to change an existing todo, for example to give it a date, use todo_update and never " +
-            "add it again. Deleted todos are in the trash and can be restored. Several new todos, such as one " +
-            "per recipe, go into a single todo_add_many call. A recipe todo has the dish as its title and in the " +
-            "notes the ingredients with amounts and a few short numbered steps."
+    /** [recipesAsTodos]: whether todos are the place for recipes, which they are as long as there is no cookbook. */
+    fun instructions(recipesAsTodos: Boolean): String {
+        val base =
+            "Todos: to change an existing todo, for example to give it a date, use todo_update and never " +
+                "add it again. Deleted todos are in the trash and can be restored. Several new todos go into a " +
+                "single todo_add_many call."
+        if (!recipesAsTodos) return base
+        return "$base A recipe todo has the dish as its title and in the notes the ingredients with amounts " +
+            "and a few short numbered steps."
+    }
 
     private suspend fun all(): List<TodoItem> = todos.observeTodos().first()
 

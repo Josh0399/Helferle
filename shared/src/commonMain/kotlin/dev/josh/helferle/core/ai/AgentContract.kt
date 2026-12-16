@@ -71,8 +71,8 @@ class AgentModule(
     val summary: String,
     val tools: List<AgentTool>,
     val handlers: List<ActionHandler> = emptyList(),
-    /** A hint for the system prompt. */
-    val instructions: String = "",
+    /** A hint for the system prompt. Read for every message, so it can depend on the settings. */
+    val instructions: () -> String = { "" },
     /** Whether the user lets the AI into this module right now. */
     val allowed: () -> Boolean = { true },
 )
