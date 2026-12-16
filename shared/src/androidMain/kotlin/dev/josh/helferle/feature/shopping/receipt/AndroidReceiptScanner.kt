@@ -1,16 +1,28 @@
 package dev.josh.helferle.feature.shopping.receipt
 
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Matrix
+import android.media.ExifInterface
 import android.net.Uri
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.core.content.FileProvider
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
+import java.io.File
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
@@ -31,14 +43,93 @@ class AndroidReceiptScanner(
     }
 
     /**
+     * The photo is taken by the system camera app (no camera permission needed) into a file in the cache that is
+     * lent to it through the FileProvider. It is deleted as soon as it has been read, or if none was taken.
+     */
+    @Composable
+    override fun rememberCamera(onTaken: (String?) -> Unit): () -> Unit {
+        // Saveable: Android may recreate the activity while the camera app is in front.
+        var pending by rememberSaveable { mutableStateOf<String?>(null) }
+        val launcher =
+            rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { taken ->
+                val name = pending
+                pending = null
+                if (name == null) return@rememberLauncherForActivityResult
+                if (taken) {
+                    onTaken(uriFor(photoFile(name)).toString())
+                } else {
+                    photoFile(name).delete()
+                    onTaken(null)
+                }
+            }
+        return {
+            val name = "receipt-${System.currentTimeMillis()}.jpg"
+            val file = photoFile(name)
+            file.parentFile?.mkdirs()
+            pending = name
+            try {
+                launcher.launch(uriFor(file))
+            } catch (_: ActivityNotFoundException) {
+                pending = null
+                Toast.makeText(context, "No camera app found", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    private fun photoFile(name: String): File = File(File(context.cacheDir, PHOTO_DIR), name)
+
+    private fun uriFor(file: File): Uri = FileProvider.getUriForFile(context, authority, file)
+
+    private val authority: String get() = "${context.packageName}.receipts"
+
+    /** Decodes the image upright. A camera stores a photo as the sensor saw it and notes the rotation in EXIF. */
+    private fun decode(uri: Uri): Bitmap {
+        val resolver = context.contentResolver
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+        val options = BitmapFactory.Options()
+        // Photos from big sensors are halved until they fit; screenshots are narrow and stay as they are.
+        options.inSampleSize = 1
+        while (minOf(bounds.outWidth, bounds.outHeight) / options.inSampleSize >
+            MAX_SHORT_SIDE
+        ) {
+            options.inSampleSize *= 2
+        }
+        val bitmap =
+            resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
+                ?: error("Image could not be opened")
+        val orientation =
+            resolver.openInputStream(uri)?.use {
+                ExifInterface(it).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
+            }
+        val degrees =
+            when (orientation) {
+                ExifInterface.ORIENTATION_ROTATE_90 -> 90f
+                ExifInterface.ORIENTATION_ROTATE_180 -> 180f
+                ExifInterface.ORIENTATION_ROTATE_270 -> 270f
+                else -> return bitmap
+            }
+        val matrix = Matrix().apply { postRotate(degrees) }
+        val upright = Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
+        if (upright !== bitmap) bitmap.recycle()
+        return upright
+    }
+
+    /**
      * A receipt screenshot is very tall (about 960 x 6000 px). The recogniser shrinks big images, which makes
      * the small print unreadable (dots for commas, lost prices). So the image is read in tiles and the lines are
      * joined again. Tiles overlap, and every line is taken from the one tile whose core it sits in.
      */
     override suspend fun readRows(file: String): List<String> {
-        val bitmap =
-            context.contentResolver.openInputStream(Uri.parse(file))?.use { BitmapFactory.decodeStream(it) }
-                ?: error("Image could not be opened")
+        val uri = Uri.parse(file)
+        return try {
+            withContext(Dispatchers.Default) { read(decode(uri)) }
+        } finally {
+            if (uri.authority == authority) uri.lastPathSegment?.let { photoFile(it).delete() }
+        }
+    }
+
+    private suspend fun read(bitmap: Bitmap): List<String> {
         val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
         try {
             val fragments = mutableListOf<TextFragment>()
@@ -78,5 +169,7 @@ class AndroidReceiptScanner(
     }
 }
 
+private const val PHOTO_DIR = "receipts"
+private const val MAX_SHORT_SIDE = 2400
 private const val TILE_CORE = 1200
 private const val TILE_OVERLAP = 80

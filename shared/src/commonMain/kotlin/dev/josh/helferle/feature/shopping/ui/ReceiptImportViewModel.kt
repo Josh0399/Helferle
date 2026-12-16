@@ -22,7 +22,7 @@ import dev.josh.helferle.feature.shopping.receipt.TidyResult
 import dev.josh.helferle.feature.shopping.receipt.aliasKey
 import dev.josh.helferle.feature.shopping.receipt.buildReview
 import dev.josh.helferle.feature.shopping.receipt.key
-import dev.josh.helferle.feature.shopping.receipt.parseLidlReceipt
+import dev.josh.helferle.feature.shopping.receipt.parseReceipt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -131,7 +131,7 @@ class ReceiptImportViewModel(
             files.forEachIndexed { index, file ->
                 mutableState.value = ReceiptImportState.Reading(index, files.size)
                 try {
-                    val parsed = parseLidlReceipt(scanner.readRows(file))
+                    val parsed = parseReceipt(scanner.readRows(file))
                     if (parsed.lines.isEmpty()) unreadable++ else reviews += buildReview(parsed, shops, today())
                 } catch (cancelled: CancellationException) {
                     throw cancelled

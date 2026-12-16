@@ -67,6 +67,7 @@ fun ReceiptImportScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val shops by viewModel.shops.collectAsStateWithLifecycle()
     val pick = scanner.rememberPicker(viewModel::filesPicked)
+    val takePhoto = scanner.rememberCamera { photo -> photo?.let { viewModel.filesPicked(listOf(it)) } }
 
     Scaffold(
         topBar = {
@@ -76,7 +77,7 @@ fun ReceiptImportScreen(
         Column(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
             when (val current = state) {
                 ReceiptImportState.Idle -> {
-                    Intro(onPick = pick)
+                    Intro(onPick = pick, onPhoto = takePhoto)
                 }
 
                 is ReceiptImportState.Reading -> {
@@ -148,18 +149,22 @@ fun ReceiptImportScreen(
 }
 
 @Composable
-private fun Intro(onPick: () -> Unit) {
+private fun Intro(
+    onPick: () -> Unit,
+    onPhoto: () -> Unit,
+) {
     Column(
         modifier = Modifier.fillMaxWidth().padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Text("Learn prices from receipts", style = MaterialTheme.typography.titleLarge)
         Text(
-            "Pick one or more screenshots of Lidl Plus receipts. The text is read on this phone, the images are " +
-                "not sent anywhere. You check every receipt before anything is saved.",
+            "Pick one or more screenshots of Lidl Plus receipts, or take a photo of a paper receipt. The text is " +
+                "read on this phone, the images are not sent anywhere. Nothing is saved before you confirm it.",
             style = MaterialTheme.typography.bodyMedium,
         )
-        Button(onClick = onPick) { Text("Choose screenshots") }
+        Button(onClick = onPick) { Text("Choose images") }
+        OutlinedButton(onClick = onPhoto) { Text("Take photo") }
     }
 }
 

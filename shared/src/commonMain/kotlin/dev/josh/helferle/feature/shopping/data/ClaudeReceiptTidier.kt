@@ -32,8 +32,8 @@ private const val MAX_GROUPS = 60
 
 private val SYSTEM =
     """
-    You sort the lines of a German supermarket receipt (Lidl) for a shopping price book.
-    The lines were read from a screenshot, so names can be abbreviated or have small reading errors.
+    You sort the lines of a German supermarket receipt for a shopping price book.
+    The lines were read from a screenshot or photo, so names can be abbreviated or have small reading errors.
     For every line choose one bucket:
     - keep: the printed name is already a readable product name.
     - tidy: the name is abbreviated or damaged. Give a short, clean German product name (keep the brand and the

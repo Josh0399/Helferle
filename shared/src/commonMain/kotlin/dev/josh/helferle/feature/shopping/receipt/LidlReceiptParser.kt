@@ -139,7 +139,7 @@ private const val HEADER_ROWS = 8
  * recogniser misreads one of them now and then ("70182" for "70193"), so the code seen most often wins. On a
  * tie the footer wins, as it is the larger print.
  */
-private fun findPlace(rows: List<String>): Pair<String, String>? {
+internal fun findPlace(rows: List<String>): Pair<String, String>? {
     val footerAt = rows.indexOfFirst { BRANCH_FOOTER.containsMatchIn(it) }
     val footer = if (footerAt >= 0) rows.drop(footerAt) else emptyList()
     val seen = (rows.take(HEADER_ROWS) + footer).mapNotNull { POSTAL.find(it) }
@@ -159,9 +159,9 @@ private fun findPlace(rows: List<String>): Pair<String, String>? {
 }
 
 /** "Pfand 0,25 M", "Pfandrückgabe": deposit rows, not products. */
-private fun isDeposit(name: String): Boolean = name.trim().startsWith("pfand", ignoreCase = true)
+internal fun isDeposit(name: String): Boolean = name.trim().startsWith("pfand", ignoreCase = true)
 
-private fun clean(row: String): String =
+internal fun clean(row: String): String =
     row
         .replace(' ', ' ')
         .replace("€", " ")
@@ -170,7 +170,7 @@ private fun clean(row: String): String =
         .trim()
 
 /** "1,59" or "-0,20" as cents. */
-private fun cents(text: String): Int {
+internal fun cents(text: String): Int {
     val negative = text.startsWith("-")
     val (euro, cent) = text.removePrefix("-").split(",")
     val value = euro.toInt() * CENTS + cent.toInt()
@@ -178,9 +178,9 @@ private fun cents(text: String): Int {
 }
 
 /** "0,752" as kilograms. */
-private fun kilos(text: String): Double = text.replace(',', '.').toDouble()
+internal fun kilos(text: String): Double = text.replace(',', '.').toDouble()
 
-private fun findDate(rows: List<String>): LocalDate? =
+internal fun findDate(rows: List<String>): LocalDate? =
     rows.firstNotNullOfOrNull { row ->
         DATE_TIME.find(row)?.let { match ->
             val (day, month, year) = match.destructured

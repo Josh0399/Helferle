@@ -144,8 +144,8 @@ data class ReceiptReview(
 /**
  * Turns parser output into a review. A missing date becomes [today] and a missing total the sum of the
  * lines, both flagged so the screen can say so. The shop is the one with the receipt's postal code, if exactly one.
- * If the user has none with that code, a new Lidl shop is offered, named after the city, but not chosen: unless the
- * match is certain, a receipt starts without a shop.
+ * If the user has none with that code and the chain is known, a new shop is offered, named after the chain and the
+ * city, but not chosen: unless the match is certain, a receipt starts without a shop.
  */
 fun buildReview(
     parsed: ParsedReceipt,
@@ -155,11 +155,13 @@ fun buildReview(
     val byPostalCode = parsed.postalCode?.let { code -> shops.filter { it.postalCode == code } }.orEmpty()
     val proposed =
         parsed.postalCode?.takeIf { byPostalCode.isEmpty() }?.let { code ->
-            ShopDraft(
-                name = listOfNotNull("Lidl", parsed.city).joinToString(" "),
-                chain = ShopChain.LIDL,
-                postalCode = code,
-            )
+            parsed.chain?.let { chain ->
+                ShopDraft(
+                    name = listOfNotNull(chain.label, parsed.city).joinToString(" "),
+                    chain = chain,
+                    postalCode = code,
+                )
+            }
         }
     return ReceiptReview(
         boughtOn = parsed.boughtOn ?: today,

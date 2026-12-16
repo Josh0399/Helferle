@@ -80,6 +80,9 @@ class ReceiptImportViewModelTest {
             @Composable
             override fun rememberPicker(onPicked: (List<String>) -> Unit): () -> Unit = { }
 
+            @Composable
+            override fun rememberCamera(onTaken: (String?) -> Unit): () -> Unit = { }
+
             override suspend fun readRows(file: String): List<String> = files.getValue(file)
         }
 
