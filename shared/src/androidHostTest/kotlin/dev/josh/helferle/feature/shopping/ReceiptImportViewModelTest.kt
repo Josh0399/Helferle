@@ -12,8 +12,12 @@ import dev.josh.helferle.feature.shopping.domain.ShoppingUseCases
 import dev.josh.helferle.feature.shopping.price.PackSize
 import dev.josh.helferle.feature.shopping.price.PackUnit
 import dev.josh.helferle.feature.shopping.price.PriceUnit
+import dev.josh.helferle.feature.shopping.receipt.AnalyzeResult
 import dev.josh.helferle.feature.shopping.receipt.LineBucket
 import dev.josh.helferle.feature.shopping.receipt.NoReceiptTidier
+import dev.josh.helferle.feature.shopping.receipt.ParsedReceipt
+import dev.josh.helferle.feature.shopping.receipt.ReceiptAnalyzer
+import dev.josh.helferle.feature.shopping.receipt.ReceiptLine
 import dev.josh.helferle.feature.shopping.receipt.ReceiptScanner
 import dev.josh.helferle.feature.shopping.receipt.ReceiptTidier
 import dev.josh.helferle.feature.shopping.receipt.TidyInput
@@ -87,6 +91,8 @@ class ReceiptImportViewModelTest {
             override suspend fun loadThumbnail(file: String): ImageBitmap? = null
 
             override suspend fun loadFull(file: String): List<ImageBitmap> = emptyList()
+
+            override suspend fun loadForUpload(file: String): List<ByteArray> = emptyList()
 
             override fun release(files: List<String>) {
                 released += files
@@ -562,6 +568,109 @@ class ReceiptImportViewModelTest {
             withContext(Dispatchers.Default) { kotlinx.coroutines.delay(300) }
 
             assertEquals(ReceiptImportState.Idle, model.state.value)
+        }
+
+    private class FakeAnalyzer(
+        private val result: AnalyzeResult,
+        override val available: Boolean = true,
+    ) : ReceiptAnalyzer {
+        val asked = mutableListOf<String>()
+
+        override suspend fun analyze(file: String): AnalyzeResult {
+            asked += file
+            return result
+        }
+    }
+
+    private val aiReceipt =
+        AnalyzeResult.Read(
+            ParsedReceipt(
+                boughtOn = LocalDate(2026, 10, 5),
+                postalCode = null,
+                totalCents = 280,
+                lines = listOf(ReceiptLine("KAESE", 1.0, PriceUnit.PIECE, 280, 280)),
+                chain = null,
+            ),
+        )
+
+    private fun viewModel(analyzer: ReceiptAnalyzer) =
+        ReceiptImportViewModel(scanner, shopping, NoReceiptTidier, analyzer) { LocalDate(2026, 12, 15) }
+
+    @Test
+    fun withoutTheSwitchNoPictureGoesToTheAi() =
+        runTest {
+            val analyzer = FakeAnalyzer(aiReceipt)
+            val model = viewModel(analyzer)
+
+            model.filesPicked(listOf("a"))
+            model.settle()
+
+            assertEquals(emptyList(), analyzer.asked)
+            assertEquals(
+                listOf("Milch", "Eier"),
+                model
+                    .review()
+                    .review.lines
+                    .map { it.name },
+            )
+        }
+
+    @Test
+    fun withTheSwitchTheAiReadsTheReceipt() =
+        runTest {
+            val analyzer = FakeAnalyzer(aiReceipt)
+            val model = viewModel(analyzer)
+            model.setAnalyzeWithAi(true)
+
+            model.filesPicked(listOf("a"))
+            model.settle()
+
+            assertEquals(listOf("a"), analyzer.asked)
+            assertEquals(
+                listOf("KAESE"),
+                model
+                    .review()
+                    .review.lines
+                    .map { it.name },
+            )
+            assertEquals(null, model.review().review.readNote)
+            assertEquals("a", model.review().review.image)
+        }
+
+    @Test
+    fun whenTheAiFailsThePhoneReadsItAndSaysSo() =
+        runTest {
+            val model = viewModel(FakeAnalyzer(AnalyzeResult.Failed("No connection to the AI.")))
+            model.setAnalyzeWithAi(true)
+
+            model.filesPicked(listOf("a"))
+            model.settle()
+
+            assertEquals(
+                listOf("Milch", "Eier"),
+                model
+                    .review()
+                    .review.lines
+                    .map { it.name },
+            )
+            assertEquals(
+                "No connection to the AI. This was read on the phone instead.",
+                model.review().review.readNote,
+            )
+        }
+
+    @Test
+    fun theSwitchStaysOffWithoutAKey() =
+        runTest {
+            val analyzer = FakeAnalyzer(aiReceipt, available = false)
+            val model = viewModel(analyzer)
+            model.setAnalyzeWithAi(true)
+
+            model.filesPicked(listOf("a"))
+            model.settle()
+
+            assertEquals(false, model.analyzeWithAi.value)
+            assertEquals(emptyList(), analyzer.asked)
         }
 
     @Test

@@ -123,6 +123,22 @@ class ClaudeProviderTest {
         }
 
     @Test
+    fun picturesAreSentAsBase64ImagesBeforeTheText() =
+        runTest {
+            val pictures = LlmMessage.Pictures(listOf(byteArrayOf(1, 2, 3)), "read this")
+
+            provider(OK_BODY).reply(history.copy(messages = listOf(pictures), maxTokens = 16_000))
+
+            val body = sent!!.body.toByteArray().decodeToString()
+            assertContains(body, """"max_tokens":16000""")
+            assertContains(
+                body,
+                """"content":[{"type":"image","source":{"type":"base64","media_type":"image/jpeg","data":"AQID"}},""" +
+                    """{"type":"text","text":"read this"}]""",
+            )
+        }
+
+    @Test
     fun withoutKeyNothingIsSent() =
         runTest {
             val result = provider(OK_BODY, key = null).reply(history)

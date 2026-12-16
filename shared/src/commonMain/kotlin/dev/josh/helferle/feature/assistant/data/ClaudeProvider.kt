@@ -10,6 +10,7 @@ import dev.josh.helferle.feature.assistant.domain.LlmRole
 import dev.josh.helferle.feature.assistant.domain.ToolCall
 import io.ktor.client.HttpClient
 import io.ktor.client.plugins.HttpTimeout
+import io.ktor.client.plugins.timeout
 import io.ktor.client.request.header
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
@@ -34,6 +35,8 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
+import kotlin.io.encoding.Base64
+import kotlin.io.encoding.ExperimentalEncodingApi
 
 private const val URL = "https://api.anthropic.com/v1/messages"
 private const val API_VERSION = "2026-10-21"
@@ -63,6 +66,12 @@ class ClaudeProvider(
         return try {
             val response =
                 http.post(URL) {
+                    request.timeoutMillis?.let { millis ->
+                        timeout {
+                            requestTimeoutMillis = millis
+                            socketTimeoutMillis = millis
+                        }
+                    }
                     header("x-api-key", key)
                     header("anthropic-version", API_VERSION)
                     contentType(ContentType.Application.Json)
@@ -85,7 +94,7 @@ class ClaudeProvider(
     private fun requestBody(request: LlmRequest): JsonObject =
         buildJsonObject {
             put("model", MODEL)
-            put("max_tokens", MAX_TOKENS)
+            put("max_tokens", request.maxTokens ?: MAX_TOKENS)
             put("system", request.system)
             putJsonObject("output_config") { put("effort", "low") }
             if (request.tools.isNotEmpty()) {
@@ -109,9 +118,30 @@ class ClaudeProvider(
             if (tool.deferred) put("defer_loading", true)
         }
 
+    @OptIn(ExperimentalEncodingApi::class)
     private fun messageJson(message: LlmMessage): JsonObject =
         buildJsonObject {
             when (message) {
+                is LlmMessage.Pictures -> {
+                    put("role", "user")
+                    putJsonArray("content") {
+                        message.jpegs.forEach { jpeg ->
+                            addJsonObject {
+                                put("type", "image")
+                                putJsonObject("source") {
+                                    put("type", "base64")
+                                    put("media_type", "image/jpeg")
+                                    put("data", Base64.encode(jpeg))
+                                }
+                            }
+                        }
+                        addJsonObject {
+                            put("type", "text")
+                            put("text", message.text)
+                        }
+                    }
+                }
+
                 is LlmMessage.Chat -> {
                     put("role", if (message.role == LlmRole.USER) "user" else "assistant")
                     put("content", message.text)

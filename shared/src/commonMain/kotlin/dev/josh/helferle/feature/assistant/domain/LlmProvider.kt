@@ -13,6 +13,12 @@ sealed interface LlmMessage {
         val text: String,
     ) : LlmMessage
 
+    /** A user message with JPEG pictures and a text behind them. */
+    class Pictures(
+        val jpegs: List<ByteArray>,
+        val text: String,
+    ) : LlmMessage
+
     /**
      * The model's answer exactly as the provider sent it. It must be sent back unchanged
      * with the tool results, and only the provider looks inside.
@@ -47,6 +53,10 @@ data class LlmRequest(
     val tools: List<ToolSpec> = emptyList(),
     /** The name of a tool the model must call, for one-shot jobs that want structured data back. */
     val forceTool: String? = null,
+    /** For jobs with a long answer. Null means the provider's default. */
+    val maxTokens: Int? = null,
+    /** For jobs that take longer than a chat message. Null means the provider's default. */
+    val timeoutMillis: Long? = null,
 )
 
 enum class LlmFailure { NO_KEY, UNAUTHORIZED, RATE_LIMITED, OVERLOADED, NETWORK, REFUSED, OTHER }

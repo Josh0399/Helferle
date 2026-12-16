@@ -33,6 +33,12 @@ interface ReceiptScanner {
      */
     suspend fun loadFull(file: String): List<ImageBitmap>
 
+    /**
+     * The picture for the AI: upright, scaled down and cut into JPEG slices from top to bottom. The files are
+     * encoded anew, so metadata of the original (such as a photo's location) is not in them.
+     */
+    suspend fun loadForUpload(file: String): List<ByteArray>
+
     /** The import that used [files] is over. Photos the app took for it are deleted, picked images are not touched. */
     fun release(files: List<String>)
 }

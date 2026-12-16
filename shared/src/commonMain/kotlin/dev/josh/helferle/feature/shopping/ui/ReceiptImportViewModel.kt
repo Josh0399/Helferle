@@ -6,10 +6,14 @@ import dev.josh.helferle.feature.shopping.domain.Shop
 import dev.josh.helferle.feature.shopping.domain.ShoppingUseCases
 import dev.josh.helferle.feature.shopping.price.PackSize
 import dev.josh.helferle.feature.shopping.price.PriceUnit
+import dev.josh.helferle.feature.shopping.receipt.AnalyzeResult
 import dev.josh.helferle.feature.shopping.receipt.BatchReview
 import dev.josh.helferle.feature.shopping.receipt.LineBucket
 import dev.josh.helferle.feature.shopping.receipt.LineKey
+import dev.josh.helferle.feature.shopping.receipt.NoReceiptAnalyzer
 import dev.josh.helferle.feature.shopping.receipt.NoReceiptTidier
+import dev.josh.helferle.feature.shopping.receipt.ParsedReceipt
+import dev.josh.helferle.feature.shopping.receipt.ReceiptAnalyzer
 import dev.josh.helferle.feature.shopping.receipt.ReceiptImportResult
 import dev.josh.helferle.feature.shopping.receipt.ReceiptReview
 import dev.josh.helferle.feature.shopping.receipt.ReceiptScanner
@@ -57,6 +61,8 @@ sealed interface ReceiptImportState {
     data class Reading(
         val done: Int,
         val total: Int,
+        /** True when the pictures go to the AI. */
+        val ai: Boolean = false,
     ) : ReceiptImportState
 
     /** [count] receipts were read: the user says whether to review them together or one by one. */
@@ -104,8 +110,20 @@ class ReceiptImportViewModel(
     private val scanner: ReceiptScanner,
     private val shopping: ShoppingUseCases,
     private val tidier: ReceiptTidier = NoReceiptTidier,
+    private val analyzer: ReceiptAnalyzer = NoReceiptAnalyzer,
     private val today: () -> LocalDate,
 ) : ViewModel() {
+    private val mutableAnalyzeWithAi = MutableStateFlow(false)
+
+    /** Whether the next pictures are read by the AI. Off until the user switches it on. */
+    val analyzeWithAi: StateFlow<Boolean> = mutableAnalyzeWithAi.asStateFlow()
+
+    val aiAvailable: Boolean get() = analyzer.available
+
+    fun setAnalyzeWithAi(on: Boolean) {
+        mutableAnalyzeWithAi.value = on && analyzer.available
+    }
+
     private val mutableState = MutableStateFlow<ReceiptImportState>(ReceiptImportState.Idle)
     val state: StateFlow<ReceiptImportState> = mutableState.asStateFlow()
 
@@ -129,20 +147,23 @@ class ReceiptImportViewModel(
         if (files.isEmpty() || mutableState.value is ReceiptImportState.Reading) return
         release()
         picked = files
-        mutableState.value = ReceiptImportState.Reading(0, files.size)
+        val ai = mutableAnalyzeWithAi.value && analyzer.available
+        mutableState.value = ReceiptImportState.Reading(0, files.size, ai)
         readJob =
             viewModelScope.launch {
                 val shops = shopping.observeShops().first()
                 val reviews = mutableListOf<ReceiptReview>()
                 var unreadable = 0
+                var lastNote: String? = null
                 files.forEachIndexed { index, file ->
-                    mutableState.value = ReceiptImportState.Reading(index, files.size)
+                    mutableState.value = ReceiptImportState.Reading(index, files.size, ai)
                     try {
-                        val parsed = parseReceipt(scanner.readRows(file))
+                        val (parsed, note) = read(file, ai)
+                        lastNote = note
                         if (parsed.lines.isEmpty()) {
                             unreadable++
                         } else {
-                            reviews += buildReview(parsed, shops, today()).copy(image = file)
+                            reviews += buildReview(parsed, shops, today()).copy(image = file, readNote = note)
                         }
                     } catch (cancelled: CancellationException) {
                         throw cancelled
@@ -155,7 +176,7 @@ class ReceiptImportViewModel(
                     mutableState.value =
                         ReceiptImportState.Failed(
                             if (files.size == 1) {
-                                "No products found. Is this a receipt?"
+                                listOfNotNull(lastNote, "No products found. Is this a receipt?").joinToString(" ")
                             } else {
                                 "None of the ${files.size} images could be read as a receipt."
                             },
@@ -168,6 +189,30 @@ class ReceiptImportViewModel(
                 summary = ImportSummary(unreadable = unreadable)
                 if (reviews.size > 1) mutableState.value = ReceiptImportState.Choose(reviews.size) else showCurrent()
             }
+    }
+
+    /**
+     * The receipt in [file]: from the AI if [ai] is set, otherwise from the text recognition on the phone. If the
+     * AI fails, the phone reads it and the second value says why.
+     */
+    private suspend fun read(
+        file: String,
+        ai: Boolean,
+    ): Pair<ParsedReceipt, String?> {
+        var note: String? = null
+        if (ai) {
+            when (val result = analyzer.analyze(file)) {
+                is AnalyzeResult.Read -> {
+                    if (result.receipt.lines.isNotEmpty()) return result.receipt to null
+                    note = "The AI found no products, so this was read on the phone."
+                }
+
+                is AnalyzeResult.Failed -> {
+                    note = "${result.reason} This was read on the phone instead."
+                }
+            }
+        }
+        return parseReceipt(scanner.readRows(file)) to note
     }
 
     fun reviewOneByOne() {

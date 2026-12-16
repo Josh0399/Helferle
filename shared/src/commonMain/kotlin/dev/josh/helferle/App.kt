@@ -26,6 +26,7 @@ import dev.josh.helferle.feature.assistant.ui.ChatHistoryViewModel
 import dev.josh.helferle.feature.assistant.ui.StartScreen
 import dev.josh.helferle.feature.settings.ui.AiSettingsScreen
 import dev.josh.helferle.feature.shopping.ai.ShoppingAgentTools
+import dev.josh.helferle.feature.shopping.data.ClaudeReceiptAnalyzer
 import dev.josh.helferle.feature.shopping.data.ClaudeReceiptTidier
 import dev.josh.helferle.feature.shopping.data.SqlDelightShoppingRepository
 import dev.josh.helferle.feature.shopping.domain.ShoppingUseCases
@@ -228,6 +229,9 @@ fun App(
                                     receiptScanner,
                                     shopping,
                                     ClaudeReceiptTidier(llm) { aiSettings.enabled && aiSettings.apiKey != null },
+                                    ClaudeReceiptAnalyzer(llm, receiptScanner::loadForUpload) {
+                                        aiSettings.enabled && aiSettings.apiKey != null
+                                    },
                                 ) {
                                     Clock.System.todayIn(TimeZone.currentSystemDefault())
                                 }

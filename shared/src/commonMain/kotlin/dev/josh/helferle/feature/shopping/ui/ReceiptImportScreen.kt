@@ -27,6 +27,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -72,6 +73,7 @@ fun ReceiptImportScreen(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val shops by viewModel.shops.collectAsStateWithLifecycle()
+    val analyzeWithAi by viewModel.analyzeWithAi.collectAsStateWithLifecycle()
     val pick = scanner.rememberPicker(viewModel::filesPicked)
     val takePhoto = scanner.rememberCamera { photo -> photo?.let { viewModel.filesPicked(listOf(it)) } }
 
@@ -115,7 +117,13 @@ fun ReceiptImportScreen(
         Column(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
             when (val current = state) {
                 ReceiptImportState.Idle -> {
-                    Intro(onPick = pick, onPhoto = takePhoto)
+                    Intro(
+                        aiAvailable = viewModel.aiAvailable,
+                        analyzeWithAi = analyzeWithAi,
+                        onAnalyzeWithAi = viewModel::setAnalyzeWithAi,
+                        onPick = pick,
+                        onPhoto = takePhoto,
+                    )
                 }
 
                 is ReceiptImportState.Reading -> {
@@ -123,7 +131,8 @@ fun ReceiptImportScreen(
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             CircularProgressIndicator()
                             Text(
-                                "Reading receipt ${minOf(current.done + 1, current.total)} of ${current.total}",
+                                (if (current.ai) "AI is reading receipt " else "Reading receipt ") +
+                                    "${minOf(current.done + 1, current.total)} of ${current.total}",
                                 modifier = Modifier.padding(top = 16.dp),
                             )
                         }
@@ -213,6 +222,9 @@ fun ReceiptImportScreen(
 
 @Composable
 private fun Intro(
+    aiAvailable: Boolean,
+    analyzeWithAi: Boolean,
+    onAnalyzeWithAi: (Boolean) -> Unit,
     onPick: () -> Unit,
     onPhoto: () -> Unit,
 ) {
@@ -222,10 +234,37 @@ private fun Intro(
     ) {
         Text("Learn prices from receipts", style = MaterialTheme.typography.titleLarge)
         Text(
-            "Pick one or more screenshots of Lidl Plus receipts, or take a photo of a paper receipt. The text is " +
-                "read on this phone, the images are not sent anywhere. Nothing is saved before you confirm it.",
+            "Pick one or more screenshots of Lidl Plus receipts, or take a photo of a paper receipt. " +
+                "Nothing is saved before you confirm it.",
             style = MaterialTheme.typography.bodyMedium,
         )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text("Analyze with AI", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    when {
+                        !aiAvailable -> {
+                            "Turn on AI and add your API key in Settings to use this."
+                        }
+
+                        analyzeWithAi -> {
+                            "The whole picture is sent to Anthropic with your API key, including anything else " +
+                                "printed on it, such as card or loyalty numbers."
+                        }
+
+                        else -> {
+                            "Off: the text is read on this phone and the pictures are not sent anywhere."
+                        }
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Switch(checked = analyzeWithAi, onCheckedChange = onAnalyzeWithAi, enabled = aiAvailable)
+        }
         Button(onClick = onPick) { Text("Choose images") }
         OutlinedButton(onClick = onPhoto) { Text("Take photo") }
     }
@@ -277,6 +316,14 @@ private fun ReviewContent(
             )
         }
         CheckBanner(review)
+        review.readNote?.let {
+            Text(
+                it,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+            )
+        }
         error?.let {
             Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 16.dp))
         }

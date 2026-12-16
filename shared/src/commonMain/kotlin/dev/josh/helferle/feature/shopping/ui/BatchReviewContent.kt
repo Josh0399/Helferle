@@ -213,6 +213,13 @@ private fun ReceiptRow(
             problemText(review)?.let {
                 Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
             }
+            review.readNote?.let {
+                Text(
+                    it,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
         ShopMenu(review, shops, onShop, onProposedShop, Modifier.weight(1f))
         review.image?.let {

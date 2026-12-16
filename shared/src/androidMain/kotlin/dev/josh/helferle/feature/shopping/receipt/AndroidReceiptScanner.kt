@@ -24,6 +24,7 @@ import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
 import java.io.File
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
@@ -168,6 +169,31 @@ class AndroidReceiptScanner(
             }
         }
 
+    override suspend fun loadForUpload(file: String): List<ByteArray> =
+        withContext(Dispatchers.IO) {
+            var bitmap = decode(Uri.parse(file))
+            if (bitmap.width > UPLOAD_MAX_WIDTH) {
+                val height = (bitmap.height.toLong() * UPLOAD_MAX_WIDTH / bitmap.width).toInt()
+                val scaled = Bitmap.createScaledBitmap(bitmap, UPLOAD_MAX_WIDTH, height, true)
+                bitmap.recycle()
+                bitmap = scaled
+            }
+            val slices = mutableListOf<ByteArray>()
+            var top = 0
+            while (true) {
+                val bottom = minOf(top + UPLOAD_SLICE_HEIGHT, bitmap.height)
+                val slice = Bitmap.createBitmap(bitmap, 0, top, bitmap.width, bottom - top)
+                val out = ByteArrayOutputStream()
+                slice.compress(Bitmap.CompressFormat.JPEG, UPLOAD_JPEG_QUALITY, out)
+                slices += out.toByteArray()
+                if (slice !== bitmap) slice.recycle()
+                if (bottom == bitmap.height) break
+                top = bottom - UPLOAD_SLICE_OVERLAP
+            }
+            bitmap.recycle()
+            slices
+        }
+
     override fun release(files: List<String>) {
         files.map(Uri::parse).filter { it.authority == authority }.forEach { uri ->
             uri.lastPathSegment?.let { photoFile(it).delete() }
@@ -220,5 +246,9 @@ private const val MIN_WIDTH = 700
 private const val ENLARGED_WIDTH = 1400
 private const val THUMBNAIL_SHORT_SIDE = 400
 private const val SLICE_HEIGHT = 2048
+private const val UPLOAD_MAX_WIDTH = 1280
+private const val UPLOAD_SLICE_HEIGHT = 2400
+private const val UPLOAD_SLICE_OVERLAP = 120
+private const val UPLOAD_JPEG_QUALITY = 85
 private const val TILE_CORE = 1200
 private const val TILE_OVERLAP = 80
