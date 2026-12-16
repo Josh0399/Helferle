@@ -67,6 +67,9 @@ class ReceiptImportViewModelTest {
             "a" to receipt("05.10.26", "3,34"),
             "b" to receipt("12.10.26", "3,34"),
             "bad" to listOf("a photo of a cat"),
+            "dearer" to listOf("MILCH 1,45 A", "zu zahlen 1,45", "19.10.26 11:49"),
+            "off" to listOf("Milch 1,35 A", "zu zahlen 9,99", "26.10.26 11:49"),
+            "many" to (1..120).map { "Produkt $it 1,00 A" } + listOf("zu zahlen 120,00", "02.11.26 11:49"),
             "new1" to branch + receipt("05.10.26", "3,34"),
             "new2" to branch + receipt("12.10.26", "3,34"),
         )
@@ -122,6 +125,10 @@ class ReceiptImportViewModelTest {
 
             model.settle()
 
+            model.reviewOneByOne()
+
+            model.settle()
+
             assertEquals(1, model.review().position)
             assertEquals(2, model.review().count)
             assertEquals(LocalDate(2026, 10, 5), model.review().review.boughtOn)
@@ -141,11 +148,173 @@ class ReceiptImportViewModelTest {
             )
         }
 
+    private fun ReceiptImportViewModel.batch() = assertIs<ReceiptImportState.Batch>(state.value)
+
+    private suspend fun ReceiptImportViewModel.together(vararg picked: String) {
+        filesPicked(picked.toList())
+        settle()
+        reviewTogether()
+        withContext(Dispatchers.Default) {
+            withTimeout(SETTLE_TIMEOUT_MS) { state.first { it is ReceiptImportState.Batch && !it.sorting } }
+        }
+    }
+
+    @Test
+    fun severalReceiptsAskHowToReviewThemBeforeAnythingIsSent() =
+        runTest {
+            val tidier = FakeTidier { TidyResult.Off }
+            val model = viewModel(tidier)
+
+            model.filesPicked(listOf("a", "b"))
+            model.settle()
+
+            assertEquals(ReceiptImportState.Choose(2), model.state.value)
+            assertEquals(emptyList(), tidier.asked)
+        }
+
+    @Test
+    fun aBatchAsksTheAiAboutEveryProductOnce() =
+        runTest {
+            val tidier = FakeTidier { TidyResult.Off }
+            val model = viewModel(tidier)
+
+            model.together("a", "b", "dearer")
+
+            assertEquals(listOf("Milch", "Eier"), tidier.asked.map { it.name })
+        }
+
+    @Test
+    fun aDecisionInABatchCountsForEveryReceiptAndKeepsEachPrice() =
+        runTest {
+            val model =
+                viewModel(
+                    FakeTidier { TidyResult.Sorted(listOf(TidyProposal(0, LineBucket.TIDY, "Vollmilch", "Milch"))) },
+                )
+            model.together("a", "dearer")
+
+            model.saveBatch()
+            model.settle()
+
+            assertEquals(ReceiptImportState.Done(ImportSummary(saved = 2, prices = 3)), model.state.value)
+            val book = shopping.observePriceBook().first()
+            val milk = book.products.single { it.name == "Vollmilch" }
+            assertEquals(
+                setOf(135, 145),
+                book.prices
+                    .filter { it.productId == milk.id }
+                    .map { it.amountCents }
+                    .toSet(),
+            )
+        }
+
+    @Test
+    fun aDroppedProductIsSavedFromNoReceiptOfTheBatch() =
+        runTest {
+            val model = viewModel()
+            model.together("a", "b")
+
+            val eggs =
+                model
+                    .batch()
+                    .batch.lines
+                    .single { it.line.name == "Eier" }
+            model.moveBatchLine(eggs.key, LineBucket.DROP)
+            model.saveBatch()
+            model.settle()
+
+            assertEquals(ReceiptImportState.Done(ImportSummary(saved = 2, prices = 2)), model.state.value)
+        }
+
+    @Test
+    fun aReceiptThatDoesNotAddUpIsReviewedOnItsOwnAfterTheBatch() =
+        runTest {
+            val tidier =
+                FakeTidier { TidyResult.Sorted(listOf(TidyProposal(0, LineBucket.TIDY, "Vollmilch", "Milch"))) }
+            val model = viewModel(tidier)
+            model.together("a", "off")
+            tidier.asked = emptyList()
+
+            model.saveBatch()
+            model.settle()
+
+            val left = model.review()
+            assertEquals(999, left.review.totalCents)
+            assertTrue(left.skippable)
+            // It comes already sorted, the AI is not asked a second time.
+            assertEquals(
+                "Vollmilch",
+                left.review.lines
+                    .single()
+                    .savedName,
+            )
+            assertEquals(emptyList(), tidier.asked)
+            model.skip()
+            model.settle()
+            assertEquals(ReceiptImportState.Done(ImportSummary(saved = 1, prices = 2, skipped = 1)), model.state.value)
+        }
+
+    @Test
+    fun aNewBranchChosenInABatchIsChosenForItsOtherReceiptsAndCreatedOnce() =
+        runTest {
+            val model = viewModel()
+            model.together("new1", "new2")
+
+            model.useProposedBatchShop(0)
+            assertTrue(
+                model
+                    .batch()
+                    .batch.receipts
+                    .all { it.review.createProposed },
+            )
+            model.saveBatch()
+            model.settle()
+
+            val shop = shopping.observeShops().first().single()
+            assertEquals(
+                setOf(shop.id),
+                shopping
+                    .observePriceBook()
+                    .first()
+                    .prices
+                    .map { it.shopId }
+                    .toSet(),
+            )
+        }
+
+    @Test
+    fun manyProductsAreSentToTheAiInSeveralRequests() =
+        runTest {
+            val requests = mutableListOf<Int>()
+            val model =
+                viewModel(
+                    FakeTidier { lines ->
+                        requests += lines.size
+                        TidyResult.Sorted(listOf(TidyProposal(0, LineBucket.DROP)))
+                    },
+                )
+
+            model.filesPicked(listOf("many"))
+            model.settle()
+
+            assertEquals(listOf(50, 50, 20), requests)
+            // Index 0 of every request is a different line of the receipt.
+            assertEquals(
+                listOf("Produkt 1", "Produkt 51", "Produkt 101"),
+                model
+                    .review()
+                    .review.lines
+                    .filter { it.bucket == LineBucket.DROP }
+                    .map { it.name },
+            )
+        }
+
     @Test
     fun skippingSavesNothingForThatReceipt() =
         runTest {
             val model = viewModel()
             model.filesPicked(listOf("a", "b"))
+            model.settle()
+            model.reviewOneByOne()
             model.settle()
 
             model.skip()
@@ -171,6 +340,10 @@ class ReceiptImportViewModelTest {
             val model = viewModel()
 
             model.filesPicked(listOf("bad", "a"))
+
+            model.settle()
+
+            model.reviewOneByOne()
 
             model.settle()
             model.save()
@@ -200,6 +373,8 @@ class ReceiptImportViewModelTest {
             val model = viewModel()
             model.filesPicked(listOf("a", "a"))
             model.settle()
+            model.reviewOneByOne()
+            model.settle()
 
             model.save()
 
@@ -227,6 +402,8 @@ class ReceiptImportViewModelTest {
             val model = viewModel()
             model.filesPicked(listOf("a", "b"))
             model.settle()
+            model.reviewOneByOne()
+            model.settle()
 
             model.setShop(shop)
             model.save()
@@ -240,6 +417,8 @@ class ReceiptImportViewModelTest {
         runTest {
             val model = viewModel()
             model.filesPicked(listOf("new1", "new2"))
+            model.settle()
+            model.reviewOneByOne()
             model.settle()
             assertEquals(
                 "Lidl Leinfelden-Echterdingen",

@@ -95,11 +95,33 @@ fun ReceiptImportScreen(
                     CenteredBox { CircularProgressIndicator() }
                 }
 
+                is ReceiptImportState.Choose -> {
+                    ChooseReviewContent(
+                        count = current.count,
+                        onTogether = viewModel::reviewTogether,
+                        onOneByOne = viewModel::reviewOneByOne,
+                    )
+                }
+
+                is ReceiptImportState.Batch -> {
+                    BatchReviewContent(
+                        state = current,
+                        shops = shops,
+                        onIncluded = viewModel::setIncluded,
+                        onShop = viewModel::setBatchShop,
+                        onProposedShop = viewModel::useProposedBatchShop,
+                        onMove = viewModel::moveBatchLine,
+                        onEdit = viewModel::editBatchLine,
+                        onSave = viewModel::saveBatch,
+                    )
+                }
+
                 is ReceiptImportState.Review -> {
                     ReviewContent(
                         review = current.review,
                         position = current.position,
                         count = current.count,
+                        skippable = current.skippable,
                         error = current.error,
                         sorting = current.sorting,
                         aiNote = current.aiNote,
@@ -161,6 +183,7 @@ private fun ReviewContent(
     review: ReceiptReview,
     position: Int,
     count: Int,
+    skippable: Boolean,
     error: String?,
     sorting: Boolean,
     aiNote: String?,
@@ -220,9 +243,8 @@ private fun ReviewContent(
                 // An empty "tidy" or "drop" section is not worth a header; "save as printed" always shows.
                 if (inBucket.isEmpty() && bucket != LineBucket.KEEP) return@forEach
                 item(key = "header-$bucket") {
-                    BucketHeader(
-                        bucket = bucket,
-                        count = inBucket.size,
+                    SectionHeader(
+                        title = "${bucketTitle(bucket)} (${inBucket.size})",
                         expanded = bucket in open,
                         onToggle = { open = if (bucket in open) open - bucket else open + bucket },
                     )
@@ -231,6 +253,7 @@ private fun ReviewContent(
                     items(inBucket, key = { "line-${it.index}" }) { (index, line) ->
                         LineRow(
                             line = line,
+                            price = "${formatCents(line.unitCents)} per ${line.unit.label}",
                             onMove = { onMove(index, it) },
                             onClick = { editing = index },
                         )
@@ -242,7 +265,7 @@ private fun ReviewContent(
             modifier = Modifier.fillMaxWidth().padding(16.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            if (count > 1) OutlinedButton(onClick = onSkip) { Text("Skip") }
+            if (skippable) OutlinedButton(onClick = onSkip) { Text("Skip") }
             Button(onClick = onSave, enabled = saveCount > 0 && !sorting, modifier = Modifier.weight(1f)) {
                 Text(if (saveCount == 1) "Save 1 price" else "Save $saveCount prices")
             }
@@ -263,17 +286,16 @@ private fun ReviewContent(
     }
 }
 
-private fun bucketTitle(bucket: LineBucket): String =
+internal fun bucketTitle(bucket: LineBucket): String =
     when (bucket) {
         LineBucket.KEEP -> "Save as printed"
-        LineBucket.TIDY -> "Tidied by AI"
+        LineBucket.TIDY -> "Tidied"
         LineBucket.DROP -> "Don't save"
     }
 
 @Composable
-private fun BucketHeader(
-    bucket: LineBucket,
-    count: Int,
+internal fun SectionHeader(
+    title: String,
     expanded: Boolean,
     onToggle: () -> Unit,
 ) {
@@ -282,7 +304,7 @@ private fun BucketHeader(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            "${bucketTitle(bucket)} ($count)",
+            title,
             style = MaterialTheme.typography.titleSmall,
             color = MaterialTheme.colorScheme.primary,
             modifier = Modifier.weight(1f),
@@ -361,8 +383,9 @@ private class ShopChoice(
 )
 
 @Composable
-private fun LineRow(
+internal fun LineRow(
     line: ReviewLine,
+    price: String,
     onMove: (LineBucket) -> Unit,
     onClick: () -> Unit,
 ) {
@@ -386,7 +409,7 @@ private fun LineRow(
         },
         trailingContent = {
             Column(horizontalAlignment = Alignment.End) {
-                Text("${formatCents(line.unitCents)} per ${line.unit.label}")
+                Text(price)
                 Row {
                     LineBucket.entries.filter { it != line.bucket }.forEach { target ->
                         TextButton(onClick = { onMove(target) }) {
@@ -407,8 +430,9 @@ private fun LineRow(
 }
 
 @Composable
-private fun EditLineDialog(
+internal fun EditLineDialog(
     line: ReviewLine,
+    priceEditable: Boolean = true,
     onSave: (name: String, cents: Int, group: String, packSize: PackSize?) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -432,15 +456,17 @@ private fun EditLineDialog(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                OutlinedTextField(
-                    value = priceText,
-                    onValueChange = { priceText = it },
-                    label = { Text("Price in € per ${line.unit.label}") },
-                    singleLine = true,
-                    isError = cents == null,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    modifier = Modifier.fillMaxWidth(),
-                )
+                if (priceEditable) {
+                    OutlinedTextField(
+                        value = priceText,
+                        onValueChange = { priceText = it },
+                        label = { Text("Price in € per ${line.unit.label}") },
+                        singleLine = true,
+                        isError = cents == null,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
                 if (tidy != null) {
                     OutlinedTextField(
                         value = group,
