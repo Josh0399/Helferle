@@ -97,6 +97,68 @@ class GenericReceiptParserTest {
     }
 
     @Test
+    fun aMisreadSumIsStillTheTotal() {
+        listOf("SUHE EUR 1,99", "SLME EUR 1,99", "Sumne EUR: 1,99").forEach { total ->
+            assertEquals(199, parseReceipt(listOf("Tee 1,99 B", total)).totalCents, total)
+        }
+    }
+
+    @Test
+    fun aProductThatStartsLikeSumIsNotTheTotal() {
+        val receipt = parseReceipt(listOf("Suppe 1,99 B", "Summe 1,99"))
+
+        assertEquals(listOf("Suppe"), receipt.lines.map { it.name })
+    }
+
+    @Test
+    fun aMultiBuyOnTheProductsOwnRowIsRead() {
+        val receipt = parseReceipt(listOf("Sonnenmais 0,99 x 2 1,98 A", "Summe 1,98"))
+
+        val line = receipt.lines.single()
+        assertEquals("Sonnenmais", line.name)
+        assertEquals(2.0, line.quantity)
+        assertEquals(99, line.unitCents)
+    }
+
+    @Test
+    fun aMisreadUnitPriceIsWorkedOutFromTheAmount() {
+        val receipt = parseReceipt(listOf("Riegel D,50 x 4 2,00 B", "Summe 2,00"))
+
+        assertEquals(50, receipt.lines.single().unitCents)
+    }
+
+    @Test
+    fun taxCodesReadAsDigitsAndSpacesInAmountsAreAccepted() {
+        val receipt = parseReceipt(listOf("Linsen 1,50 8", "Hummus 2. 79 B", "Karton 0,25C", "Summe 4,54"))
+
+        assertEquals(listOf(150, 279, 25), receipt.lines.map { it.unitCents })
+        assertTrue(receipt.balanced)
+    }
+
+    @Test
+    fun aDiscountWithoutItsMinusSignIsStillADiscount() {
+        val receipt = parseReceipt(listOf("Simkarte 9,95 A", "Karte 50 % Rabatt 4,97 A", "Summe 4,98"))
+
+        assertEquals(1, receipt.lines.size)
+        assertTrue(receipt.balanced)
+    }
+
+    @Test
+    fun aDateWithAMisreadCommaIsFound() {
+        val receipt = parseReceipt(listOf("Tee 1,99 B", "Summe 1,99", "07, 05. 2025"))
+
+        assertEquals(LocalDate(2025, 5, 7), receipt.boughtOn)
+    }
+
+    @Test
+    fun aLidlTotalWithZReadAs2GoesToTheLidlParser() {
+        val receipt = parseReceipt(listOf("Milch 1,35 A", "2u zahlen 1,35"))
+
+        assertEquals(ShopChain.LIDL, receipt.chain)
+        assertTrue(receipt.balanced)
+    }
+
+    @Test
     fun aLidlTotalStillGoesToTheLidlParser() {
         val receipt = parseReceipt(listOf("Milch 1,35 A", "zu zahlen 1,35", "05.10.26 11:49"))
 

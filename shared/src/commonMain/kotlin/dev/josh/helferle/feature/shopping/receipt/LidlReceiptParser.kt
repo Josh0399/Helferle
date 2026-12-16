@@ -10,7 +10,7 @@ private const val MAX_YEAR = 2100
 private const val MONEY = "-?\\d{1,5},\\d{2}"
 
 // "zu zahlen        77,17"
-private val TOTAL = Regex("^zu zahlen\\s+($MONEY)", RegexOption.IGNORE_CASE)
+private val TOTAL = Regex("^[z2]u zahlen\\s+($MONEY)", RegexOption.IGNORE_CASE)
 
 // "Broccoli      1,59 x   2    3,18 A". The OCR sometimes doubles the x ("x x 2"), drops the count
 // ("1,49 X 2,98") or puts junk after the x ("x NN 2"), so the count is optional and checked against the sum.

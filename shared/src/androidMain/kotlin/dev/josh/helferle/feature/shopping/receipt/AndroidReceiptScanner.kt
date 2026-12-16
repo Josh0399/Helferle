@@ -115,6 +115,15 @@ class AndroidReceiptScanner(
         return upright
     }
 
+    /** A small picture (from a messenger or the web) has print too small for the recogniser, so it is scaled up. */
+    private fun enlargeIfSmall(bitmap: Bitmap): Bitmap {
+        if (bitmap.width >= MIN_WIDTH) return bitmap
+        val height = (bitmap.height.toLong() * ENLARGED_WIDTH / bitmap.width).toInt()
+        val enlarged = Bitmap.createScaledBitmap(bitmap, ENLARGED_WIDTH, height, true)
+        if (enlarged !== bitmap) bitmap.recycle()
+        return enlarged
+    }
+
     /**
      * A receipt screenshot is very tall (about 960 x 6000 px). The recogniser shrinks big images, which makes
      * the small print unreadable (dots for commas, lost prices). So the image is read in tiles and the lines are
@@ -123,7 +132,7 @@ class AndroidReceiptScanner(
     override suspend fun readRows(file: String): List<String> {
         val uri = Uri.parse(file)
         return try {
-            withContext(Dispatchers.Default) { read(decode(uri)) }
+            withContext(Dispatchers.Default) { read(enlargeIfSmall(decode(uri))) }
         } finally {
             if (uri.authority == authority) uri.lastPathSegment?.let { photoFile(it).delete() }
         }
@@ -171,5 +180,7 @@ class AndroidReceiptScanner(
 
 private const val PHOTO_DIR = "receipts"
 private const val MAX_SHORT_SIDE = 2400
+private const val MIN_WIDTH = 700
+private const val ENLARGED_WIDTH = 1400
 private const val TILE_CORE = 1200
 private const val TILE_OVERLAP = 80
