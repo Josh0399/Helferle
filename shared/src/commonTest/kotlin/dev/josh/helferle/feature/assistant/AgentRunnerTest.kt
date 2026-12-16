@@ -37,6 +37,7 @@ private class Settings(
     override var autoMode: Boolean = false,
     override var dataAccess: Boolean = true,
 ) : AiSettings {
+    override var priceAccess = false
     override var workoutAccess = false
     override var enabled = true
     override var maxActions = 5

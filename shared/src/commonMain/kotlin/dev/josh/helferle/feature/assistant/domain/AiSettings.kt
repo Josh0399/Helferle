@@ -22,6 +22,9 @@ interface AiSettings {
     /** Lets the AI read and change todos and shopping lists. Off by default. */
     var dataAccess: Boolean
 
+    /** Lets the AI read products, prices and shops. Only counts together with [dataAccess]. Off by default. */
+    var priceAccess: Boolean
+
     /** Lets the AI read workouts and training notes. Off by default. */
     var workoutAccess: Boolean
 

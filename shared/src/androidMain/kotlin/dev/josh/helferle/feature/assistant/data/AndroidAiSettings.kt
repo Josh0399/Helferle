@@ -22,6 +22,10 @@ class AndroidAiSettings(
         get() = prefs.getBoolean(DATA_ACCESS, false)
         set(value) = prefs.edit().putBoolean(DATA_ACCESS, value).apply()
 
+    override var priceAccess: Boolean
+        get() = prefs.getBoolean(PRICE_ACCESS, false)
+        set(value) = prefs.edit().putBoolean(PRICE_ACCESS, value).apply()
+
     override var workoutAccess: Boolean
         get() = prefs.getBoolean(WORKOUT_ACCESS, false)
         set(value) = prefs.edit().putBoolean(WORKOUT_ACCESS, value).apply()
@@ -45,6 +49,7 @@ class AndroidAiSettings(
     private companion object {
         const val ENABLED = "ai_enabled"
         const val DATA_ACCESS = "ai_access_todos_shopping"
+        const val PRICE_ACCESS = "ai_access_prices"
         const val WORKOUT_ACCESS = "ai_access_workouts"
         const val AUTO_MODE = "ai_auto_mode"
         const val API_KEY = "api_key"
