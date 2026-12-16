@@ -1,0 +1,29 @@
+-- v14 -> v15: cookbook tables (ADR 0032).
+CREATE TABLE recipe (
+    id TEXT NOT NULL PRIMARY KEY,
+    name TEXT NOT NULL,
+    servings INTEGER NOT NULL,
+    minutes INTEGER,
+    steps TEXT NOT NULL DEFAULT '',
+    kcal INTEGER,
+    protein_g INTEGER,
+    carbs_g INTEGER,
+    fat_g INTEGER,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    deleted_at INTEGER
+);
+
+CREATE TABLE recipe_ingredient (
+    id TEXT NOT NULL PRIMARY KEY,
+    recipe_id TEXT NOT NULL,
+    name TEXT NOT NULL,
+    amount REAL,
+    unit TEXT NOT NULL,
+    position INTEGER NOT NULL,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    deleted_at INTEGER
+);
+
+CREATE INDEX recipe_ingredient_recipe ON recipe_ingredient(recipe_id) WHERE deleted_at IS NULL;
