@@ -1,6 +1,7 @@
 package dev.josh.helferle.feature.shopping.receipt
 
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.ImageBitmap
 
 /** A piece of recognised text and where it sits in the image (pixels, top left is 0,0). */
 data class TextFragment(
@@ -22,6 +23,18 @@ interface ReceiptScanner {
 
     /** Reads the picked image or taken photo and returns its text as rows, top to bottom (see [joinRows]). */
     suspend fun readRows(file: String): List<String>
+
+    /** A small, upright version of the picture for a preview, or null if it cannot be opened. */
+    suspend fun loadThumbnail(file: String): ImageBitmap?
+
+    /**
+     * The picture for the fullscreen view, upright, as slices from top to bottom: a tall screenshot in one piece
+     * can be bigger than what the GPU draws. Empty if it cannot be opened.
+     */
+    suspend fun loadFull(file: String): List<ImageBitmap>
+
+    /** The import that used [files] is over. Photos the app took for it are deleted, picked images are not touched. */
+    fun release(files: List<String>)
 }
 
 private const val SAME_ROW = 0.5

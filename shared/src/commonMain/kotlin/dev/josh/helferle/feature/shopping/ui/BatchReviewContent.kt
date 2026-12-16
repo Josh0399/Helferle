@@ -38,6 +38,7 @@ import dev.josh.helferle.feature.shopping.receipt.BatchReceipt
 import dev.josh.helferle.feature.shopping.receipt.LineBucket
 import dev.josh.helferle.feature.shopping.receipt.LineKey
 import dev.josh.helferle.feature.shopping.receipt.ReceiptReview
+import dev.josh.helferle.feature.shopping.receipt.ReceiptScanner
 
 /** Asked once several receipts have been read. */
 @Composable
@@ -66,6 +67,8 @@ internal fun ChooseReviewContent(
 internal fun BatchReviewContent(
     state: ReceiptImportState.Batch,
     shops: List<Shop>,
+    scanner: ReceiptScanner,
+    onOpenImage: (String) -> Unit,
     onIncluded: (Int, Boolean) -> Unit,
     onShop: (Int, String?) -> Unit,
     onProposedShop: (Int) -> Unit,
@@ -114,6 +117,8 @@ internal fun BatchReviewContent(
                     ReceiptRow(
                         receipt = receipt,
                         shops = shops,
+                        scanner = scanner,
+                        onOpenImage = onOpenImage,
                         onIncluded = { onIncluded(index, it) },
                         onShop = { onShop(index, it) },
                         onProposedShop = { onProposedShop(index) },
@@ -191,6 +196,8 @@ private fun priceText(product: BatchLine): String {
 private fun ReceiptRow(
     receipt: BatchReceipt,
     shops: List<Shop>,
+    scanner: ReceiptScanner,
+    onOpenImage: (String) -> Unit,
     onIncluded: (Boolean) -> Unit,
     onShop: (String?) -> Unit,
     onProposedShop: () -> Unit,
@@ -208,6 +215,14 @@ private fun ReceiptRow(
             }
         }
         ShopMenu(review, shops, onShop, onProposedShop, Modifier.weight(1f))
+        review.image?.let {
+            ReceiptThumbnail(
+                it,
+                scanner,
+                onOpenImage,
+                Modifier.padding(vertical = 4.dp).size(width = 40.dp, height = 56.dp),
+            )
+        }
     }
 }
 

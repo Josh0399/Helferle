@@ -15,6 +15,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.content.FileProvider
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
@@ -44,7 +46,8 @@ class AndroidReceiptScanner(
 
     /**
      * The photo is taken by the system camera app (no camera permission needed) into a file in the cache that is
-     * lent to it through the FileProvider. It is deleted as soon as it has been read, or if none was taken.
+     * lent to it through the FileProvider. It is kept for the preview until [release], or deleted at once if none
+     * was taken. Opening the camera also sweeps up photos left behind by a process that was killed.
      */
     @Composable
     override fun rememberCamera(onTaken: (String?) -> Unit): () -> Unit {
@@ -66,6 +69,7 @@ class AndroidReceiptScanner(
             val name = "receipt-${System.currentTimeMillis()}.jpg"
             val file = photoFile(name)
             file.parentFile?.mkdirs()
+            file.parentFile?.listFiles()?.forEach { it.delete() }
             pending = name
             try {
                 launcher.launch(uriFor(file))
@@ -83,16 +87,17 @@ class AndroidReceiptScanner(
     private val authority: String get() = "${context.packageName}.receipts"
 
     /** Decodes the image upright. A camera stores a photo as the sensor saw it and notes the rotation in EXIF. */
-    private fun decode(uri: Uri): Bitmap {
+    private fun decode(
+        uri: Uri,
+        maxShortSide: Int = MAX_SHORT_SIDE,
+    ): Bitmap {
         val resolver = context.contentResolver
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
         val options = BitmapFactory.Options()
         // Photos from big sensors are halved until they fit; screenshots are narrow and stay as they are.
         options.inSampleSize = 1
-        while (minOf(bounds.outWidth, bounds.outHeight) / options.inSampleSize >
-            MAX_SHORT_SIDE
-        ) {
+        while (minOf(bounds.outWidth, bounds.outHeight) / options.inSampleSize > maxShortSide) {
             options.inSampleSize *= 2
         }
         val bitmap =
@@ -129,12 +134,43 @@ class AndroidReceiptScanner(
      * the small print unreadable (dots for commas, lost prices). So the image is read in tiles and the lines are
      * joined again. Tiles overlap, and every line is taken from the one tile whose core it sits in.
      */
-    override suspend fun readRows(file: String): List<String> {
-        val uri = Uri.parse(file)
-        return try {
-            withContext(Dispatchers.Default) { read(enlargeIfSmall(decode(uri))) }
-        } finally {
-            if (uri.authority == authority) uri.lastPathSegment?.let { photoFile(it).delete() }
+    override suspend fun readRows(file: String): List<String> =
+        withContext(Dispatchers.Default) { read(enlargeIfSmall(decode(Uri.parse(file)))) }
+
+    override suspend fun loadThumbnail(file: String): ImageBitmap? =
+        withContext(Dispatchers.IO) {
+            try {
+                val bitmap = decode(Uri.parse(file), THUMBNAIL_SHORT_SIDE)
+                // Only the top is shown, so the rest of a tall receipt is not kept in memory.
+                val height = minOf(bitmap.height, bitmap.width * 2)
+                val top = Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, height)
+                if (top !== bitmap) bitmap.recycle()
+                top.asImageBitmap()
+            } catch (_: Exception) {
+                null
+            }
+        }
+
+    override suspend fun loadFull(file: String): List<ImageBitmap> =
+        withContext(Dispatchers.IO) {
+            try {
+                val bitmap = decode(Uri.parse(file))
+                if (bitmap.height <= SLICE_HEIGHT) return@withContext listOf(bitmap.asImageBitmap())
+                val slices =
+                    (0 until bitmap.height step SLICE_HEIGHT).map { top ->
+                        val height = minOf(SLICE_HEIGHT, bitmap.height - top)
+                        Bitmap.createBitmap(bitmap, 0, top, bitmap.width, height).asImageBitmap()
+                    }
+                bitmap.recycle()
+                slices
+            } catch (_: Exception) {
+                emptyList()
+            }
+        }
+
+    override fun release(files: List<String>) {
+        files.map(Uri::parse).filter { it.authority == authority }.forEach { uri ->
+            uri.lastPathSegment?.let { photoFile(it).delete() }
         }
     }
 
@@ -182,5 +218,7 @@ private const val PHOTO_DIR = "receipts"
 private const val MAX_SHORT_SIDE = 2400
 private const val MIN_WIDTH = 700
 private const val ENLARGED_WIDTH = 1400
+private const val THUMBNAIL_SHORT_SIDE = 400
+private const val SLICE_HEIGHT = 2048
 private const val TILE_CORE = 1200
 private const val TILE_OVERLAP = 80

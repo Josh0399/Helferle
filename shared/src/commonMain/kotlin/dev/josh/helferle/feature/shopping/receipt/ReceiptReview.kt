@@ -111,6 +111,8 @@ data class ReceiptReview(
     val depositCents: Int,
     val shopId: String?,
     val lines: List<ReviewLine>,
+    /** The picture the receipt was read from, for the preview. It is not stored. */
+    val image: String? = null,
     /** The branch printed on the receipt when no shop of the user has its postal code: it can be created on save. */
     val proposedShop: ShopDraft? = null,
     /** True while the user has chosen the proposed shop. Saving then creates it (or reuses one made in the meantime). */

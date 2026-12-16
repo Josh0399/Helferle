@@ -19,6 +19,8 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
@@ -28,6 +30,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -52,6 +55,9 @@ import dev.josh.helferle.feature.shopping.receipt.LineBucket
 import dev.josh.helferle.feature.shopping.receipt.ReceiptReview
 import dev.josh.helferle.feature.shopping.receipt.ReceiptScanner
 import dev.josh.helferle.feature.shopping.receipt.ReviewLine
+import helferle.shared.generated.resources.Res
+import helferle.shared.generated.resources.ic_close
+import org.jetbrains.compose.resources.painterResource
 
 /**
  * Import prices from a receipt screenshot. The text is read on the device. Nothing is saved before the user has
@@ -69,9 +75,41 @@ fun ReceiptImportScreen(
     val pick = scanner.rememberPicker(viewModel::filesPicked)
     val takePhoto = scanner.rememberCamera { photo -> photo?.let { viewModel.filesPicked(listOf(it)) } }
 
+    // The picture shown fullscreen, and whether "Discard this import?" is being asked.
+    var openImage by remember { mutableStateOf<String?>(null) }
+    var confirmCancel by remember { mutableStateOf(false) }
+
     Scaffold(
         topBar = {
-            TopAppBar(title = { Text("Import receipt") }, navigationIcon = { BackButton(onBack) })
+            val current = state
+            val image = (current as? ReceiptImportState.Review)?.review?.image
+            TopAppBar(
+                title = { Text("Import receipt") },
+                navigationIcon = { BackButton(onBack) },
+                expandedHeight = if (image != null) 104.dp else TopAppBarDefaults.TopAppBarExpandedHeight,
+                actions = {
+                    if (image != null) {
+                        ReceiptThumbnail(
+                            image = image,
+                            scanner = scanner,
+                            onOpen = { openImage = it },
+                            modifier = Modifier.padding(end = 16.dp).size(width = 64.dp, height = 88.dp),
+                        )
+                    }
+                    // A single review has its Cancel next to Save.
+                    val cancel: (() -> Unit)? =
+                        when (current) {
+                            is ReceiptImportState.Batch -> ({ confirmCancel = true })
+                            is ReceiptImportState.Choose, is ReceiptImportState.Reading -> viewModel::cancel
+                            else -> null
+                        }
+                    if (cancel != null) {
+                        IconButton(onClick = cancel) {
+                            Icon(painterResource(Res.drawable.ic_close), contentDescription = "Cancel import")
+                        }
+                    }
+                },
+            )
         },
     ) { innerPadding ->
         Column(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
@@ -108,6 +146,8 @@ fun ReceiptImportScreen(
                     BatchReviewContent(
                         state = current,
                         shops = shops,
+                        scanner = scanner,
+                        onOpenImage = { openImage = it },
                         onIncluded = viewModel::setIncluded,
                         onShop = viewModel::setBatchShop,
                         onProposedShop = viewModel::useProposedBatchShop,
@@ -133,6 +173,7 @@ fun ReceiptImportScreen(
                         onEdit = viewModel::editLine,
                         onSave = viewModel::save,
                         onSkip = viewModel::skip,
+                        onCancel = { confirmCancel = true },
                     )
                 }
 
@@ -145,6 +186,28 @@ fun ReceiptImportScreen(
                 }
             }
         }
+    }
+
+    openImage?.let { image ->
+        ReceiptImageDialog(image = image, scanner = scanner, onDismiss = { openImage = null })
+    }
+    if (confirmCancel) {
+        AlertDialog(
+            onDismissRequest = { confirmCancel = false },
+            title = { Text("Discard this import?") },
+            text = { Text("Receipts that are not saved yet and your changes to them are lost.") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        confirmCancel = false
+                        viewModel.cancel()
+                    },
+                ) {
+                    Text("Discard")
+                }
+            },
+            dismissButton = { TextButton(onClick = { confirmCancel = false }) { Text("Keep reviewing") } },
+        )
     }
 }
 
@@ -199,6 +262,7 @@ private fun ReviewContent(
     onEdit: (index: Int, name: String, unitCents: Int, unit: PriceUnit, group: String, packSize: PackSize?) -> Unit,
     onSave: () -> Unit,
     onSkip: () -> Unit,
+    onCancel: () -> Unit,
 ) {
     var editing by remember { mutableStateOf<Int?>(null) }
     var open by remember { mutableStateOf(setOf(LineBucket.KEEP, LineBucket.TIDY)) }
@@ -270,6 +334,7 @@ private fun ReviewContent(
             modifier = Modifier.fillMaxWidth().padding(16.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            OutlinedButton(onClick = onCancel) { Text("Cancel") }
             if (skippable) OutlinedButton(onClick = onSkip) { Text("Skip") }
             Button(onClick = onSave, enabled = saveCount > 0 && !sorting, modifier = Modifier.weight(1f)) {
                 Text(if (saveCount == 1) "Save 1 price" else "Save $saveCount prices")

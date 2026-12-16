@@ -120,42 +120,54 @@ class ReceiptImportViewModel(
     private var presorted = false
 
     private var sortJob: Job? = null
+    private var readJob: Job? = null
+
+    // The pictures of the running import. They are needed for the previews until it is over.
+    private var picked: List<String> = emptyList()
 
     fun filesPicked(files: List<String>) {
         if (files.isEmpty() || mutableState.value is ReceiptImportState.Reading) return
+        release()
+        picked = files
         mutableState.value = ReceiptImportState.Reading(0, files.size)
-        viewModelScope.launch {
-            val shops = shopping.observeShops().first()
-            val reviews = mutableListOf<ReceiptReview>()
-            var unreadable = 0
-            files.forEachIndexed { index, file ->
-                mutableState.value = ReceiptImportState.Reading(index, files.size)
-                try {
-                    val parsed = parseReceipt(scanner.readRows(file))
-                    if (parsed.lines.isEmpty()) unreadable++ else reviews += buildReview(parsed, shops, today())
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (_: Exception) {
-                    unreadable++
-                }
-            }
-            if (reviews.isEmpty()) {
-                mutableState.value =
-                    ReceiptImportState.Failed(
-                        if (files.size == 1) {
-                            "No products found. Is this a receipt?"
+        readJob =
+            viewModelScope.launch {
+                val shops = shopping.observeShops().first()
+                val reviews = mutableListOf<ReceiptReview>()
+                var unreadable = 0
+                files.forEachIndexed { index, file ->
+                    mutableState.value = ReceiptImportState.Reading(index, files.size)
+                    try {
+                        val parsed = parseReceipt(scanner.readRows(file))
+                        if (parsed.lines.isEmpty()) {
+                            unreadable++
                         } else {
-                            "None of the ${files.size} images could be read as a receipt."
-                        },
-                    )
-                return@launch
+                            reviews += buildReview(parsed, shops, today()).copy(image = file)
+                        }
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        unreadable++
+                    }
+                }
+                if (reviews.isEmpty()) {
+                    release()
+                    mutableState.value =
+                        ReceiptImportState.Failed(
+                            if (files.size == 1) {
+                                "No products found. Is this a receipt?"
+                            } else {
+                                "None of the ${files.size} images could be read as a receipt."
+                            },
+                        )
+                    return@launch
+                }
+                queue = reviews
+                position = 0
+                presorted = false
+                summary = ImportSummary(unreadable = unreadable)
+                if (reviews.size > 1) mutableState.value = ReceiptImportState.Choose(reviews.size) else showCurrent()
             }
-            queue = reviews
-            position = 0
-            presorted = false
-            summary = ImportSummary(unreadable = unreadable)
-            if (reviews.size > 1) mutableState.value = ReceiptImportState.Choose(reviews.size) else showCurrent()
-        }
     }
 
     fun reviewOneByOne() {
@@ -297,7 +309,7 @@ class ReceiptImportViewModel(
             queue = left.map { batch.applied(it.review) }
             position = 0
             presorted = true
-            if (queue.isEmpty()) mutableState.value = ReceiptImportState.Done(summary) else showCurrent()
+            if (queue.isEmpty()) finish() else showCurrent()
         }
     }
 
@@ -310,10 +322,47 @@ class ReceiptImportViewModel(
         viewModelScope.launch { advance() }
     }
 
+    /**
+     * Stops the import. Nothing more is read, sent or saved. Receipts that were already saved one by one stay
+     * saved, so then the summary is shown instead of the start. Does nothing while a receipt is being saved.
+     */
+    fun cancel() {
+        when (mutableState.value) {
+            is ReceiptImportState.Reading,
+            is ReceiptImportState.Choose,
+            is ReceiptImportState.Review,
+            is ReceiptImportState.Batch,
+            -> Unit
+
+            else -> return
+        }
+        val reading = mutableState.value is ReceiptImportState.Reading
+        readJob?.cancel()
+        if (!reading && summary.saved > 0) {
+            sortJob?.cancel()
+            finish()
+        } else {
+            reset()
+        }
+    }
+
     fun reset() {
         sortJob?.cancel()
         queue = emptyList()
+        release()
         mutableState.value = ReceiptImportState.Idle
+    }
+
+    override fun onCleared() = release()
+
+    private fun finish() {
+        release()
+        mutableState.value = ReceiptImportState.Done(summary)
+    }
+
+    private fun release() {
+        if (picked.isNotEmpty()) scanner.release(picked)
+        picked = emptyList()
     }
 
     private suspend fun store(review: ReceiptReview) {
@@ -337,7 +386,7 @@ class ReceiptImportViewModel(
 
     private suspend fun advance() {
         position++
-        if (position < queue.size) showCurrent() else mutableState.value = ReceiptImportState.Done(summary)
+        if (position < queue.size) showCurrent() else finish()
     }
 
     /**

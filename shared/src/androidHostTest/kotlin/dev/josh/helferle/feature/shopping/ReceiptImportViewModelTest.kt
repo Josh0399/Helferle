@@ -1,6 +1,7 @@
 package dev.josh.helferle.feature.shopping
 
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.ImageBitmap
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import dev.josh.helferle.core.database.HelferleDatabase
 import dev.josh.helferle.core.model.IdGenerator
@@ -21,6 +22,7 @@ import dev.josh.helferle.feature.shopping.receipt.TidyResult
 import dev.josh.helferle.feature.shopping.ui.ImportSummary
 import dev.josh.helferle.feature.shopping.ui.ReceiptImportState
 import dev.josh.helferle.feature.shopping.ui.ReceiptImportViewModel
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
@@ -75,15 +77,31 @@ class ReceiptImportViewModelTest {
             "new2" to branch + receipt("12.10.26", "3,34"),
         )
 
+    private val released = mutableListOf<String>()
+
+    // A test can hold reading back by putting an open gate here.
+    private var gate: CompletableDeferred<Unit>? = null
+
     private val scanner =
         object : ReceiptScanner {
+            override suspend fun loadThumbnail(file: String): ImageBitmap? = null
+
+            override suspend fun loadFull(file: String): List<ImageBitmap> = emptyList()
+
+            override fun release(files: List<String>) {
+                released += files
+            }
+
             @Composable
             override fun rememberPicker(onPicked: (List<String>) -> Unit): () -> Unit = { }
 
             @Composable
             override fun rememberCamera(onTaken: (String?) -> Unit): () -> Unit = { }
 
-            override suspend fun readRows(file: String): List<String> = files.getValue(file)
+            override suspend fun readRows(file: String): List<String> {
+                gate?.await()
+                return files.getValue(file)
+            }
         }
 
     private fun viewModel(tidier: ReceiptTidier = NoReceiptTidier) =
@@ -416,6 +434,134 @@ class ReceiptImportViewModelTest {
             assertEquals(LineBucket.DROP, milk.line.bucket)
             assertTrue(milk.line.remembered)
             assertEquals(listOf("Eier"), tidier.asked.map { it.name })
+        }
+
+    @Test
+    fun everyReceiptKeepsItsOwnPictureAlsoWhenTheBatchSortsThemByDate() =
+        runTest {
+            val model = viewModel()
+
+            model.together("b", "a")
+
+            assertEquals(
+                listOf("a", "b"),
+                model
+                    .batch()
+                    .batch.receipts
+                    .map { it.review.image },
+            )
+        }
+
+    @Test
+    fun aReceiptLeftOverFromABatchStillHasItsPicture() =
+        runTest {
+            val model = viewModel()
+            model.together("a", "off")
+
+            model.saveBatch()
+            model.settle()
+
+            assertEquals("off", model.review().review.image)
+        }
+
+    @Test
+    fun picturesAreReleasedWhenTheImportIsOverAndNotBefore() =
+        runTest {
+            val model = viewModel()
+            model.filesPicked(listOf("a", "b"))
+            model.settle()
+            model.reviewOneByOne()
+            model.settle()
+
+            model.save()
+            model.settle()
+            assertEquals(emptyList(), released)
+
+            model.save()
+            model.settle()
+            assertEquals(listOf("a", "b"), released)
+        }
+
+    @Test
+    fun picturesThatCouldNotBeReadAreReleased() =
+        runTest {
+            val model = viewModel()
+
+            model.filesPicked(listOf("bad"))
+            model.settle()
+
+            assertEquals(listOf("bad"), released)
+        }
+
+    @Test
+    fun cancellingAReviewSavesNothingAndTeachesNothing() =
+        runTest {
+            val model = viewModel()
+            model.filesPicked(listOf("a"))
+            model.settle()
+            model.moveLine(0, LineBucket.DROP)
+
+            model.cancel()
+
+            assertEquals(ReceiptImportState.Idle, model.state.value)
+            assertEquals(listOf("a"), released)
+            assertEquals(emptyMap(), shopping.loadReceiptAliases())
+            assertTrue(
+                shopping
+                    .observePriceBook()
+                    .first()
+                    .prices
+                    .isEmpty(),
+            )
+        }
+
+    @Test
+    fun cancellingABatchSavesNothing() =
+        runTest {
+            val model = viewModel()
+            model.together("a", "b")
+
+            model.cancel()
+
+            assertEquals(ReceiptImportState.Idle, model.state.value)
+            assertTrue(
+                shopping
+                    .observePriceBook()
+                    .first()
+                    .prices
+                    .isEmpty(),
+            )
+        }
+
+    @Test
+    fun cancellingAfterAReceiptWasSavedShowsWhatWasSaved() =
+        runTest {
+            val model = viewModel()
+            model.filesPicked(listOf("a", "b"))
+            model.settle()
+            model.reviewOneByOne()
+            model.settle()
+            model.save()
+            model.settle()
+
+            model.cancel()
+
+            assertEquals(ReceiptImportState.Done(ImportSummary(saved = 1, prices = 2)), model.state.value)
+        }
+
+    @Test
+    fun aReadCancelledHalfwayDoesNotComeBack() =
+        runTest {
+            val open = CompletableDeferred<Unit>()
+            gate = open
+            val model = viewModel()
+            model.filesPicked(listOf("a"))
+
+            model.cancel()
+            open.complete(Unit)
+            withContext(Dispatchers.Default) { kotlinx.coroutines.delay(300) }
+
+            assertEquals(ReceiptImportState.Idle, model.state.value)
         }
 
     @Test
