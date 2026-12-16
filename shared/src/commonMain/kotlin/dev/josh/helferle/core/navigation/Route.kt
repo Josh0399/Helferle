@@ -25,6 +25,17 @@ sealed interface Route {
         val listId: String,
     ) : Route
 
+    data object Cookbook : Route
+
+    data class Recipe(
+        val recipeId: String,
+    ) : Route
+
+    /** Null [recipeId]: a new recipe. */
+    data class RecipeEditor(
+        val recipeId: String?,
+    ) : Route
+
     fun encode(): String =
         when (this) {
             Start -> "start"
@@ -36,10 +47,15 @@ sealed interface Route {
             ReceiptImport -> "receipt"
             Products -> "products"
             is ShoppingList -> "$SHOPPING_LIST_PREFIX$listId"
+            Cookbook -> "cookbook"
+            is Recipe -> "$RECIPE_PREFIX$recipeId"
+            is RecipeEditor -> "$RECIPE_EDITOR_PREFIX${recipeId.orEmpty()}"
         }
 
     companion object {
         private const val SHOPPING_LIST_PREFIX = "shopping/"
+        private const val RECIPE_PREFIX = "recipe/"
+        private const val RECIPE_EDITOR_PREFIX = "recipe-edit/"
 
         /** Unknown strings (for example from an older app version) fall back to the start screen. */
         fun decode(value: String): Route =
@@ -74,6 +90,18 @@ sealed interface Route {
 
                 value.startsWith(SHOPPING_LIST_PREFIX) && value.length > SHOPPING_LIST_PREFIX.length -> {
                     ShoppingList(value.removePrefix(SHOPPING_LIST_PREFIX))
+                }
+
+                value == "cookbook" -> {
+                    Cookbook
+                }
+
+                value.startsWith(RECIPE_PREFIX) && value.length > RECIPE_PREFIX.length -> {
+                    Recipe(value.removePrefix(RECIPE_PREFIX))
+                }
+
+                value.startsWith(RECIPE_EDITOR_PREFIX) -> {
+                    RecipeEditor(value.removePrefix(RECIPE_EDITOR_PREFIX).ifEmpty { null })
                 }
 
                 else -> {
