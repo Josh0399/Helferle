@@ -45,8 +45,14 @@ Some prices are very stable (the 3,8 % milk cost 1,35 € on all 17 trips), so a
 - A name is one product. The price sheet shows "Automatic" and "Manual…".
 - Products screen: groups, shops, edit, delete with undo.
 
+## Built on `feature/receipt-batch` (2026-12-16, ADR 0027)
+- Several receipts can be reviewed together; a decision counts per product.
+- Aliases: tidied, renamed and dropped lines are remembered by their printed name.
+- P3, first step: photo of a paper receipt (system camera), same OCR and review. Lidl parser for receipts that
+  total with "zu zahlen", a generic parser for the rest.
+
 ## Later (P3)
-Photo of a paper receipt with the same OCR, parser and review. One small parser per chain.
+Better results on photos: straighten tilted receipts, the Edeka layout with the quantity on its own rows.
 
 ## Not doing
 Any REWE API, certificates or online offer feeds. Claude vision for receipts (cloud, not chosen).
