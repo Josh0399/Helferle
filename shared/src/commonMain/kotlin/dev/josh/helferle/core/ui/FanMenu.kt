@@ -123,13 +123,13 @@ fun FanMenu(
 }
 
 /**
- * Spreads [count] buttons evenly from 90° (straight up) to 150° (up and to the left). The arc stops short of
+ * Spreads [count] buttons evenly from 90° (straight up) to 165° (far to the left). The arc stops short of
  * 180°, so no button lands on the input row next to the menu button. A single button sits in the middle.
  */
 internal fun fanAngleDegrees(
     index: Int,
     count: Int,
-): Double = if (count <= 1) 120.0 else 90.0 + 60.0 * index / (count - 1)
+): Double = if (count <= 1) FAN_START + FAN_SWEEP / 2 else FAN_START + FAN_SWEEP * index / (count - 1)
 
 @Composable
 private fun FanMenuButton(
@@ -156,6 +156,8 @@ private fun FanMenuButton(
     }
 }
 
-private val RADIUS = 168.dp // wide enough that the labels of neighbours stay apart
+private val RADIUS = 200.dp // with four tools, neighbours are about 87 dp apart
+private const val FAN_START = 90.0
+private const val FAN_SWEEP = 75.0
 private const val SCRIM_ALPHA = 0.32f
 private const val OPEN_ROTATION = 45f
