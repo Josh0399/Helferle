@@ -1,0 +1,12 @@
+-- v11 -> v12: receipts (ADR 0025). A receipt is stored once per shop, day and total; its prices point to it.
+CREATE TABLE receipt (
+    id TEXT NOT NULL PRIMARY KEY,
+    shop_id TEXT REFERENCES shop(id),
+    bought_on TEXT NOT NULL,
+    total_cents INTEGER NOT NULL,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    deleted_at INTEGER
+);
+
+ALTER TABLE price ADD COLUMN receipt_id TEXT REFERENCES receipt(id);

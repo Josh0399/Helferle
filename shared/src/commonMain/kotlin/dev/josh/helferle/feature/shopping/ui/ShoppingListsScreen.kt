@@ -67,6 +67,9 @@ fun ShoppingListsScreen(
     viewModel: ShoppingListsViewModel,
     onBack: () -> Unit,
     onOpenList: (String) -> Unit,
+    /** Null where receipts cannot be imported. */
+    onImportReceipt: (() -> Unit)? = null,
+    onOpenProducts: () -> Unit = {},
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -91,6 +94,8 @@ fun ShoppingListsScreen(
         snackbarHostState = snackbarHostState,
         onBack = onBack,
         onOpenList = onOpenList,
+        onImportReceipt = onImportReceipt,
+        onOpenProducts = onOpenProducts,
         // A new list opens right away, so items can be added without an extra tap.
         onAdd = { name -> viewModel.add(name, onCreated = onOpenList) },
         onRename = viewModel::rename,
@@ -107,6 +112,8 @@ private fun ShoppingListsContent(
     snackbarHostState: SnackbarHostState,
     onBack: () -> Unit,
     onOpenList: (String) -> Unit,
+    onImportReceipt: (() -> Unit)?,
+    onOpenProducts: () -> Unit,
     onAdd: (String) -> Unit,
     onRename: (id: String, name: String) -> Unit,
     onDelete: (ShoppingList) -> Unit,
@@ -123,7 +130,11 @@ private fun ShoppingListsContent(
             LargeTopAppBar(
                 title = { Text("Shopping") },
                 navigationIcon = { BackButton(onBack) },
-                actions = { TrashButton(onClick = { showTrash = true }) },
+                actions = {
+                    TextButton(onClick = onOpenProducts) { Text("Products") }
+                    onImportReceipt?.let { TextButton(onClick = it) { Text("Receipt") } }
+                    TrashButton(onClick = { showTrash = true })
+                },
                 scrollBehavior = scrollBehavior,
             )
         },

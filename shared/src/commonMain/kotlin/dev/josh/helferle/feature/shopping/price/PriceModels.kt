@@ -13,7 +13,48 @@ data class Product(
     val createdAt: Long,
     val updatedAt: Long,
     val deletedAt: Long?,
+    /** How much one piece or pack holds, if known. It lets a piece price and a kg or L price convert. */
+    val packSize: PackSize? = null,
 )
+
+/** What a piece or pack of a product holds: 450 g, 330 ml. */
+data class PackSize(
+    val amount: Double,
+    val unit: PackUnit,
+) {
+    /** The amount in kg or litres. */
+    val inBasisUnits: Double get() = amount / GRAMS_PER_KG
+
+    companion object {
+        /** A pack size from user input or the AI. Null unless the amount is a sensible positive number. */
+        fun of(
+            amount: Double?,
+            unit: PackUnit?,
+        ): PackSize? =
+            if (amount != null && unit != null && amount.isFinite() && amount > 0 && amount <= MAX_PACK) {
+                PackSize(amount, unit)
+            } else {
+                null
+            }
+    }
+}
+
+/** The small unit a pack size is given in. [basis] is the price unit it converts to. */
+enum class PackUnit(
+    val code: String,
+    val basis: PriceUnit,
+) {
+    G("g", PriceUnit.KG),
+    ML("ml", PriceUnit.L),
+    ;
+
+    companion object {
+        fun fromCode(code: String?): PackUnit? = entries.firstOrNull { it.code == code }
+    }
+}
+
+private const val GRAMS_PER_KG = 1000.0
+private const val MAX_PACK = 100_000.0
 
 /** What was paid once: [amountCents] for one piece or pack of a product, at a shop (if known), on a day. */
 data class Price(
@@ -28,6 +69,8 @@ data class Price(
     val deletedAt: Long?,
     /** What [amountCents] is for: one piece or pack, one kg or one litre. */
     val unit: PriceUnit = PriceUnit.PIECE,
+    /** The imported receipt this price came from, if any. */
+    val receiptId: String? = null,
 )
 
 /** The unit a price is for. Items in g or ml are converted to kg or L in the background. */

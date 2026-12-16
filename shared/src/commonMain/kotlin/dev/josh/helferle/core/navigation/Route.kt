@@ -17,6 +17,10 @@ sealed interface Route {
 
     data object ShoppingLists : Route
 
+    data object ReceiptImport : Route
+
+    data object Products : Route
+
     data class ShoppingList(
         val listId: String,
     ) : Route
@@ -29,6 +33,8 @@ sealed interface Route {
             ChatHistory -> "chats"
             Workout -> "workout"
             ShoppingLists -> "shopping"
+            ReceiptImport -> "receipt"
+            Products -> "products"
             is ShoppingList -> "$SHOPPING_LIST_PREFIX$listId"
         }
 
@@ -56,6 +62,14 @@ sealed interface Route {
 
                 value == "shopping" -> {
                     ShoppingLists
+                }
+
+                value == "receipt" -> {
+                    ReceiptImport
+                }
+
+                value == "products" -> {
+                    Products
                 }
 
                 value.startsWith(SHOPPING_LIST_PREFIX) && value.length > SHOPPING_LIST_PREFIX.length -> {

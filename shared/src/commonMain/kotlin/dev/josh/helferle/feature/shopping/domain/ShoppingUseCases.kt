@@ -4,9 +4,12 @@ import dev.josh.helferle.core.model.IdGenerator
 import dev.josh.helferle.core.model.Ordered
 import dev.josh.helferle.core.model.TimeProvider
 import dev.josh.helferle.core.model.keysAfterMove
+import dev.josh.helferle.feature.shopping.price.PackSize
 import dev.josh.helferle.feature.shopping.price.PriceBook
 import dev.josh.helferle.feature.shopping.price.PriceSource
 import dev.josh.helferle.feature.shopping.price.PriceUnit
+import dev.josh.helferle.feature.shopping.receipt.ReceiptImportResult
+import dev.josh.helferle.feature.shopping.receipt.ReceiptPriceRow
 import kotlinx.coroutines.flow.Flow
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
@@ -43,7 +46,10 @@ class ShoppingUseCases(
     // Prices (ADR 0024)
     val observePriceBook = ObservePriceBook(repository)
     val addPrice = AddPrice(repository, ids, time)
+    val importReceipt = ImportReceipt(repository, ids, time)
     val deleteProduct = DeleteProduct(repository, time)
+    val restoreProduct = RestoreProduct(repository, time)
+    val updateProduct = UpdateProduct(repository, time)
     val deletePrice = DeletePrice(repository, time)
     val chooseProduct = ChooseProduct(repository, time)
     val setCustomPrice = SetCustomPrice(repository, time)
@@ -234,12 +240,65 @@ class AddPrice(
     }
 }
 
+/**
+ * Stores the prices of a reviewed receipt: one price per row, at [shopId], on [boughtOn]. A receipt with the
+ * same shop, day and total is refused as a duplicate, so importing a screenshot twice changes nothing.
+ * The rows are what the user confirmed on the review screen, never raw OCR output.
+ */
+class ImportReceipt(
+    private val repository: ShoppingRepository,
+    private val ids: IdGenerator,
+    private val time: TimeProvider,
+) {
+    suspend operator fun invoke(
+        shopId: String?,
+        boughtOn: LocalDate,
+        totalCents: Int,
+        rows: List<ReceiptPriceRow>,
+    ): ReceiptImportResult {
+        require(totalCents > 0) { "Total must be greater than 0" }
+        require(rows.isNotEmpty()) { "A receipt needs at least one price" }
+        val cleaned =
+            rows.map {
+                require(it.amountCents > 0) { "Price must be greater than 0" }
+                val name = validName(it.productName)
+                it.copy(productName = name, group = it.group.trim().ifEmpty { name })
+            }
+        if (repository.findReceipt(shopId, boughtOn, totalCents) != null) return ReceiptImportResult.Duplicate
+        repository.insertReceipt(ids.newId(), shopId, boughtOn, totalCents, cleaned, ids::newId, time.nowMillis())
+        return ReceiptImportResult.Imported(cleaned.size)
+    }
+}
+
 /** Soft delete. Its prices stay stored but are ignored while the product is in the trash. */
 class DeleteProduct(
     private val repository: ShoppingRepository,
     private val time: TimeProvider,
 ) {
     suspend operator fun invoke(id: String) = repository.softDeleteProduct(id, time.nowMillis())
+}
+
+class RestoreProduct(
+    private val repository: ShoppingRepository,
+    private val time: TimeProvider,
+) {
+    suspend operator fun invoke(id: String) = repository.restoreProduct(id, time.nowMillis())
+}
+
+/** Renames a product, files it in a group (blank: its own group) and sets or clears its pack size. */
+class UpdateProduct(
+    private val repository: ShoppingRepository,
+    private val time: TimeProvider,
+) {
+    suspend operator fun invoke(
+        id: String,
+        name: String,
+        group: String,
+        packSize: PackSize?,
+    ) {
+        val clean = validName(name)
+        repository.updateProduct(id, clean, group.trim().ifEmpty { clean }, packSize, time.nowMillis())
+    }
 }
 
 class DeletePrice(
@@ -369,7 +428,9 @@ class EmptyShoppingTrash(
 
 // Validation -----------------------------------------------------------------
 
-private fun validName(name: String): String = name.trim().also { require(it.isNotEmpty()) { "Name must not be blank" } }
+// Single spaces, so "Frische  Milch" and "Frische Milch" are the same name (products are found by name).
+private fun validName(name: String): String =
+    cleanName(name).also { require(it.isNotEmpty()) { "Name must not be blank" } }
 
 private val POSTAL_CODE = Regex("\\d{5}")
 

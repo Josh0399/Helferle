@@ -11,12 +11,16 @@ import dev.josh.helferle.feature.shopping.domain.ShoppingUseCases
 import dev.josh.helferle.feature.shopping.price.ListTotal
 import dev.josh.helferle.feature.shopping.price.PriceBook
 import dev.josh.helferle.feature.shopping.price.PriceEstimate
+import dev.josh.helferle.feature.shopping.price.PriceIndex
 import dev.josh.helferle.feature.shopping.price.PriceUnit
 import dev.josh.helferle.feature.shopping.price.estimatePrice
 import dev.josh.helferle.feature.shopping.price.listTotal
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -83,17 +87,21 @@ class ShoppingListViewModel(
     private val shopping: ShoppingUseCases,
     private val listId: String,
 ) : ViewModel() {
+    // The price index is built once per change of the price book, not once per change of the list: tapping + or -
+    // must not cut every product name into words again.
+    private val indexedBook = shopping.observePriceBook().map { book -> book to PriceIndex(book) }
+
     val state: StateFlow<ShoppingListUiState> =
         combine(
             shopping.observeList(listId),
             shopping.observeItems(listId),
             shopping.observeTrash(listId),
             shopping.observeShops(),
-            shopping.observePriceBook(),
-        ) { list, items, trash, shops, book ->
+            indexedBook,
+        ) { list, items, trash, shops, (book, index) ->
             val (checked, open) = items.partition { it.checked }
             val shopId = list?.shop?.id
-            val found = items.associate { it.id to estimatePrice(it, shopId, book) }
+            val found = items.associate { it.id to estimatePrice(it, shopId, index) }
             ShoppingListUiState(
                 list = list,
                 open = open,
@@ -105,7 +113,8 @@ class ShoppingListViewModel(
                 total = listTotal(found.values),
                 loading = false,
             )
-        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), ShoppingListUiState())
+        }.flowOn(Dispatchers.Default) // the estimates are work for a background thread, not the UI thread
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), ShoppingListUiState())
 
     /** Quick add from the input field: name only. Known names are reused (ADR 0018). */
     fun add(name: String) {

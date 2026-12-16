@@ -24,6 +24,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -64,6 +65,8 @@ fun PriceSheet(
     onRemember: (productName: String, group: String, cents: Int, unit: PriceUnit) -> Unit,
     onDismiss: () -> Unit,
 ) {
+    // Two steps: the automatic price, or "Manual…" with the history, a typed price and remembering a price.
+    var manual by remember { mutableStateOf(false) }
     val choices = remember(item, book) { productChoices(item, book) }
     val shopNames = remember(shops) { shops.associate { it.id to it.name } }
     // Prices are per piece, kg or litre. Items in g or ml count as kg or litres, so the user never converts.
@@ -108,53 +111,66 @@ fun PriceSheet(
                 modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp),
             )
 
-            ChoiceRow(
-                title = "Automatic",
-                subtitle = "The product you buy most often",
-                selected = item.productId == null && item.customPriceCents == null,
-                onClick = {
-                    onAutomatic()
-                    onDismiss()
-                },
-            )
-            choices.forEach { choice ->
+            val automatic = item.productId == null && item.customPriceCents == null
+            if (!manual) {
                 ChoiceRow(
-                    title = choice.product.name,
-                    subtitle = historyText(choice, shopNames),
-                    selected = item.customPriceCents == null && item.productId == choice.product.id,
+                    title = "Automatic",
+                    subtitle = "The product you buy most often",
+                    selected = automatic,
                     onClick = {
-                        onChoose(choice.product.id)
+                        onAutomatic()
+                        onDismiss()
+                    },
+                )
+                ChoiceRow(
+                    title = "Manual…",
+                    subtitle = manualSubtitle(item, choices),
+                    selected = !automatic,
+                    onClick = { manual = true },
+                )
+            } else {
+                TextButton(onClick = { manual = false }, modifier = Modifier.padding(horizontal = 12.dp)) {
+                    Text("‹ Back")
+                }
+                choices.forEach { choice ->
+                    ChoiceRow(
+                        title = choice.product.name,
+                        subtitle = historyText(choice, shopNames),
+                        selected = item.customPriceCents == null && item.productId == choice.product.id,
+                        onClick = {
+                            onChoose(choice.product.id)
+                            onDismiss()
+                        },
+                    )
+                }
+
+                HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+                TypePrice(
+                    basis = basis,
+                    initialCents = item.customPriceCents,
+                    onSave = {
+                        onTypePrice(it)
+                        onDismiss()
+                    },
+                )
+
+                HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+                RememberPrice(
+                    initialName = item.name,
+                    initialGroup =
+                        choices
+                            .firstOrNull()
+                            ?.product
+                            ?.group
+                            .orEmpty(),
+                    groups = groups,
+                    basis = basis,
+                    onSave = { name, group, cents, unit ->
+                        onRemember(name, group, cents, unit)
                         onDismiss()
                     },
                 )
             }
-
-            HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
-            TypePrice(
-                basis = basis,
-                initialCents = item.customPriceCents,
-                onSave = {
-                    onTypePrice(it)
-                    onDismiss()
-                },
-            )
-
-            HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
-            RememberPrice(
-                initialName = item.name,
-                initialGroup =
-                    choices
-                        .firstOrNull()
-                        ?.product
-                        ?.group
-                        .orEmpty(),
-                groups = groups,
-                basis = basis,
-                onSave = { name, group, cents, unit ->
-                    onRemember(name, group, cents, unit)
-                    onDismiss()
-                },
-            )
         }
     }
 }
@@ -282,6 +298,17 @@ private fun estimateSummary(estimate: PriceEstimate?): String =
         else -> "About ${formatCents(
             estimate.unitCents,
         )} (${estimate.productName}${if (estimate.otherShop) ", other shop" else ""})"
+    }
+
+/** What the "Manual…" row says: the pinned product or the typed price, or what can be done there. */
+private fun manualSubtitle(
+    item: ShoppingItem,
+    choices: List<ProductChoice>,
+): String =
+    when {
+        item.customPriceCents != null -> "Your price: ${formatCents(item.customPriceCents)}"
+        item.productId != null -> choices.firstOrNull { it.product.id == item.productId }?.product?.name ?: "A product"
+        else -> "Pick a product, type a price or remember one"
     }
 
 /** "1,35 € · Lidl · 2026-12-14 (4 prices)", newest price first. */

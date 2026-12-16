@@ -23,7 +23,7 @@ Order of phases. Each phase is one small, shippable step. Sizes are not estimate
      Nothing leaves the device. Idea and design: `docs/ideas/receipt-prices.md`.
      - P1. Price model: products with a group ("Milch"), prices per shop, the usual product as the estimate,
        the user can pick another product or type a price, a list total. Manual prices first.
-     - P2. Import Lidl Plus receipts (screenshots, on-device OCR) with a review screen.
+     - P2 (built, device test open). Import Lidl Plus receipts (screenshots, on-device OCR) with a review screen. ADR 0025.
      - P3. Photo of a paper receipt, one small parser per chain.
    - Meal planner link: list fills from planned meals. Waits for the cookbook (phase 8).
 8. **Cookbook.** Until then, recipes with estimated calories come from the chat, without saving them.

@@ -43,44 +43,121 @@ data class ListTotal(
  * other shops are a fallback. Nothing known gives null.
  *
  * Units are converted in the background: an item in g counts as kg and an item in ml as litres, so 500 g at
- * 8,00 € per kg is 4,00 €. A price per piece is used once for an item in kg or L (one pack is assumed). A price
- * per kg or L cannot price an item counted in pieces, so it is skipped.
+ * 8,00 € per kg is 4,00 €. A product with a pack size converts between a piece price and a kg or L price in
+ * both directions. Without one, a price per piece is used once for an item in kg or L (one pack is assumed) and
+ * a price per kg or L cannot price an item counted in pieces, so it is skipped.
  */
 fun estimatePrice(
     item: ShoppingItem,
     shopId: String?,
     book: PriceBook,
+): PriceEstimate? = estimatePrice(item, shopId, PriceIndex(book))
+
+/**
+ * The same, for many items: build the [PriceIndex] once per price book and reuse it for every item. Cutting the
+ * product names into word stems is the expensive part, and it does not depend on the item.
+ */
+fun estimatePrice(
+    item: ShoppingItem,
+    shopId: String?,
+    index: PriceIndex,
 ): PriceEstimate? {
     val (basis, amount) = basisOf(item)
     item.customPriceCents?.let {
         return estimate(it, basis, basis, amount, EstimateSource.TYPED, null, otherShop = false)
     }
 
-    val products = book.products.filter { it.deletedAt == null }
-    // Only prices that can price this item: its own unit, or a price per piece.
-    val byProduct =
-        book.prices
-            .filter { it.deletedAt == null && (it.unit == basis || it.unit == PriceUnit.PIECE) }
-            .groupBy { it.productId }
-
-    val chosen = item.productId?.let { id -> products.firstOrNull { it.id == id } }
+    val chosen = item.productId?.let { id -> index.byId[id] }
     val candidates =
         if (chosen != null) {
-            listOf(chosen)
+            // A name is one product: its twins (same name, other group) count with it.
+            index.sameName(chosen)
         } else {
-            matchingProducts(item.name, products)
+            index.matching(item.name)
         }
     if (candidates.isEmpty()) return null
 
+    // Products with one name are one product: their prices go into one pool, with the pack size of any of them.
+    val pools =
+        candidates.groupBy { nameKey(it.name) }.values.map { twins ->
+            val pack = twins.firstNotNullOfOrNull { it.packSize }
+            // Only prices that can price this item: its own unit, a price per piece, or (for a piece item)
+            // a price per kg or L when the pack size says what a piece weighs.
+            val usable =
+                twins.flatMap { index.pricesByProduct[it.id].orEmpty() }.filter {
+                    it.unit == basis || it.unit == PriceUnit.PIECE || (pack != null && it.unit == pack.unit.basis)
+                }
+            Pool(twins.first(), usable, pack)
+        }
     val source = if (chosen != null) EstimateSource.CHOSEN else EstimateSource.USUAL
-    val atShop = candidates.mapNotNull { usualPick(it, byProduct[it.id].orEmpty(), shopId, onlyShop = true) }
-    pickBest(atShop)?.let {
-        return estimate(it.cents, it.unit, basis, amount, source, it.product.name, otherShop = false)
-    }
-    val anywhere = candidates.mapNotNull { usualPick(it, byProduct[it.id].orEmpty(), shopId, onlyShop = false) }
-    return pickBest(anywhere)?.let {
-        estimate(it.cents, it.unit, basis, amount, source, it.product.name, otherShop = shopId != null)
-    }
+    val atShop = pools.mapNotNull { usualPick(it, shopId, onlyShop = true) }
+    pickBest(atShop)?.let { return estimateFrom(it, basis, amount, source, otherShop = false) }
+    val anywhere = pools.mapNotNull { usualPick(it, shopId, onlyShop = false) }
+    return pickBest(anywhere)?.let { estimateFrom(it, basis, amount, source, otherShop = shopId != null) }
+}
+
+/** The prices of one product (all products of a name together) that can price an item, and its pack size. */
+private class Pool(
+    val product: Product,
+    val prices: List<Price>,
+    val pack: PackSize?,
+)
+
+/**
+ * A pick as an estimate for an item counted in [basis]. The pack size converts a piece price to a kg or L price
+ * (2,29 € for 450 g is 5,09 € per kg) and a kg or L price to a piece price. Without a pack size a piece price is
+ * used once, as before. The line is worked out from the exact value, so rounding the unit price cannot add up.
+ */
+private fun estimateFrom(
+    pick: Pick,
+    basis: PriceUnit,
+    amount: Double,
+    source: EstimateSource,
+    otherShop: Boolean,
+): PriceEstimate {
+    val pack = pick.pack
+    val (unit, exact) =
+        when {
+            pick.unit == basis || pack == null -> pick.unit to pick.cents.toDouble()
+            pick.unit == PriceUnit.PIECE && basis == pack.unit.basis -> basis to pick.cents / pack.inBasisUnits
+            basis == PriceUnit.PIECE && pick.unit == pack.unit.basis -> basis to pick.cents * pack.inBasisUnits
+            else -> pick.unit to pick.cents.toDouble()
+        }
+    // A price per piece on a kg or L item (no pack size) is used once; any converted price scales with the amount.
+    val line = if (unit == basis) kotlin.math.round(exact * amount).toInt() else pick.cents
+    return PriceEstimate(kotlin.math.round(exact).toInt(), unit, line, source, pick.product.name, otherShop)
+}
+
+/** A product with its group and name already cut into word stems (see [matchingProducts]). */
+internal class IndexedProduct(
+    val product: Product,
+) {
+    val groupStems: List<String> = stems(product.group)
+    val nameStems: List<String> = stems(product.name)
+}
+
+/**
+ * A price book prepared for many estimates: the active products with their word stems, and the active prices
+ * grouped by product. Build it once per price book (it only changes when a price or product changes).
+ */
+class PriceIndex(
+    book: PriceBook,
+) {
+    internal val indexed: List<IndexedProduct> = book.products.filter { it.deletedAt == null }.map(::IndexedProduct)
+    internal val byId: Map<String, Product> = indexed.associate { it.product.id to it.product }
+    internal val pricesByProduct: Map<String, List<Price>> =
+        book.prices.filter { it.deletedAt == null }.groupBy { it.productId }
+
+    private val byName: Map<String, List<Product>> = indexed.map { it.product }.groupBy { nameKey(it.name) }
+
+    internal fun sameName(product: Product): List<Product> = byName[nameKey(product.name)] ?: listOf(product)
+
+    // The products an item name matches. A name gives the same answer until the book changes, so a tap on + or -
+    // (which only changes an amount) finds it here. Not thread safe: use one index from one coroutine at a time.
+    private val matches = HashMap<String, List<Product>>()
+
+    internal fun matching(itemName: String): List<Product> =
+        matches.getOrPut(itemName.trim().lowercase()) { matchingIndexed(itemName, indexed) }
 }
 
 /** Sums the line prices. Items without an estimate are counted, not guessed. */
@@ -122,21 +199,28 @@ private class Pick(
     val unit: PriceUnit,
     val count: Int,
     val lastBought: kotlinx.datetime.LocalDate,
+    val pack: PackSize?,
 )
 
 private fun usualPick(
-    product: Product,
-    prices: List<Price>,
+    from: Pool,
     shopId: String?,
     onlyShop: Boolean,
 ): Pick? {
-    val pool = if (onlyShop && shopId != null) prices.filter { it.shopId == shopId } else prices
+    val pool = if (onlyShop && shopId != null) from.prices.filter { it.shopId == shopId } else from.prices
     if (pool.isEmpty()) return null
     val newestFirst = pool.sortedWith(compareByDescending<Price> { it.boughtOn }.thenByDescending { it.createdAt })
     // The newest price decides the unit; the median only mixes prices of that unit.
     val unit = newestFirst.first().unit
     val recent = newestFirst.filter { it.unit == unit }.take(RECENT_PRICES)
-    return Pick(product, median(recent.map { it.amountCents }), unit, pool.size, recent.first().boughtOn)
+    return Pick(
+        from.product,
+        median(recent.map { it.amountCents }),
+        unit,
+        pool.size,
+        recent.first().boughtOn,
+        from.pack,
+    )
 }
 
 /** Most bought wins, then the most recently bought, then the name (so the result never flips at random). */
@@ -167,19 +251,27 @@ private fun median(values: List<Int>): Int {
 internal fun matchingProducts(
     itemName: String,
     products: List<Product>,
+): List<Product> = matchingIndexed(itemName, products.map(::IndexedProduct))
+
+internal fun matchingIndexed(
+    itemName: String,
+    products: List<IndexedProduct>,
 ): List<Product> {
     val wanted = words(itemName).map(::stem)
     if (wanted.isEmpty()) return emptyList()
-    val steps: List<(Product) -> Boolean> =
+    val steps: List<(IndexedProduct) -> Boolean> =
         listOf(
-            { fits(wanted, stems(it.group)) },
-            { fits(wanted, stems(it.name)) },
-            { endsWithKnown(wanted, stems(it.group)) },
-            { endsWithKnown(wanted, stems(it.name)) },
-            { closeTo(wanted, stems(it.group)) },
-            { closeTo(wanted, stems(it.name)) },
+            { fits(wanted, it.groupStems) },
+            { fits(wanted, it.nameStems) },
+            { endsWithKnown(wanted, it.groupStems) },
+            { endsWithKnown(wanted, it.nameStems) },
+            { closeTo(wanted, it.groupStems) },
+            { closeTo(wanted, it.nameStems) },
         )
-    return steps.firstNotNullOfOrNull { step -> products.filter(step).ifEmpty { null } }.orEmpty()
+    return steps
+        .firstNotNullOfOrNull { step -> products.filter(step).ifEmpty { null } }
+        .orEmpty()
+        .map { it.product }
 }
 
 private fun stems(text: String): List<String> = words(text).map(::stem)

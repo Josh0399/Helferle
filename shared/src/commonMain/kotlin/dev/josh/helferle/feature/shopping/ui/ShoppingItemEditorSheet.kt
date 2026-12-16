@@ -54,8 +54,14 @@ fun ShoppingItemEditorSheet(
     var unit by remember { mutableStateOf(initial.unit) }
     val quantity = parseQuantity(quantityText)
 
+    // Tapping outside, swiping down or going back saves a valid change; an invalid one is dropped.
+    val dismiss = {
+        val draft = quantity?.let { ShoppingItemDraft(name = name, quantity = it, unit = unit) }
+        if (draft != null && name.isNotBlank() && draft != initial) onSave(draft) else onDismiss()
+    }
+
     ModalBottomSheet(
-        onDismissRequest = onDismiss,
+        onDismissRequest = dismiss,
         sheetState =
             rememberBottomSheetState(
                 initialValue = SheetValue.Hidden,

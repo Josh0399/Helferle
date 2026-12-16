@@ -43,6 +43,7 @@ enum class ShopChain(
     val label: String,
 ) {
     REWE("rewe", "REWE"),
+    LIDL("lidl", "Lidl"),
     OTHER("other", "Other"),
     ;
 

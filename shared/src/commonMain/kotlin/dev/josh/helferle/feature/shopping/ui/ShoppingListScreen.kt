@@ -233,24 +233,30 @@ private fun ShoppingListContent(
                 }
 
                 else -> {
-                    AssistChip(
-                        onClick = { showShops = true },
-                        label = {
-                            Text(
-                                state.list.shop?.label ?: "Add shop",
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        },
-                        modifier = Modifier.padding(horizontal = 16.dp),
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        AssistChip(
+                            onClick = { showShops = true },
+                            label = {
+                                Text(
+                                    state.list.shop?.label ?: "Add shop",
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            },
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                        Spacer(Modifier.weight(1f))
+                        TotalLine(state.total)
+                    }
                     QuickAddField(
                         placeholder = "Add an item",
                         onAdd = onAdd,
                         suggestions = { suggestNames(state.trash, it) },
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
                     )
-                    TotalLine(state.total)
                     if (state.open.isEmpty() && state.checked.isEmpty()) {
                         EmptyState(title = "Nothing to buy", text = "Add your first item above.")
                     } else {
@@ -547,6 +553,7 @@ private fun TotalLine(total: ListTotal) {
     Text(
         text = "Total ≈ ${formatCents(total.cents)}$missing",
         style = MaterialTheme.typography.titleSmall,
-        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+        textAlign = TextAlign.End,
+        modifier = Modifier.padding(start = 8.dp),
     )
 }
