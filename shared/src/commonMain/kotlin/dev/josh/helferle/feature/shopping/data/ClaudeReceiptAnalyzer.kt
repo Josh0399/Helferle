@@ -232,7 +232,7 @@ class ClaudeReceiptAnalyzer(
             LlmFailure.NO_KEY, LlmFailure.UNAUTHORIZED -> "The AI key was not accepted."
             LlmFailure.NETWORK -> "No connection to the AI."
             LlmFailure.RATE_LIMITED, LlmFailure.OVERLOADED -> "The AI is busy."
-            LlmFailure.REFUSED, LlmFailure.OTHER -> "The AI could not read this receipt."
+            else -> "The AI could not read this receipt."
         }
 }
 

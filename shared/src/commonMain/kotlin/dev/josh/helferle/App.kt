@@ -25,6 +25,7 @@ import dev.josh.helferle.feature.assistant.ui.ChatHistoryScreen
 import dev.josh.helferle.feature.assistant.ui.ChatHistoryViewModel
 import dev.josh.helferle.feature.assistant.ui.StartScreen
 import dev.josh.helferle.feature.settings.ui.AiSettingsScreen
+import dev.josh.helferle.feature.shopping.ai.PriceAgentTools
 import dev.josh.helferle.feature.shopping.ai.ShoppingAgentTools
 import dev.josh.helferle.feature.shopping.data.ClaudeReceiptAnalyzer
 import dev.josh.helferle.feature.shopping.data.ClaudeReceiptTidier
@@ -100,6 +101,7 @@ fun App(
         val toolbox =
             remember(todos, shopping, workouts, aiSettings) {
                 val todoTools = TodoAgentTools(todos)
+                val priceTools = PriceAgentTools(shopping)
                 val shoppingTools = ShoppingAgentTools(shopping)
                 val workoutTools = WorkoutAgentTools(workouts)
                 AgentToolbox(
@@ -119,6 +121,13 @@ fun App(
                             handlers = shoppingTools.handlers,
                             instructions = shoppingTools.instructions,
                             allowed = { aiSettings.dataAccess },
+                        ),
+                        AgentModule(
+                            name = "prices",
+                            summary = "what products cost, from past purchases; for budgets and cost estimates",
+                            tools = priceTools.tools,
+                            instructions = priceTools.instructions,
+                            allowed = { aiSettings.dataAccess && aiSettings.priceAccess },
                         ),
                         AgentModule(
                             name = "workout",

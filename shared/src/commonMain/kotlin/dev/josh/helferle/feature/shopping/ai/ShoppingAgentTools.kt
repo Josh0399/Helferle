@@ -34,7 +34,7 @@ import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 
 private const val MAX_LISTED = 100
-private const val MAX_ITEMS_PER_CALL = 20
+private const val MAX_ITEMS_PER_CALL = 50
 
 private const val ADD = "shopping_add_items"
 private const val UPDATE = "shopping_update_item"

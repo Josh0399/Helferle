@@ -17,6 +17,10 @@ class IosAiSettings : AiSettings {
         get() = defaults.boolForKey(DATA_ACCESS)
         set(value) = defaults.setBool(value, forKey = DATA_ACCESS)
 
+    override var priceAccess: Boolean
+        get() = defaults.boolForKey(PRICE_ACCESS)
+        set(value) = defaults.setBool(value, forKey = PRICE_ACCESS)
+
     override var workoutAccess: Boolean
         get() = defaults.boolForKey(WORKOUT_ACCESS)
         set(value) = defaults.setBool(value, forKey = WORKOUT_ACCESS)
@@ -47,6 +51,7 @@ class IosAiSettings : AiSettings {
     private companion object {
         const val ENABLED = "ai_enabled"
         const val DATA_ACCESS = "ai_access_todos_shopping"
+        const val PRICE_ACCESS = "ai_access_prices"
         const val WORKOUT_ACCESS = "ai_access_workouts"
         const val AUTO_MODE = "ai_auto_mode"
         const val API_KEY = "api_key"

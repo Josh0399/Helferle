@@ -13,6 +13,7 @@ import dev.josh.helferle.feature.todo.domain.TodoDraft
 import dev.josh.helferle.feature.todo.domain.TodoUseCases
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -62,6 +63,40 @@ class TodoAgentToolsTest {
 
             handler.undo(action.payload, undoData)
             assertEquals(emptyList(), titles())
+        }
+
+    private fun many(vararg titles: String) =
+        JsonObject(mapOf("todos" to JsonArray(titles.map { input("title" to it, "notes" to "Cook it") })))
+
+    @Test
+    fun severalTodosAreOneChangeWithOneUndo() =
+        runTest {
+            val action = assertIs<ToolOutcome.Action>(call("todo_add_many", many("Porridge", "Bolognese"))).action
+            assertEquals("Add 2 todos: Porridge, Bolognese", action.summary)
+
+            val handler = toolbox.handler(action.type)
+            val undoData = handler.apply(action.payload)
+            assertEquals(setOf("Porridge", "Bolognese"), titles().toSet())
+
+            todos.delete(
+                todos
+                    .observeTodos()
+                    .first()
+                    .first()
+                    .id,
+            )
+            handler.undo(action.payload, undoData)
+            assertEquals(emptyList(), titles())
+        }
+
+    @Test
+    fun severalTodosWithATakenOrRepeatedTitleAreRejected() =
+        runTest {
+            todos.add(TodoDraft("Porridge"))
+
+            assertIs<ToolOutcome.Error>(call("todo_add_many", many("porridge", "Bolognese")))
+            assertIs<ToolOutcome.Error>(call("todo_add_many", many("Soup", "soup")))
+            assertIs<ToolOutcome.Error>(call("todo_add_many", many()))
         }
 
     @Test

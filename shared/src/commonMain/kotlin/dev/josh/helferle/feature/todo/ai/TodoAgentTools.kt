@@ -6,6 +6,7 @@ import dev.josh.helferle.core.ai.ToolOutcome
 import dev.josh.helferle.core.ai.actionHandler
 import dev.josh.helferle.core.ai.agentTool
 import dev.josh.helferle.core.ai.flag
+import dev.josh.helferle.core.ai.objectSchema
 import dev.josh.helferle.core.ai.property
 import dev.josh.helferle.core.ai.proposedAction
 import dev.josh.helferle.core.ai.text
@@ -17,6 +18,7 @@ import dev.josh.helferle.feature.todo.domain.validated
 import kotlinx.coroutines.flow.first
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalTime
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.JsonPrimitive
@@ -24,11 +26,14 @@ import kotlinx.serialization.json.addJsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
+import kotlinx.serialization.json.putJsonObject
 
 private const val MAX_LISTED = 50
 private const val MAX_NOTES = 100
 
 private const val ADD = "todo_add"
+private const val ADD_MANY = "todo_add_many"
+private const val MAX_ADDED = 30
 private const val UPDATE = "todo_update"
 private const val COMPLETE = "todo_complete"
 private const val DELETE = "todo_delete"
@@ -39,14 +44,25 @@ class TodoAgentTools(
     private val todos: TodoUseCases,
 ) {
     val tools: List<AgentTool> =
-        listOf(listTool(), addTool(), updateTool(), completeTool(), deleteTool(), trashTool(), restoreTool())
+        listOf(
+            listTool(),
+            addTool(),
+            addManyTool(),
+            updateTool(),
+            completeTool(),
+            deleteTool(),
+            trashTool(),
+            restoreTool(),
+        )
 
     val handlers: List<ActionHandler> =
-        listOf(addHandler(), updateHandler(), completeHandler(), deleteHandler(), restoreHandler())
+        listOf(addHandler(), addManyHandler(), updateHandler(), completeHandler(), deleteHandler(), restoreHandler())
 
     val instructions =
         "Todos: to change an existing todo, for example to give it a date, use todo_update and never " +
-            "add it again. Deleted todos are in the trash and can be restored."
+            "add it again. Deleted todos are in the trash and can be restored. Several new todos, such as one " +
+            "per recipe, go into a single todo_add_many call. A recipe todo has the dish as its title and in the " +
+            "notes the ingredients with amounts and a few short numbered steps."
 
     private suspend fun all(): List<TodoItem> = todos.observeTodos().first()
 
@@ -93,7 +109,7 @@ class TodoAgentTools(
         agentTool(
             name = ADD,
             description =
-                "Adds one new todo. For several todos, call it once each. Do not use it to change a todo " +
+                "Adds one new todo. For several todos, use todo_add_many. Do not use it to change a todo " +
                     "that already exists; use todo_update for that.",
             required = listOf("title"),
             properties = {
@@ -111,6 +127,56 @@ class TodoAgentTools(
             }
             val draft = draft(input, base = TodoDraft(title = ""))
             proposedAction(ADD, input, "Add todo \"${draft.title}\"${dueText(draft)}")
+        }
+
+    // One change for all of them, so a week of recipes is one card with one Undo and fits the limit of changes.
+    private fun addManyTool() =
+        agentTool(
+            name = ADD_MANY,
+            description = "Adds several new todos at once, at most $MAX_ADDED. Use it whenever there is more than one.",
+            required = listOf("todos"),
+            strict = false,
+            properties = {
+                putJsonObject("todos") {
+                    put("type", "array")
+                    put(
+                        "items",
+                        objectSchema(required = listOf("title")) {
+                            property("title", "string", "Short title.")
+                            draftProperties()
+                        },
+                    )
+                }
+            },
+        ) { input ->
+            val drafts = drafts(input)
+            if (drafts.isEmpty() || drafts.size > MAX_ADDED) {
+                return@agentTool ToolOutcome.Error("Give between 1 and $MAX_ADDED todos")
+            }
+            val open = all().filterNot { it.completed }.map { it.title.lowercase() }
+            val titles = drafts.map { it.title.lowercase() }
+            val taken = drafts.filter { it.title.lowercase() in open }.map { it.title }
+            if (taken.isNotEmpty()) {
+                return@agentTool ToolOutcome.Error(
+                    "Nothing added. Open todos with these titles already exist: ${taken.joinToString(", ")}. " +
+                        "Leave them out or use other titles.",
+                )
+            }
+            if (titles.distinct().size != titles.size) {
+                return@agentTool ToolOutcome.Error("Nothing added. A title is in the call twice.")
+            }
+            val names = drafts.joinToString(", ") { it.title }
+            proposedAction(
+                ADD_MANY,
+                input,
+                if (drafts.size ==
+                    1
+                ) {
+                    "Add todo \"$names\""
+                } else {
+                    "Add ${drafts.size} todos: $names"
+                },
+            )
         }
 
     private fun updateTool() =
@@ -192,6 +258,21 @@ class TodoAgentTools(
                 buildJsonObject { put("id", id) }
             },
             undo = { _, undoData -> todos.delete(undoData.text("id")!!) },
+        )
+
+    private fun addManyHandler() =
+        actionHandler(
+            type = ADD_MANY,
+            apply = { payload ->
+                val ids = drafts(payload).map { todos.add(it) }
+                buildJsonObject { putJsonArray("ids") { ids.forEach { add(JsonPrimitive(it)) } } }
+            },
+            undo = { _, undoData ->
+                val ids = (undoData["ids"] as JsonArray).map { (it as JsonPrimitive).content }
+                // Only those that are still there: the user may have deleted some of them already.
+                val present = all().map { it.id }.toSet()
+                ids.filter { it in present }.forEach { todos.delete(it) }
+            },
         )
 
     private fun updateHandler() =
@@ -280,6 +361,9 @@ private fun draft(
         priority = TodoPriority.entries.firstOrNull { it.name.equals(priority, ignoreCase = true) } ?: base.priority,
     ).validated()
 }
+
+private fun drafts(input: JsonObject): List<TodoDraft> =
+    (input["todos"] as? JsonArray).orEmpty().map { draft(it as JsonObject, base = TodoDraft(title = "")) }
 
 private fun draftJson(draft: TodoDraft): JsonObject =
     buildJsonObject {

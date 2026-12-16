@@ -53,6 +53,11 @@ private const val ACCESS_NOTICE =
         "What it reads to answer you, such as titles, notes, due dates and items, is sent to " +
         "Anthropic (Claude)."
 
+private const val PRICE_NOTICE =
+    "The AI can read the products you have bought, what you paid for them, when and at which shop, to estimate " +
+        "what a list costs or make one for a budget. It cannot change prices. What it reads to answer you is sent " +
+        "to Anthropic (Claude)."
+
 private const val WORKOUT_NOTICE =
     "The AI can read your workouts and training notes, but not change them. What it reads to answer " +
         "you, such as exercises, weights, dates and note texts, is sent to Anthropic (Claude)."
@@ -76,6 +81,8 @@ fun AiSettingsScreen(
     var dataAccess by remember { mutableStateOf(settings.dataAccess) }
     var autoMode by remember { mutableStateOf(settings.autoMode) }
     var askForAccess by remember { mutableStateOf(false) }
+    var priceAccess by remember { mutableStateOf(settings.priceAccess) }
+    var askForPrices by remember { mutableStateOf(false) }
     var workoutAccess by remember { mutableStateOf(settings.workoutAccess) }
     var askForWorkouts by remember { mutableStateOf(false) }
     var maxActions by remember { mutableStateOf(settings.maxActions) }
@@ -89,11 +96,17 @@ fun AiSettingsScreen(
         autoMode = value
     }
 
+    fun setPriceAccess(value: Boolean) {
+        settings.priceAccess = value
+        priceAccess = value
+    }
+
     // Changing a level switches off what depends on it, so nothing comes back unnoticed.
     fun setDataAccess(value: Boolean) {
         settings.dataAccess = value
         dataAccess = value
         setAutoMode(false)
+        setPriceAccess(false)
     }
 
     fun setWorkoutAccess(value: Boolean) {
@@ -140,6 +153,12 @@ fun AiSettingsScreen(
                 checked = dataAccess,
                 enabled = enabled,
                 onChange = { if (it) askForAccess = true else setDataAccess(false) },
+            )
+            SettingSwitch(
+                title = "Access to prices",
+                checked = priceAccess,
+                enabled = dataAccess,
+                onChange = { if (it) askForPrices = true else setPriceAccess(false) },
             )
             SettingSwitch(
                 title = "Access to workouts",
@@ -223,6 +242,21 @@ fun AiSettingsScreen(
                 }) { Text("Turn on") }
             },
             dismissButton = { TextButton(onClick = { askToEnable = false }) { Text("Cancel") } },
+        )
+    }
+
+    if (askForPrices) {
+        AlertDialog(
+            onDismissRequest = { askForPrices = false },
+            title = { Text("Allow access to your prices?") },
+            text = { Text(PRICE_NOTICE) },
+            confirmButton = {
+                TextButton(onClick = {
+                    setPriceAccess(true)
+                    askForPrices = false
+                }) { Text("Allow") }
+            },
+            dismissButton = { TextButton(onClick = { askForPrices = false }) { Text("Cancel") } },
         )
     }
 
