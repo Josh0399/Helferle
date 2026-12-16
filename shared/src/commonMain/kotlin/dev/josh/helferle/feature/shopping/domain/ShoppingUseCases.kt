@@ -8,6 +8,8 @@ import dev.josh.helferle.feature.shopping.price.PackSize
 import dev.josh.helferle.feature.shopping.price.PriceBook
 import dev.josh.helferle.feature.shopping.price.PriceSource
 import dev.josh.helferle.feature.shopping.price.PriceUnit
+import dev.josh.helferle.feature.shopping.receipt.AliasChanges
+import dev.josh.helferle.feature.shopping.receipt.ReceiptAlias
 import dev.josh.helferle.feature.shopping.receipt.ReceiptImportResult
 import dev.josh.helferle.feature.shopping.receipt.ReceiptPriceRow
 import kotlinx.coroutines.flow.Flow
@@ -47,6 +49,7 @@ class ShoppingUseCases(
     val observePriceBook = ObservePriceBook(repository)
     val addPrice = AddPrice(repository, ids, time)
     val importReceipt = ImportReceipt(repository, ids, time)
+    val loadReceiptAliases = LoadReceiptAliases(repository)
     val deleteProduct = DeleteProduct(repository, time)
     val restoreProduct = RestoreProduct(repository, time)
     val updateProduct = UpdateProduct(repository, time)
@@ -240,6 +243,16 @@ class AddPrice(
     }
 }
 
+/** How the user filed printed receipt names before, by [ReceiptAlias.printedName]. */
+class LoadReceiptAliases(
+    private val repository: ShoppingRepository,
+) {
+    suspend operator fun invoke(): Map<String, ReceiptAlias> =
+        repository.loadReceiptAliases().associateBy {
+            it.printedName
+        }
+}
+
 /**
  * Stores the prices of a reviewed receipt: one price per row, at [shopId], on [boughtOn]. A receipt with the
  * same shop, day and total is refused as a duplicate, so importing a screenshot twice changes nothing.
@@ -255,6 +268,7 @@ class ImportReceipt(
         boughtOn: LocalDate,
         totalCents: Int,
         rows: List<ReceiptPriceRow>,
+        aliases: AliasChanges = AliasChanges(),
     ): ReceiptImportResult {
         require(totalCents > 0) { "Total must be greater than 0" }
         require(rows.isNotEmpty()) { "A receipt needs at least one price" }
@@ -265,7 +279,16 @@ class ImportReceipt(
                 it.copy(productName = name, group = it.group.trim().ifEmpty { name })
             }
         if (repository.findReceipt(shopId, boughtOn, totalCents) != null) return ReceiptImportResult.Duplicate
-        repository.insertReceipt(ids.newId(), shopId, boughtOn, totalCents, cleaned, ids::newId, time.nowMillis())
+        repository.insertReceipt(
+            ids.newId(),
+            shopId,
+            boughtOn,
+            totalCents,
+            cleaned,
+            ids::newId,
+            time.nowMillis(),
+            aliases,
+        )
         return ReceiptImportResult.Imported(cleaned.size)
     }
 }

@@ -10,6 +10,7 @@ import dev.josh.helferle.feature.shopping.domain.ShopDraft
 import dev.josh.helferle.feature.shopping.domain.ShoppingUseCases
 import dev.josh.helferle.feature.shopping.price.PackSize
 import dev.josh.helferle.feature.shopping.price.PackUnit
+import dev.josh.helferle.feature.shopping.price.PriceUnit
 import dev.josh.helferle.feature.shopping.receipt.LineBucket
 import dev.josh.helferle.feature.shopping.receipt.NoReceiptTidier
 import dev.josh.helferle.feature.shopping.receipt.ReceiptScanner
@@ -306,6 +307,112 @@ class ReceiptImportViewModelTest {
                     .filter { it.bucket == LineBucket.DROP }
                     .map { it.name },
             )
+        }
+
+    private suspend fun importOnce(
+        file: String,
+        tidier: ReceiptTidier = NoReceiptTidier,
+        change: ReceiptImportViewModel.() -> Unit = {},
+    ) {
+        val model = viewModel(tidier)
+        model.filesPicked(listOf(file))
+        model.settle()
+        model.change()
+        model.save()
+        model.settle()
+    }
+
+    @Test
+    fun aConfirmedTidyIsAppliedToTheNextReceiptAndNotSentToTheAi() =
+        runTest {
+            importOnce(
+                "a",
+                FakeTidier { TidyResult.Sorted(listOf(TidyProposal(0, LineBucket.TIDY, "Vollmilch", "Milch"))) },
+            )
+            val tidier = FakeTidier { TidyResult.Sorted(listOf(TidyProposal(0, LineBucket.DROP))) }
+            val model = viewModel(tidier)
+
+            model.filesPicked(listOf("b"))
+            model.settle()
+
+            val lines = model.review().review.lines
+            assertEquals("Vollmilch", lines[0].savedName)
+            assertTrue(lines[0].remembered)
+            assertEquals(listOf("Eier"), tidier.asked.map { it.name })
+            // Index 0 of what was sent is the second line of the receipt.
+            assertEquals(LineBucket.DROP, lines[1].bucket)
+        }
+
+    @Test
+    fun aRenamedLineIsRememberedWithAiOff() =
+        runTest {
+            importOnce("a") { editLine(1, "Eier Freiland", 199, PriceUnit.PIECE) }
+            val model = viewModel()
+
+            model.filesPicked(listOf("b"))
+            model.settle()
+
+            assertEquals(
+                listOf("Milch", "Eier Freiland"),
+                model
+                    .review()
+                    .review.lines
+                    .map { it.savedName },
+            )
+        }
+
+    @Test
+    fun aRememberedDropTakenBackIsForgotten() =
+        runTest {
+            importOnce("a") { moveLine(1, LineBucket.DROP) }
+            importOnce("b") {
+                assertEquals(LineBucket.DROP, review().review.lines[1].bucket)
+                moveLine(1, LineBucket.KEEP)
+            }
+
+            assertEquals(emptyMap(), shopping.loadReceiptAliases())
+        }
+
+    @Test
+    fun nothingIsRememberedFromASkippedReceipt() =
+        runTest {
+            val model = viewModel()
+            model.filesPicked(listOf("a", "b"))
+            model.settle()
+            model.reviewOneByOne()
+            model.settle()
+
+            model.moveLine(1, LineBucket.DROP)
+            model.skip()
+            model.settle()
+
+            assertEquals(emptyMap(), shopping.loadReceiptAliases())
+            assertEquals(
+                LineBucket.KEEP,
+                model
+                    .review()
+                    .review.lines[1]
+                    .bucket,
+            )
+        }
+
+    @Test
+    fun aBatchAppliesWhatIsRememberedAndOnlyAsksAboutTheRest() =
+        runTest {
+            importOnce("a") { moveLine(0, LineBucket.DROP) }
+            val tidier = FakeTidier { TidyResult.Off }
+            val model = viewModel(tidier)
+
+            model.together("a", "b")
+
+            val milk =
+                model
+                    .batch()
+                    .batch.lines
+                    .single { it.line.printed == "Milch" }
+            assertEquals(LineBucket.DROP, milk.line.bucket)
+            assertTrue(milk.line.remembered)
+            assertEquals(listOf("Eier"), tidier.asked.map { it.name })
         }
 
     @Test

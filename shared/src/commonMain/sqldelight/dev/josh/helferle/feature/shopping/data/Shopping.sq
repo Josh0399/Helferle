@@ -35,6 +35,23 @@ CREATE TABLE receipt (
     deleted_at INTEGER
 );
 
+-- How the user filed a printed receipt name: tidied (name, group, pack) or dropped (ADR 0027).
+-- printed_name is stored lowercased by the app, because SQLite's lower() only knows ASCII.
+CREATE TABLE receipt_alias (
+    id TEXT NOT NULL PRIMARY KEY,
+    printed_name TEXT NOT NULL,
+    bucket TEXT NOT NULL,
+    name TEXT NOT NULL DEFAULT '',
+    group_name TEXT NOT NULL DEFAULT '',
+    pack_amount REAL,
+    pack_unit TEXT,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    deleted_at INTEGER
+);
+
+CREATE UNIQUE INDEX receipt_alias_printed_name ON receipt_alias(printed_name) WHERE deleted_at IS NULL;
+
 CREATE TABLE price (
     id TEXT NOT NULL PRIMARY KEY,
     product_id TEXT NOT NULL REFERENCES product(id),
@@ -262,6 +279,18 @@ LIMIT 1;
 
 insertReceipt:
 INSERT INTO receipt (id, shop_id, bought_on, total_cents, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?);
+
+selectReceiptAliases:
+SELECT * FROM receipt_alias WHERE deleted_at IS NULL;
+
+-- No UPSERT on Android 8 (SQLite 3.18): a new decision soft deletes the old row and inserts another.
+softDeleteReceiptAlias:
+UPDATE receipt_alias SET deleted_at = :now, updated_at = :now
+WHERE printed_name = :printed_name AND deleted_at IS NULL;
+
+insertReceiptAlias:
+INSERT INTO receipt_alias (id, printed_name, bucket, name, group_name, pack_amount, pack_unit, created_at, updated_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 softDeleteProduct:
 UPDATE product SET deleted_at = ?, updated_at = ? WHERE id = ?;

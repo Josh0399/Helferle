@@ -19,7 +19,11 @@ import dev.josh.helferle.feature.shopping.price.PriceBook
 import dev.josh.helferle.feature.shopping.price.PriceSource
 import dev.josh.helferle.feature.shopping.price.PriceUnit
 import dev.josh.helferle.feature.shopping.price.Product
+import dev.josh.helferle.feature.shopping.receipt.AliasChanges
+import dev.josh.helferle.feature.shopping.receipt.LineBucket
+import dev.josh.helferle.feature.shopping.receipt.ReceiptAlias
 import dev.josh.helferle.feature.shopping.receipt.ReceiptPriceRow
+import dev.josh.helferle.feature.shopping.receipt.Tidy
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
@@ -163,6 +167,17 @@ class SqlDelightShoppingRepository(
             queries.selectReceiptId(shopId, boughtOn.toString(), totalCents.toLong()).executeAsOneOrNull()
         }
 
+    override suspend fun loadReceiptAliases(): List<ReceiptAlias> =
+        withContext(dispatcher) {
+            queries.selectReceiptAliases().executeAsList().mapNotNull { row ->
+                // A bucket this version does not know is ignored: the line then stays as printed.
+                val bucket = LineBucket.entries.firstOrNull { it.name == row.bucket } ?: return@mapNotNull null
+                val tidy =
+                    Tidy(row.name, row.group_name, PackSize.of(row.pack_amount, PackUnit.fromCode(row.pack_unit)))
+                ReceiptAlias(row.printed_name, bucket, tidy.takeIf { bucket == LineBucket.TIDY })
+            }
+        }
+
     override suspend fun insertReceipt(
         receiptId: String,
         shopId: String?,
@@ -171,6 +186,7 @@ class SqlDelightShoppingRepository(
         rows: List<ReceiptPriceRow>,
         newId: () -> String,
         now: Long,
+        aliases: AliasChanges,
     ) = write {
         // One transaction: a receipt is stored with all its prices or not at all.
         queries.transaction {
@@ -189,6 +205,24 @@ class SqlDelightShoppingRepository(
                     receiptId,
                     now,
                     row.packSize,
+                )
+            }
+            aliases.forget.forEach { queries.softDeleteReceiptAlias(now, it) }
+            aliases.remember.forEach { alias ->
+                queries.softDeleteReceiptAlias(now, alias.printedName)
+                queries.insertReceiptAlias(
+                    newId(),
+                    alias.printedName,
+                    alias.bucket.name,
+                    alias.tidy?.name.orEmpty(),
+                    alias.tidy?.group.orEmpty(),
+                    alias.tidy?.packSize?.amount,
+                    alias.tidy
+                        ?.packSize
+                        ?.unit
+                        ?.code,
+                    now,
+                    now,
                 )
             }
         }

@@ -1,0 +1,15 @@
+-- v13 -> v14: remembered decisions for printed receipt names (ADR 0027).
+CREATE TABLE receipt_alias (
+    id TEXT NOT NULL PRIMARY KEY,
+    printed_name TEXT NOT NULL,
+    bucket TEXT NOT NULL,
+    name TEXT NOT NULL DEFAULT '',
+    group_name TEXT NOT NULL DEFAULT '',
+    pack_amount REAL,
+    pack_unit TEXT,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    deleted_at INTEGER
+);
+
+CREATE UNIQUE INDEX receipt_alias_printed_name ON receipt_alias(printed_name) WHERE deleted_at IS NULL;

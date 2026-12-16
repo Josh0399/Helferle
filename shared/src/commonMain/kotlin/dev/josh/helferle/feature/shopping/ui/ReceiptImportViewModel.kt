@@ -19,7 +19,9 @@ import dev.josh.helferle.feature.shopping.receipt.Tidy
 import dev.josh.helferle.feature.shopping.receipt.TidyInput
 import dev.josh.helferle.feature.shopping.receipt.TidyProposal
 import dev.josh.helferle.feature.shopping.receipt.TidyResult
+import dev.josh.helferle.feature.shopping.receipt.aliasKey
 import dev.josh.helferle.feature.shopping.receipt.buildReview
+import dev.josh.helferle.feature.shopping.receipt.key
 import dev.josh.helferle.feature.shopping.receipt.parseLidlReceipt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -320,7 +322,9 @@ class ReceiptImportViewModel(
             summary = summary.copy(skipped = summary.skipped + 1)
             return
         }
-        when (val result = shopping.importReceipt(shopIdFor(review), review.boughtOn, review.totalCents, rows)) {
+        val result =
+            shopping.importReceipt(shopIdFor(review), review.boughtOn, review.totalCents, rows, review.aliasChanges())
+        when (result) {
             is ReceiptImportResult.Imported -> {
                 summary = summary.copy(saved = summary.saved + 1, prices = summary.prices + result.prices)
             }
@@ -354,7 +358,9 @@ class ReceiptImportViewModel(
     }
 
     private suspend fun showCurrent() {
-        val review = queue[position].withShopMadeSince(shopping.observeShops().first())
+        val withShop = queue[position].withShopMadeSince(shopping.observeShops().first())
+        // Read now and not with the files: the receipt before this one may just have taught something.
+        val review = if (presorted) withShop else withShop.copy(lines = remembered(withShop.lines))
         mutableState.value =
             ReceiptImportState.Review(
                 review,
@@ -364,6 +370,19 @@ class ReceiptImportViewModel(
                 skippable = queue.size > 1 || presorted,
             )
         if (!presorted) startSorting(position, review)
+    }
+
+    /** Files the lines whose printed name the user has filed before. A failure just leaves them as printed. */
+    private suspend fun remembered(lines: List<ReviewLine>): List<ReviewLine> {
+        val aliases =
+            try {
+                shopping.loadReceiptAliases()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                return lines
+            }
+        return lines.map { line -> aliases[aliasKey(line.printed)]?.let(line::remembering) ?: line }
     }
 
     /**
@@ -377,7 +396,10 @@ class ReceiptImportViewModel(
         sortJob?.cancel()
         sortJob =
             viewModelScope.launch {
-                val (proposals, note) = askTidier(review.lines)
+                // Remembered lines are already filed, so they are not sent.
+                val open = review.lines.withIndex().filter { !it.value.remembered }
+                val (answers, note) = askTidier(open.map { it.value })
+                val proposals = answers.mapKeys { open[it.key].index }
                 val current = mutableState.value as? ReceiptImportState.Review ?: return@launch
                 if (position != forPosition) return@launch
                 val lines = current.review.lines.mapIndexed { i, line -> proposals[i]?.let(line::proposed) ?: line }
@@ -391,7 +413,16 @@ class ReceiptImportViewModel(
         sortJob?.cancel()
         sortJob =
             viewModelScope.launch {
-                val keys = batch.decisions.keys.toList()
+                val filed = remembered(batch.decisions.values.toList()).associateBy { it.key }
+                val before = mutableState.value as? ReceiptImportState.Batch ?: return@launch
+                mutableState.value =
+                    before.copy(
+                        batch =
+                            filed.entries.fold(before.batch) { acc, (key, line) ->
+                                acc.deciding(key) { if (line.remembered && it.untouched) line else it }
+                            },
+                    )
+                val keys = filed.filterValues { !it.remembered }.keys.toList()
                 val (proposals, note) = askTidier(keys.map(batch.decisions::getValue))
                 val current = mutableState.value as? ReceiptImportState.Batch ?: return@launch
                 val sorted =
@@ -419,7 +450,7 @@ class ReceiptImportViewModel(
                     .map { it.group }
                     .distinct()
             for (chunk in lines.withIndex().chunked(LINES_PER_REQUEST)) {
-                val input = chunk.mapIndexed { i, (_, l) -> TidyInput(i, l.name, l.unit, l.unitCents) }
+                val input = chunk.mapIndexed { i, (_, l) -> TidyInput(i, l.printed, l.unit, l.unitCents) }
                 when (val result = tidier.sort(input, groups)) {
                     is TidyResult.Sorted -> {
                         result.proposals.forEach { proposal ->

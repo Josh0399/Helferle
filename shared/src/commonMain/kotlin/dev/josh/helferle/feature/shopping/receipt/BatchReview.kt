@@ -8,7 +8,7 @@ data class LineKey(
     val unit: PriceUnit,
 )
 
-val ReviewLine.key: LineKey get() = LineKey(name.trim().lowercase(), unit)
+val ReviewLine.key: LineKey get() = LineKey(aliasKey(printed), unit)
 
 /** One receipt of a batch. Only [included] receipts are saved with the batch. */
 data class BatchReceipt(
@@ -56,7 +56,12 @@ data class BatchReview(
             lines =
                 review.lines.map { line ->
                     val decision = decisions.getValue(line.key)
-                    line.copy(name = decision.name, bucket = decision.bucket, tidy = decision.tidy)
+                    line.copy(
+                        name = decision.name,
+                        bucket = decision.bucket,
+                        tidy = decision.tidy,
+                        remembered = decision.remembered,
+                    )
                 },
         )
 
@@ -82,7 +87,7 @@ data class BatchReview(
                 receipts = sorted.map { BatchReceipt(it, included = it.balanced && it.dateFound) },
                 decisions =
                     sorted.flatMap { it.lines }.groupBy { it.key }.mapValues { (_, seen) ->
-                        seen.last().copy(name = seen.first().name)
+                        seen.last().copy(name = seen.first().name, printed = seen.first().printed)
                     },
             )
         }

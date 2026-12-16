@@ -396,15 +396,12 @@ internal fun LineRow(
         headlineContent = { Text(tidy?.name ?: line.name, maxLines = 2, overflow = TextOverflow.Ellipsis) },
         supportingContent = {
             val detail =
-                if (tidy != null) {
-                    listOfNotNull(
-                        "was: ${line.name}",
-                        tidy.group.takeIf { it.isNotBlank() }?.let { "group $it" },
-                        tidy.packSize?.let { "${formatAmount(it.amount)} ${it.unit.code}" },
-                    ).joinToString(" · ")
-                } else {
-                    null
-                }
+                listOfNotNull(
+                    "remembered".takeIf { line.remembered },
+                    tidy?.let { "was: ${line.printed}" },
+                    tidy?.group?.takeIf { it.isNotBlank() }?.let { "group $it" },
+                    tidy?.packSize?.let { "${formatAmount(it.amount)} ${it.unit.code}" },
+                ).joinToString(" · ").ifEmpty { null }
             if (detail != null) Text(detail, maxLines = 2, overflow = TextOverflow.Ellipsis)
         },
         trailingContent = {

@@ -4,6 +4,8 @@ import dev.josh.helferle.feature.shopping.price.PackSize
 import dev.josh.helferle.feature.shopping.price.PriceBook
 import dev.josh.helferle.feature.shopping.price.PriceSource
 import dev.josh.helferle.feature.shopping.price.PriceUnit
+import dev.josh.helferle.feature.shopping.receipt.AliasChanges
+import dev.josh.helferle.feature.shopping.receipt.ReceiptAlias
 import dev.josh.helferle.feature.shopping.receipt.ReceiptPriceRow
 import kotlinx.coroutines.flow.Flow
 import kotlinx.datetime.LocalDate
@@ -97,7 +99,10 @@ interface ShoppingRepository {
         totalCents: Int,
     ): String?
 
-    /** Stores a receipt and all its prices in one transaction. Products are reused by name and group. */
+    /** The remembered decisions for printed receipt names. */
+    suspend fun loadReceiptAliases(): List<ReceiptAlias>
+
+    /** Stores a receipt, all its prices and what it teaches in one transaction. Products are reused by name. */
     suspend fun insertReceipt(
         receiptId: String,
         shopId: String?,
@@ -106,6 +111,7 @@ interface ShoppingRepository {
         rows: List<ReceiptPriceRow>,
         newId: () -> String,
         now: Long,
+        aliases: AliasChanges = AliasChanges(),
     )
 
     suspend fun softDeleteProduct(

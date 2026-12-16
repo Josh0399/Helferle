@@ -26,6 +26,10 @@ data class ReviewLine(
     val netCents: Int,
     val bucket: LineBucket = LineBucket.KEEP,
     val tidy: Tidy? = null,
+    /** The name as read from the receipt. It stays when [name] is edited, because aliases are found by it. */
+    val printed: String = name,
+    /** True when the line was filed by a decision remembered from an earlier receipt. */
+    val remembered: Boolean = false,
 ) {
     /** A line the AI has not touched: still where the parser put it. */
     val untouched: Boolean get() = bucket == LineBucket.KEEP && tidy == null
@@ -36,6 +40,40 @@ data class ReviewLine(
     /** Moves the line. Moving to "tidy" without a proposal starts one from the printed name. */
     fun movedTo(target: LineBucket): ReviewLine =
         copy(bucket = target, tidy = if (target == LineBucket.TIDY) tidy ?: Tidy(name) else tidy)
+
+    /** Files the line the way the user filed this printed name before. */
+    fun remembering(alias: ReceiptAlias): ReviewLine =
+        if (untouched && name == printed) copy(bucket = alias.bucket, tidy = alias.tidy, remembered = true) else this
+
+    /** What saving this line says about its printed name: how to file it next time, or null for "as printed". */
+    fun alias(): ReceiptAlias? {
+        val key = aliasKey(printed)
+        return when {
+            bucket == LineBucket.DROP -> {
+                ReceiptAlias(key, LineBucket.DROP)
+            }
+
+            bucket == LineBucket.TIDY && tidy != null && tidy.name.isNotBlank() -> {
+                ReceiptAlias(
+                    key,
+                    LineBucket.TIDY,
+                    tidy,
+                )
+            }
+
+            savedName.isNotBlank() && savedName.trim() != printed.trim() -> {
+                ReceiptAlias(
+                    key,
+                    LineBucket.TIDY,
+                    Tidy(savedName.trim()),
+                )
+            }
+
+            else -> {
+                null
+            }
+        }
+    }
 
     /** Applies the tidier's proposal. Only lines it has not been given before are changed. */
     fun proposed(proposal: TidyProposal): ReviewLine =
@@ -80,6 +118,18 @@ data class ReceiptReview(
 ) {
     val difference: Int get() = totalCents - lines.sumOf { it.netCents } - depositCents
     val balanced: Boolean get() = totalFound && difference == 0
+
+    /** What saving this receipt teaches for the next ones. */
+    fun aliasChanges(): AliasChanges {
+        val learned = lines.filter { it.printed.isNotBlank() }.map { it to it.alias() }
+        val remember = learned.mapNotNull { it.second }.associateBy { it.printedName }
+        val forget =
+            learned
+                .filter { (line, alias) ->
+                    alias == null && line.remembered
+                }.map { aliasKey(it.first.printed) }
+        return AliasChanges(remember.values.toList(), forget.toSet() - remember.keys)
+    }
 
     /** What will be saved: lines that are not dropped, with a name and a price. Tidied lines carry group and pack. */
     fun priceRows(): List<ReceiptPriceRow> =
