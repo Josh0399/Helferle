@@ -75,7 +75,7 @@ data class ReceiptReview(
     val lines: List<ReviewLine>,
     /** The branch printed on the receipt when no shop of the user has its postal code: it can be created on save. */
     val proposedShop: ShopDraft? = null,
-    /** True while the proposed shop is the choice. Saving then creates the shop (or reuses one made in the meantime). */
+    /** True while the user has chosen the proposed shop. Saving then creates it (or reuses one made in the meantime). */
     val createProposed: Boolean = false,
 ) {
     val difference: Int get() = totalCents - lines.sumOf { it.netCents } - depositCents
@@ -94,7 +94,8 @@ data class ReceiptReview(
 /**
  * Turns parser output into a review. A missing date becomes [today] and a missing total the sum of the
  * lines, both flagged so the screen can say so. The shop is the one with the receipt's postal code, if exactly one.
- * If the user has none with that code, a new Lidl shop is proposed, named after the city, and chosen by default.
+ * If the user has none with that code, a new Lidl shop is offered, named after the city, but not chosen: unless the
+ * match is certain, a receipt starts without a shop.
  */
 fun buildReview(
     parsed: ParsedReceipt,
@@ -119,6 +120,5 @@ fun buildReview(
         shopId = byPostalCode.singleOrNull()?.id,
         lines = parsed.lines.map { ReviewLine(it.name, it.unit, it.unitCents, it.netCents) },
         proposedShop = proposed,
-        createProposed = proposed != null,
     )
 }

@@ -221,7 +221,7 @@ class ReceiptImportViewModelTest {
         }
 
     @Test
-    fun theShopChosenOnceCarriesOverToTheNextReceipt() =
+    fun theShopChosenForOneReceiptIsNotGuessedForTheNext() =
         runTest {
             val shop = shopping.addShop(ShopDraft("Lidl"))
             val model = viewModel()
@@ -232,7 +232,7 @@ class ReceiptImportViewModelTest {
             model.save()
             model.settle()
 
-            assertEquals(shop, model.review().review.shopId)
+            assertEquals(null, model.review().review.shopId)
         }
 
     @Test
@@ -251,8 +251,11 @@ class ReceiptImportViewModelTest {
             // Nothing is created before the user saves.
             assertEquals(emptyList(), shopping.observeShops().first())
 
+            model.useProposedShop()
             model.save()
             model.settle()
+            // The next receipt has the postal code of the shop that now exists, so it is chosen.
+            assertTrue(model.review().review.shopId != null)
             model.save()
             model.settle()
 
@@ -271,13 +274,12 @@ class ReceiptImportViewModelTest {
         }
 
     @Test
-    fun choosingNoShopDoesNotCreateTheProposedOne() =
+    fun theProposedShopIsNotCreatedUnlessTheUserChoosesIt() =
         runTest {
             val model = viewModel()
             model.filesPicked(listOf("new1"))
             model.settle()
 
-            model.setShop(null)
             model.save()
             model.settle()
 

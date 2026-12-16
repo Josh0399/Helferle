@@ -29,6 +29,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -327,32 +328,37 @@ private fun ShopChips(
     onSelect: (String?) -> Unit,
     onSelectProposed: () -> Unit,
 ) {
+    val choices =
+        buildList {
+            add(ShopChoice("No shop", selectedId == null && !proposedSelected) { onSelect(null) })
+            if (proposed != null) add(ShopChoice("New: $proposed", proposedSelected, onSelectProposed))
+            shops.forEach { shop -> add(ShopChoice(shop.label, shop.id == selectedId) { onSelect(shop.id) }) }
+        }
+    val scroll = rememberScrollState()
+    val selectedLabel = choices.firstOrNull { it.selected }?.label
+    // The chosen chip moves to the front, so the row goes back to the start to show it.
+    LaunchedEffect(selectedLabel) { scroll.scrollTo(0) }
     Row(
-        modifier = Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+        modifier = Modifier.horizontalScroll(scroll).padding(horizontal = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (proposed != null) {
+        // sortedBy is stable: everything that is not chosen keeps its usual order.
+        choices.sortedBy { !it.selected }.forEach { choice ->
             FilterChip(
-                selected = proposedSelected,
-                onClick = onSelectProposed,
-                label = { Text("New: $proposed", maxLines = 1, overflow = TextOverflow.Ellipsis) },
-            )
-        }
-        FilterChip(
-            selected = selectedId == null && !proposedSelected,
-            onClick = { onSelect(null) },
-            label = { Text("No shop") },
-        )
-        shops.forEach { shop ->
-            FilterChip(
-                selected = shop.id == selectedId,
-                onClick = { onSelect(shop.id) },
-                label = { Text(shop.label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                selected = choice.selected,
+                onClick = choice.onClick,
+                label = { Text(choice.label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
             )
         }
     }
 }
+
+private class ShopChoice(
+    val label: String,
+    val selected: Boolean,
+    val onClick: () -> Unit,
+)
 
 @Composable
 private fun LineRow(

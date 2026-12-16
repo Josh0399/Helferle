@@ -147,13 +147,13 @@ class ReceiptImportTest {
     }
 
     @Test
-    fun aBranchWithoutAShopIsProposedAsANewLidlShop() {
+    fun aBranchWithoutAShopIsOfferedAsANewLidlShopButNotChosen() {
         val parsed = ParsedReceipt(today, "70771", 135, listOf(line("Milch", 135)), city = "Leinfelden-Echterdingen")
 
         val review = buildReview(parsed, listOf(shop("a", "70193")), today)
 
         assertNull(review.shopId)
-        assertTrue(review.createProposed)
+        assertFalse(review.createProposed)
         assertEquals("Lidl Leinfelden-Echterdingen", review.proposedShop?.name)
         assertEquals(ShopChain.LIDL, review.proposedShop?.chain)
         assertEquals("70771", review.proposedShop?.postalCode)
