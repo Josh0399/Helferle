@@ -33,6 +33,7 @@ import dev.josh.helferle.feature.cookbook.ui.CookbookViewModel
 import dev.josh.helferle.feature.cookbook.ui.RecipeEditorScreen
 import dev.josh.helferle.feature.cookbook.ui.RecipeEditorViewModel
 import dev.josh.helferle.feature.cookbook.ui.RecipeScreen
+import dev.josh.helferle.feature.food.ai.FoodAgentTools
 import dev.josh.helferle.feature.food.data.SqlDelightFoodRepository
 import dev.josh.helferle.feature.food.domain.FoodUseCases
 import dev.josh.helferle.feature.food.ui.FoodDashboardScreen
@@ -121,14 +122,19 @@ fun App(
             remember(
                 database,
             ) { FoodUseCases(SqlDelightFoodRepository(database), RandomIdGenerator, SystemTimeProvider) }
+
         val workoutRepository = remember(database) { SqlDelightWorkoutRepository(database) }
         val workouts = remember(workoutRepository) { WorkoutUseCases(workoutRepository) }
         // Each module adds its AI tools, handlers and prompt hint here.
         val toolbox =
-            remember(todos, shopping, cookbook, workouts, aiSettings) {
+            remember(todos, shopping, cookbook, food, workouts, aiSettings) {
                 val todoTools = TodoAgentTools(todos)
                 val cookbookTools = CookbookAgentTools(cookbook, shopping)
                 val cookbookAllowed = { aiSettings.dataAccess && aiSettings.cookbookAccess }
+                val foodTools =
+                    FoodAgentTools(food, cookbook, cookbookAllowed) {
+                        Clock.System.todayIn(TimeZone.currentSystemDefault())
+                    }
                 val priceTools = PriceAgentTools(shopping)
                 val shoppingTools = ShoppingAgentTools(shopping)
                 val workoutTools = WorkoutAgentTools(workouts)
@@ -164,6 +170,14 @@ fun App(
                             handlers = cookbookTools.handlers,
                             instructions = { cookbookTools.instructions },
                             allowed = cookbookAllowed,
+                        ),
+                        AgentModule(
+                            name = "food",
+                            summary = "the food diary: what was eaten, calories, macros and daily goals",
+                            tools = foodTools.tools,
+                            handlers = foodTools.handlers,
+                            instructions = { foodTools.instructions() },
+                            allowed = { aiSettings.dataAccess && aiSettings.foodAccess },
                         ),
                         AgentModule(
                             name = "workout",

@@ -41,6 +41,7 @@ private class FakeSettings(
     override var priceAccess = false
     override var workoutAccess = false
     override var cookbookAccess = false
+    override var foodAccess = false
     override var autoMode = false
     override var maxActions = 5
     override var maxToolRounds = 4

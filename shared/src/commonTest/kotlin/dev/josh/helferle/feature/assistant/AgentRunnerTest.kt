@@ -41,6 +41,7 @@ private class Settings(
     override var priceAccess = false
     override var workoutAccess = false
     override var cookbookAccess = false
+    override var foodAccess = false
     override var enabled = true
     override var maxActions = 5
     override var maxToolRounds = 4

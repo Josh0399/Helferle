@@ -31,6 +31,9 @@ interface AiSettings {
     /** Recipes. Only counts together with [dataAccess]. Off by default. */
     var cookbookAccess: Boolean
 
+    /** Food tracker. Only counts together with [dataAccess]. Off by default. */
+    var foodAccess: Boolean
+
     /** Lets the AI change and delete without asking; every change can be undone. Off by default. */
     var autoMode: Boolean
 

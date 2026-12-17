@@ -30,6 +30,10 @@ class AndroidAiSettings(
         get() = prefs.getBoolean(WORKOUT_ACCESS, false)
         set(value) = prefs.edit().putBoolean(WORKOUT_ACCESS, value).apply()
 
+    override var foodAccess: Boolean
+        get() = prefs.getBoolean(FOOD_ACCESS, false)
+        set(value) = prefs.edit().putBoolean(FOOD_ACCESS, value).apply()
+
     override var cookbookAccess: Boolean
         get() = prefs.getBoolean(COOKBOOK_ACCESS, false)
         set(value) = prefs.edit().putBoolean(COOKBOOK_ACCESS, value).apply()
@@ -56,6 +60,7 @@ class AndroidAiSettings(
         const val PRICE_ACCESS = "ai_access_prices"
         const val WORKOUT_ACCESS = "ai_access_workouts"
         const val COOKBOOK_ACCESS = "ai_access_cookbook"
+        const val FOOD_ACCESS = "ai_access_food"
         const val AUTO_MODE = "ai_auto_mode"
         const val API_KEY = "api_key"
         const val MAX_ACTIONS = "ai_max_actions"
