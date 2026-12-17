@@ -94,7 +94,7 @@ class LabelParserTest {
 
     @Test
     fun lessThan() {
-        assertEquals(0.5, parse("pro 100 g\nFett <0,5 g").fat)
+        assertEquals(0.0, parse("pro 100 g\nFett <0,5 g").fat)
     }
 
     @Test
@@ -117,6 +117,47 @@ class LabelParserTest {
             )
         assertEquals(250.0, values.kcal)
         assertEquals(7.0, values.fat)
+    }
+
+    @Test
+    fun oliveOil() {
+        val values =
+            parse(
+                """
+                pro 100 ml
+                Brennwert 3404 kJ / 828 kcal
+                Fett 92 g
+                Kohlenhydrate O g
+                Eiweiß <0,1 g
+                """,
+            )
+        assertEquals(LabelValues(828.0, 0.0, 0.0, 92.0, FoodUnit.ML), values)
+    }
+
+    @Test
+    fun aLooseNineIsTheUnit() {
+        val values = parse("pro 100 g pro Portion\nFett 7,0 9 2,8 9")
+        assertEquals(7.0, values.fat)
+    }
+
+    @Test
+    fun aGluedNineIsTheUnitAndMarksTheReading() {
+        listOf("Fett 39" to 3.0, "Fett 3,59" to 3.5, "Fett 09" to 0.0).forEach { (row, fat) ->
+            val values = parse("pro 100 g\n$row")
+            assertEquals(fat, values.fat, row)
+            assertTrue(values.suspicious, row)
+        }
+    }
+
+    @Test
+    fun aNineWithItsUnitIsKept() {
+        assertEquals(39.0, parse("pro 100 g\nFett 39 g").fat)
+        assertEquals(19.0, parse("pro 100 g\nFett (g) 19").fat)
+    }
+
+    @Test
+    fun macrosThatDoNotFitTheCaloriesAreSuspicious() {
+        assertTrue(LabelValues(kcal = 100.0, protein = 10.0, carbs = 10.0, fat = 39.0).suspicious)
     }
 
     @Test

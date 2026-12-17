@@ -22,14 +22,19 @@ class ReadLabel(
             } catch (_: Exception) {
                 LabelValues()
             }
-        if (onDevice.complete || !ai.available) return LabelReading(onDevice, messageFor(onDevice))
-        val fromAi = ai.read(file) ?: return LabelReading(onDevice, "The AI could not help. Type what is missing.")
-        val all = onDevice.filledFrom(fromAi)
+        val sure = onDevice.complete && !onDevice.suspicious
+        if (sure || !ai.available) return LabelReading(onDevice, messageFor(onDevice))
+        val fromAi =
+            ai.read(file)
+                ?: return LabelReading(onDevice, "The AI could not help. Check the values and type what is missing.")
+        // The phone's values win, except when they look misread.
+        val all = if (onDevice.suspicious) fromAi.filledFrom(onDevice) else onDevice.filledFrom(fromAi)
         return LabelReading(all, messageFor(all))
     }
 
     private fun messageFor(values: LabelValues): String? =
         when {
+            values.suspicious -> "Some values were hard to read. Please check them."
             values.empty -> "No values found on the photo. Type them in or try again."
             !values.complete -> "Some values were not found. Type what is missing."
             else -> null

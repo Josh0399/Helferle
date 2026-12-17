@@ -59,6 +59,14 @@ class ClaudeLabelReaderTest {
         }
 
     @Test
+    fun theAiWinsWhenThePhoneValuesDoNotFitTheCalories() =
+        runTest {
+            val reading = read("pro 100 g", "64 kcal", "Fett 39 g", "Kohlenhydrate 4 g", "Eiweiß 11 g")("photo")
+            assertEquals(1, calls)
+            assertEquals(999.0, reading.values.kcal)
+        }
+
+    @Test
     fun withTheSwitchOffNothingIsSent() =
         runTest {
             allowed = false
@@ -72,6 +80,6 @@ class ClaudeLabelReaderTest {
             answer = LlmResult.Failure(LlmFailure.NETWORK)
             val reading = read("pro 100 g", "Brennwert 64 kcal")("photo")
             assertEquals(LabelValues(kcal = 64.0, unit = FoodUnit.G), reading.values)
-            assertEquals("The AI could not help. Type what is missing.", reading.message)
+            assertEquals("The AI could not help. Check the values and type what is missing.", reading.message)
         }
 }

@@ -19,7 +19,10 @@ private val SYSTEM =
     """
     You read the nutrition label of a food package from a picture and report the values printed for 100 g or 100 ml.
     Never report values per portion, never calculate or guess. A value that is not printed or that you cannot read is
-    -1. If the picture shows no nutrition label, report -1 for everything. Answer by calling the tool once.
+    -1. A printed 0 is 0, and a value printed as "less than" (such as <0,1 g) is 0. Never add decimals that are not
+    printed. The g after a number is the unit: never read it as the digit 9 ("3 g" is 3, not 39). Check your reading
+    against the calories: about 4 kcal per gram of protein or carbs and 9 per gram of fat.
+    If the picture shows no nutrition label, report -1 for everything. Answer by calling the tool once.
     """.trimIndent()
 
 private val SPEC =

@@ -14,6 +14,16 @@ private val KCAL = Regex("""(\d+(?:[.,]\d+)?)\s*kcal""")
 private val KJ = Regex("""(\d{1,2}\.\d{3}|\d+(?:,\d+)?)\s*kj""")
 private val KJ_KCAL_PAIR = Regex("""(\d+)\s*/\s*(\d+)""")
 
+// "<0,1 g" is how a label says "practically none".
+private val LESS_THAN = Regex("""<\s*\d+(?:[.,]\d+)?""")
+
+// A zero is often recognised as the letter o.
+private val LETTER_ZERO = Regex("""(?<![\p{L}\d.,])o(?=\s*[g9](?![\p{L}\d]))""")
+
+// The unit g is often recognised as a 9: on its own ("3,5 9"), or stuck to the number ("3,59", "39").
+private val LOOSE_NINE = Regex("""(?<=\d)\s+9(?=\s|$)""")
+private val GLUED_NINE = Regex("""(?<![\d.,])(\d+[.,]\d|\d{1,2})9(?=\s|$)(?!\s*g)""")
+
 private val FAT = Regex("""^(fett|fat|total fat)\b""")
 private val CARBS = Regex("""^(kohlenhydrat|carbohydrate|carbs)""")
 private val PROTEIN = Regex("""^(eiweiß|eiweiss|eiweis|protein)""")
@@ -31,20 +41,35 @@ fun parseLabel(rows: List<String>): LabelValues {
     val portion = header?.let { PORTION.find(it) }
     val column = if (per100 != null && portion != null && portion.range.first < per100.range.first) 1 else 0
 
+    var repaired = false
+
     fun grams(label: Regex): Double? {
         // The name has to start the row, so "davon gesättigte Fettsäuren" and "High Protein" do not count.
-        val line = lines.map { it.trimStart { char -> !char.isLetter() } }.firstOrNull { label.containsMatchIn(it) }
-        return line
-            ?.let { NUMBER.findAll(it).elementAtOrNull(column) }
+        val found =
+            lines.map { it.trimStart { char -> !char.isLetter() } }.firstOrNull { label.containsMatchIn(it) }
+                ?: return null
+        var line = found.replace(LESS_THAN, "0").replace(LETTER_ZERO, "0").replace(LOOSE_NINE, " g")
+        // With the unit in the name of the row, "19" is just 19.
+        if ("(g)" !in line && GLUED_NINE.containsMatchIn(line)) {
+            line = line.replace(GLUED_NINE, "$1 g")
+            repaired = true
+        }
+        return NUMBER
+            .findAll(line)
+            .elementAtOrNull(column)
             ?.let { number(it.groupValues[1]) }
             ?.takeIf { it <= MAX_GRAMS_PER_100 }
     }
 
+    val protein = grams(PROTEIN)
+    val carbs = grams(CARBS)
+    val fat = grams(FAT)
     return LabelValues(
         kcal = energy(lines, column),
-        protein = grams(PROTEIN),
-        carbs = grams(CARBS),
-        fat = grams(FAT),
+        protein = protein,
+        carbs = carbs,
+        fat = fat,
+        repaired = repaired,
         unit =
             when (per100?.groupValues?.get(1)) {
                 "g" -> FoodUnit.G
