@@ -10,6 +10,7 @@ A simple version of MyFitnessPal. Replaces the weekly meal plan (8c), dropped on
 - Daily goals: kcal plus optional protein, carbs and fat.
 - Dashboard: today, last 7 days, month averages, top foods. Month calendar with kcal per day.
 - AI module with its own switch.
+- Nutrition labels can be photographed to fill in kcal and macros (added by Josh on 2026-12-17, ADR 0035).
 - Design: ADR 0034.
 
 ## 9b (later, own PR)
