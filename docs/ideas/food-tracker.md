@@ -3,7 +3,9 @@
 A simple version of MyFitnessPal. Replaces the weekly meal plan (8c), dropped on 2026-12-17.
 
 ## 9a
-- Own food database, values per 100 g or 100 ml. Recipes from the cookbook can be logged by portion.
+- Own food database, values per 100 g or 100 ml.
+- Meals are cookbook recipes (added by Josh on 2026-12-17): they are listed as "Meals" when adding and logged by
+  portion. The AI saves a meal prep as a recipe with values per portion, and logs a portion only once it is eaten.
 - A day has breakfast, lunch, dinner and snacks. A day opens directly; adding is one search field and an amount.
 - Daily goals: kcal plus optional protein, carbs and fat.
 - Dashboard: today, last 7 days, month averages, top foods. Month calendar with kcal per day.
