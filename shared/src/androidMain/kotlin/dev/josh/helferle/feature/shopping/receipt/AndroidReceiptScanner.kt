@@ -28,6 +28,8 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
+import kotlin.math.roundToInt
+import kotlin.math.tan
 
 /**
  * Reads receipt screenshots with ML Kit's bundled Latin text model (ADR 0025). The model ships inside the
@@ -138,6 +140,9 @@ class AndroidReceiptScanner(
     override suspend fun readRows(file: String): List<String> =
         withContext(Dispatchers.Default) { read(enlargeIfSmall(decode(Uri.parse(file)))) }
 
+    override suspend fun readLabelRows(file: String): List<String> =
+        withContext(Dispatchers.Default) { read(enlargeIfSmall(decode(Uri.parse(file))), straighten = true) }
+
     override suspend fun loadThumbnail(file: String): ImageBitmap? =
         withContext(Dispatchers.IO) {
             try {
@@ -200,10 +205,15 @@ class AndroidReceiptScanner(
         }
     }
 
-    private suspend fun read(bitmap: Bitmap): List<String> {
+    private suspend fun read(
+        bitmap: Bitmap,
+        straighten: Boolean = false,
+    ): List<String> {
         val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
         try {
             val fragments = mutableListOf<TextFragment>()
+            val centers = mutableListOf<Int>()
+            val angles = mutableListOf<Float>()
             var start = 0
             while (start < bitmap.height) {
                 val coreEnd = minOf(start + TILE_CORE, bitmap.height)
@@ -219,20 +229,30 @@ class AndroidReceiptScanner(
                     }
                 // Words, not lines: the recogniser sometimes returns stacked lines as one tall block, which
                 // would glue neighbouring receipt rows together.
-                text.textBlocks
-                    .flatMap { it.lines }
+                val lines = text.textBlocks.flatMap { it.lines }
+                // Single words say little about the tilt of the page.
+                angles += lines.filter { it.elements.size > 1 }.map { it.angle }
+                lines
                     .flatMap { it.elements }
                     .forEach { word ->
                         val box = word.boundingBox ?: return@forEach
                         val center = from + (box.top + box.bottom) / 2
                         if (center in start until coreEnd || (coreEnd == bitmap.height && center >= start)) {
                             fragments += TextFragment(word.text, box.left, from + box.top, from + box.bottom)
+                            centers += box.centerX()
                         }
                     }
                 tile.recycle()
                 start = coreEnd
             }
-            return joinRows(fragments)
+            if (!straighten || angles.isEmpty()) return joinRows(fragments)
+            val slope = tan(Math.toRadians(angles.sorted()[angles.size / 2].toDouble()))
+            return joinRows(
+                fragments.mapIndexed { index, fragment ->
+                    val shift = (centers[index] * slope).roundToInt()
+                    fragment.copy(top = fragment.top - shift, bottom = fragment.bottom - shift)
+                },
+            )
         } finally {
             recognizer.close()
             bitmap.recycle()

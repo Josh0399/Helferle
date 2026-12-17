@@ -46,7 +46,7 @@ import org.jetbrains.compose.resources.painterResource
 
 private const val PRIVACY_NOTICE =
     "While AI is on, the messages you type in the chat are sent to Anthropic (Claude). " +
-        "Your todos, shopping lists, recipes and workouts are only sent if you allow access below."
+        "Your todos, shopping lists, recipes, food diary and workouts are only sent if you allow access below."
 
 private const val ACCESS_NOTICE =
     "The AI can read your todos and shopping lists, including their trash, and suggest changes. " +
@@ -63,14 +63,19 @@ private const val COOKBOOK_NOTICE =
         "on a shopping list. What it reads to answer you, such as names, ingredients and steps, is sent to " +
         "Anthropic (Claude)."
 
+private const val FOOD_NOTICE =
+    "The AI can read what you ate, your calorie goals and your saved foods, log food for you, save new foods and " +
+        "delete entries. Your saved meals also need access to the cookbook. What it reads to answer you is sent to " +
+        "Anthropic (Claude)."
+
 private const val WORKOUT_NOTICE =
     "The AI can read your workouts and training notes, but not change them. What it reads to answer " +
         "you, such as exercises, weights, dates and note texts, is sent to Anthropic (Claude)."
 
 private const val BACKUP_NOTICE =
-    "Lets Android save your todos, lists, recipes, chats and workouts to your Google account, so a new phone can " +
-        "restore them. Your API key is never included. Turning it off does not delete an existing " +
-        "backup."
+    "Lets Android save your todos, lists, recipes, food diary, chats and workouts to your Google account, " +
+        "so a new phone can restore them. Your API key is never included. Turning it off does not delete " +
+        "an existing backup."
 
 /** AI access and limits, the API key, and cloud backup. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -90,6 +95,8 @@ fun AiSettingsScreen(
     var askForPrices by remember { mutableStateOf(false) }
     var cookbookAccess by remember { mutableStateOf(settings.cookbookAccess) }
     var askForCookbook by remember { mutableStateOf(false) }
+    var foodAccess by remember { mutableStateOf(settings.foodAccess) }
+    var askForFood by remember { mutableStateOf(false) }
     var workoutAccess by remember { mutableStateOf(settings.workoutAccess) }
     var askForWorkouts by remember { mutableStateOf(false) }
     var maxActions by remember { mutableStateOf(settings.maxActions) }
@@ -113,6 +120,11 @@ fun AiSettingsScreen(
         cookbookAccess = value
     }
 
+    fun setFoodAccess(value: Boolean) {
+        settings.foodAccess = value
+        foodAccess = value
+    }
+
     // Changing a level switches off what depends on it, so nothing comes back unnoticed.
     fun setDataAccess(value: Boolean) {
         settings.dataAccess = value
@@ -120,6 +132,7 @@ fun AiSettingsScreen(
         setAutoMode(false)
         setPriceAccess(false)
         setCookbookAccess(false)
+        setFoodAccess(false)
     }
 
     fun setWorkoutAccess(value: Boolean) {
@@ -133,11 +146,14 @@ fun AiSettingsScreen(
         if (!value) {
             setDataAccess(false)
             setWorkoutAccess(false)
+            settings.labelAi = false
         }
     }
 
     fun setKey(value: String?) {
         settings.apiKey = value
+        // Sending label photos was allowed for the old key. A removed or new key asks again.
+        settings.labelAi = false
         hasKey = value != null
         keyState.clearText()
     }
@@ -178,6 +194,12 @@ fun AiSettingsScreen(
                 checked = cookbookAccess,
                 enabled = dataAccess,
                 onChange = { if (it) askForCookbook = true else setCookbookAccess(false) },
+            )
+            SettingSwitch(
+                title = "Access to Mealtracker",
+                checked = foodAccess,
+                enabled = dataAccess,
+                onChange = { if (it) askForFood = true else setFoodAccess(false) },
             )
             SettingSwitch(
                 title = "Access to workouts",
@@ -291,6 +313,21 @@ fun AiSettingsScreen(
                 }) { Text("Allow") }
             },
             dismissButton = { TextButton(onClick = { askForCookbook = false }) { Text("Cancel") } },
+        )
+    }
+
+    if (askForFood) {
+        AlertDialog(
+            onDismissRequest = { askForFood = false },
+            title = { Text("Allow access to your Mealtracker?") },
+            text = { Text(FOOD_NOTICE) },
+            confirmButton = {
+                TextButton(onClick = {
+                    setFoodAccess(true)
+                    askForFood = false
+                }) { Text("Allow") }
+            },
+            dismissButton = { TextButton(onClick = { askForFood = false }) { Text("Cancel") } },
         )
     }
 

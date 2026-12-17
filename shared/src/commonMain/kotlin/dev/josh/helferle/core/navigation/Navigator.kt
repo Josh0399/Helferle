@@ -27,6 +27,18 @@ class Navigator internal constructor(
         if (route != current) stack.add(route)
     }
 
+    /** Shows [route] instead of the current screen, so back does not return to it. */
+    fun replace(route: Route) {
+        if (canGoBack) stack[stack.lastIndex] = route
+    }
+
+    /** Goes back to [route] if it is already open further down, otherwise opens it. */
+    fun navigateOrBackTo(route: Route) {
+        val index = stack.indexOf(route)
+        if (index < 0) return navigate(route)
+        while (stack.lastIndex > index) stack.removeAt(stack.lastIndex)
+    }
+
     fun back() {
         if (canGoBack) stack.removeAt(stack.lastIndex)
     }

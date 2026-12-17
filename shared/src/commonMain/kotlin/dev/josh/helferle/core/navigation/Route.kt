@@ -1,5 +1,7 @@
 package dev.josh.helferle.core.navigation
 
+import kotlinx.datetime.LocalDate
+
 /**
  * One screen of the app. Each route can be written as a short string, so the back stack
  * survives rotation and process death (Compose saves strings without extra setup).
@@ -36,6 +38,16 @@ sealed interface Route {
         val recipeId: String?,
     ) : Route
 
+    data object Food : Route
+
+    data class FoodDay(
+        val day: LocalDate,
+    ) : Route
+
+    data object FoodMonth : Route
+
+    data object FoodLibrary : Route
+
     fun encode(): String =
         when (this) {
             Start -> "start"
@@ -50,12 +62,17 @@ sealed interface Route {
             Cookbook -> "cookbook"
             is Recipe -> "$RECIPE_PREFIX$recipeId"
             is RecipeEditor -> "$RECIPE_EDITOR_PREFIX${recipeId.orEmpty()}"
+            Food -> "food"
+            is FoodDay -> "$FOOD_DAY_PREFIX$day"
+            FoodMonth -> "food-month"
+            FoodLibrary -> "food-library"
         }
 
     companion object {
         private const val SHOPPING_LIST_PREFIX = "shopping/"
         private const val RECIPE_PREFIX = "recipe/"
         private const val RECIPE_EDITOR_PREFIX = "recipe-edit/"
+        private const val FOOD_DAY_PREFIX = "food-day/"
 
         /** Unknown strings (for example from an older app version) fall back to the start screen. */
         fun decode(value: String): Route =
@@ -102,6 +119,22 @@ sealed interface Route {
 
                 value.startsWith(RECIPE_EDITOR_PREFIX) -> {
                     RecipeEditor(value.removePrefix(RECIPE_EDITOR_PREFIX).ifEmpty { null })
+                }
+
+                value == "food" -> {
+                    Food
+                }
+
+                value == "food-month" -> {
+                    FoodMonth
+                }
+
+                value == "food-library" -> {
+                    FoodLibrary
+                }
+
+                value.startsWith(FOOD_DAY_PREFIX) -> {
+                    runCatching { FoodDay(LocalDate.parse(value.removePrefix(FOOD_DAY_PREFIX))) }.getOrDefault(Start)
                 }
 
                 else -> {

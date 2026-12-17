@@ -33,6 +33,17 @@ import dev.josh.helferle.feature.cookbook.ui.CookbookViewModel
 import dev.josh.helferle.feature.cookbook.ui.RecipeEditorScreen
 import dev.josh.helferle.feature.cookbook.ui.RecipeEditorViewModel
 import dev.josh.helferle.feature.cookbook.ui.RecipeScreen
+import dev.josh.helferle.feature.food.ai.FoodAgentTools
+import dev.josh.helferle.feature.food.data.SqlDelightFoodRepository
+import dev.josh.helferle.feature.food.domain.FoodUseCases
+import dev.josh.helferle.feature.food.label.ClaudeLabelReader
+import dev.josh.helferle.feature.food.label.ReadLabel
+import dev.josh.helferle.feature.food.ui.FoodDashboardScreen
+import dev.josh.helferle.feature.food.ui.FoodDayScreen
+import dev.josh.helferle.feature.food.ui.FoodLibraryScreen
+import dev.josh.helferle.feature.food.ui.FoodMonthScreen
+import dev.josh.helferle.feature.food.ui.FoodViewModel
+import dev.josh.helferle.feature.food.ui.LabelScanViewModel
 import dev.josh.helferle.feature.settings.ui.AiSettingsScreen
 import dev.josh.helferle.feature.shopping.ai.PriceAgentTools
 import dev.josh.helferle.feature.shopping.ai.ShoppingAgentTools
@@ -67,6 +78,7 @@ import helferle.shared.generated.resources.Res
 import helferle.shared.generated.resources.ic_checklist
 import helferle.shared.generated.resources.ic_cookbook
 import helferle.shared.generated.resources.ic_fitness
+import helferle.shared.generated.resources.ic_food
 import helferle.shared.generated.resources.ic_shopping_cart
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
@@ -109,14 +121,23 @@ fun App(
             remember(
                 database,
             ) { CookbookUseCases(SqlDelightRecipeRepository(database), RandomIdGenerator, SystemTimeProvider) }
+        val food =
+            remember(
+                database,
+            ) { FoodUseCases(SqlDelightFoodRepository(database), RandomIdGenerator, SystemTimeProvider) }
+
         val workoutRepository = remember(database) { SqlDelightWorkoutRepository(database) }
         val workouts = remember(workoutRepository) { WorkoutUseCases(workoutRepository) }
         // Each module adds its AI tools, handlers and prompt hint here.
         val toolbox =
-            remember(todos, shopping, cookbook, workouts, aiSettings) {
+            remember(todos, shopping, cookbook, food, workouts, aiSettings) {
                 val todoTools = TodoAgentTools(todos)
                 val cookbookTools = CookbookAgentTools(cookbook, shopping)
                 val cookbookAllowed = { aiSettings.dataAccess && aiSettings.cookbookAccess }
+                val foodTools =
+                    FoodAgentTools(food, cookbook, cookbookAllowed) {
+                        Clock.System.todayIn(TimeZone.currentSystemDefault())
+                    }
                 val priceTools = PriceAgentTools(shopping)
                 val shoppingTools = ShoppingAgentTools(shopping)
                 val workoutTools = WorkoutAgentTools(workouts)
@@ -154,6 +175,14 @@ fun App(
                             allowed = cookbookAllowed,
                         ),
                         AgentModule(
+                            name = "food",
+                            summary = "the food diary: what was eaten, calories, macros and daily goals",
+                            tools = foodTools.tools,
+                            handlers = foodTools.handlers,
+                            instructions = { foodTools.instructions() },
+                            allowed = { aiSettings.dataAccess && aiSettings.foodAccess },
+                        ),
+                        AgentModule(
                             name = "workout",
                             summary = "training history, exercises, weights and training notes",
                             tools = workoutTools.tools,
@@ -176,7 +205,61 @@ fun App(
                     actions = ActionUseCases(SqlDelightChatRepository(database), toolbox, SystemTimeProvider),
                 )
             }
+        val foodViewModel =
+            @Composable {
+                viewModel { FoodViewModel(food, cookbook) { Clock.System.todayIn(TimeZone.currentSystemDefault()) } }
+            }
+        // Null where no photos can be read (iOS), which hides the Photo buttons.
+        val labelScan =
+            receiptScanner?.let { scanner ->
+                viewModel {
+                    LabelScanViewModel(
+                        scanner,
+                        ReadLabel(
+                            scanner::readLabelRows,
+                            ClaudeLabelReader(llm, scanner::loadForUpload) {
+                                aiSettings.enabled && aiSettings.apiKey != null && aiSettings.labelAi
+                            },
+                        ),
+                    )
+                }
+            }
         when (val route = navigator.current) {
+            Route.Food -> {
+                FoodDashboardScreen(
+                    viewModel = foodViewModel(),
+                    aiSettings = aiSettings,
+                    canScan = labelScan != null,
+                    onBack = navigator::back,
+                    onOpenDay = { navigator.navigate(Route.FoodDay(it)) },
+                    onOpenMonth = { navigator.navigate(Route.FoodMonth) },
+                    onOpenLibrary = { navigator.navigate(Route.FoodLibrary) },
+                )
+            }
+
+            is Route.FoodDay -> {
+                FoodDayScreen(
+                    viewModel = foodViewModel(),
+                    scan = labelScan,
+                    day = route.day,
+                    onBack = navigator::back,
+                    onOpenDashboard = { navigator.navigateOrBackTo(Route.Food) },
+                    onChangeDay = { navigator.replace(Route.FoodDay(it)) },
+                )
+            }
+
+            Route.FoodMonth -> {
+                FoodMonthScreen(
+                    viewModel = foodViewModel(),
+                    onBack = navigator::back,
+                    onOpenDay = { navigator.navigate(Route.FoodDay(it)) },
+                )
+            }
+
+            Route.FoodLibrary -> {
+                FoodLibraryScreen(viewModel = foodViewModel(), scan = labelScan, onBack = navigator::back)
+            }
+
             Route.Start -> {
                 StartScreen(
                     viewModel = assistant,
@@ -326,5 +409,8 @@ private fun toolMenu(navigator: Navigator): List<FanMenuItem> =
             painterResource(Res.drawable.ic_shopping_cart),
         ) { navigator.navigate(Route.ShoppingLists) },
         FanMenuItem("Cookbook", painterResource(Res.drawable.ic_cookbook)) { navigator.navigate(Route.Cookbook) },
+        FanMenuItem("Mealtracker", painterResource(Res.drawable.ic_food)) {
+            navigator.navigate(Route.FoodDay(Clock.System.todayIn(TimeZone.currentSystemDefault())))
+        },
         FanMenuItem("Workout", painterResource(Res.drawable.ic_fitness)) { navigator.navigate(Route.Workout) },
     )

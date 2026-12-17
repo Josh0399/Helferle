@@ -24,6 +24,12 @@ interface ReceiptScanner {
     /** Reads the picked image or taken photo and returns its text as rows, top to bottom (see [joinRows]). */
     suspend fun readRows(file: String): List<String>
 
+    /**
+     * Like [readRows], for a photo of a nutrition label. Such a photo is rarely held straight, and even a small tilt
+     * puts a number from the right of the table into the row above or below its name.
+     */
+    suspend fun readLabelRows(file: String): List<String> = readRows(file)
+
     /** A small, upright version of the picture for a preview, or null if it cannot be opened. */
     suspend fun loadThumbnail(file: String): ImageBitmap?
 

@@ -31,6 +31,12 @@ interface AiSettings {
     /** Recipes. Only counts together with [dataAccess]. Off by default. */
     var cookbookAccess: Boolean
 
+    /** Food tracker. Only counts together with [dataAccess]. Off by default. */
+    var foodAccess: Boolean
+
+    /** Sends a nutrition label photo to the AI when the phone cannot read all of it. Off by default. */
+    var labelAi: Boolean
+
     /** Lets the AI change and delete without asking; every change can be undone. Off by default. */
     var autoMode: Boolean
 

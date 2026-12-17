@@ -25,6 +25,14 @@ class IosAiSettings : AiSettings {
         get() = defaults.boolForKey(WORKOUT_ACCESS)
         set(value) = defaults.setBool(value, forKey = WORKOUT_ACCESS)
 
+    override var labelAi: Boolean
+        get() = defaults.boolForKey(LABEL_AI)
+        set(value) = defaults.setBool(value, forKey = LABEL_AI)
+
+    override var foodAccess: Boolean
+        get() = defaults.boolForKey(FOOD_ACCESS)
+        set(value) = defaults.setBool(value, forKey = FOOD_ACCESS)
+
     override var cookbookAccess: Boolean
         get() = defaults.boolForKey(COOKBOOK_ACCESS)
         set(value) = defaults.setBool(value, forKey = COOKBOOK_ACCESS)
@@ -58,6 +66,8 @@ class IosAiSettings : AiSettings {
         const val PRICE_ACCESS = "ai_access_prices"
         const val WORKOUT_ACCESS = "ai_access_workouts"
         const val COOKBOOK_ACCESS = "ai_access_cookbook"
+        const val FOOD_ACCESS = "ai_access_food"
+        const val LABEL_AI = "ai_read_labels"
         const val AUTO_MODE = "ai_auto_mode"
         const val API_KEY = "api_key"
         const val MAX_ACTIONS = "ai_max_actions"

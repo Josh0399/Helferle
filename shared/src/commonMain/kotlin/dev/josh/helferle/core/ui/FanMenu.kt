@@ -156,7 +156,7 @@ private fun FanMenuButton(
     }
 }
 
-private val RADIUS = 200.dp // with four tools, neighbours are about 87 dp apart
+private val RADIUS = 240.dp // with five tools, neighbours are about 78 dp apart
 private const val FAN_START = 90.0
 private const val FAN_SWEEP = 75.0
 private const val SCRIM_ALPHA = 0.32f

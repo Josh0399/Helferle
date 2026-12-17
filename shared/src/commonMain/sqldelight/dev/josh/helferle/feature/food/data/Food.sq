@@ -1,0 +1,109 @@
+-- Current schema. Changes to existing databases go in migrations/<version>.sqm.
+-- A food has its values per 100 g or ml. An entry has the values of exactly what was eaten.
+CREATE TABLE food (
+    id TEXT NOT NULL PRIMARY KEY,
+    name TEXT NOT NULL,
+    brand TEXT,
+    base_unit TEXT NOT NULL,
+    kcal_100 REAL NOT NULL,
+    protein_100 REAL,
+    carbs_100 REAL,
+    fat_100 REAL,
+    serving_name TEXT,
+    serving_amount REAL,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    deleted_at INTEGER
+);
+
+CREATE TABLE food_entry (
+    id TEXT NOT NULL PRIMARY KEY,
+    day TEXT NOT NULL,
+    meal TEXT NOT NULL,
+    source_type TEXT,
+    source_id TEXT,
+    name TEXT NOT NULL,
+    amount REAL NOT NULL,
+    unit TEXT NOT NULL,
+    kcal REAL NOT NULL,
+    protein REAL,
+    carbs REAL,
+    fat REAL,
+    estimated INTEGER NOT NULL DEFAULT 0,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    deleted_at INTEGER
+);
+
+CREATE INDEX food_entry_day ON food_entry(day) WHERE deleted_at IS NULL;
+
+CREATE TABLE food_goal (
+    id TEXT NOT NULL PRIMARY KEY,
+    kcal INTEGER,
+    protein INTEGER,
+    carbs INTEGER,
+    fat INTEGER,
+    updated_at INTEGER NOT NULL
+);
+
+selectActiveFoods:
+SELECT * FROM food WHERE deleted_at IS NULL ORDER BY name COLLATE NOCASE, created_at;
+
+selectDeletedFoods:
+SELECT * FROM food WHERE deleted_at IS NOT NULL ORDER BY deleted_at DESC;
+
+insertFood:
+INSERT INTO food (id, name, brand, base_unit, kcal_100, protein_100, carbs_100, fat_100, serving_name, serving_amount, created_at, updated_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+updateFood:
+UPDATE food
+SET name = :name, brand = :brand, base_unit = :base_unit, kcal_100 = :kcal_100, protein_100 = :protein_100,
+    carbs_100 = :carbs_100, fat_100 = :fat_100, serving_name = :serving_name, serving_amount = :serving_amount,
+    updated_at = :updated_at
+WHERE id = :id AND deleted_at IS NULL;
+
+softDeleteFood:
+UPDATE food SET deleted_at = :now, updated_at = :now WHERE id = :id AND deleted_at IS NULL;
+
+restoreFood:
+UPDATE food SET deleted_at = NULL, updated_at = :now WHERE id = :id;
+
+deleteTrashedFood:
+DELETE FROM food WHERE id = ? AND deleted_at IS NOT NULL;
+
+deleteAllTrashedFoods:
+DELETE FROM food WHERE deleted_at IS NOT NULL;
+
+selectEntriesBetween:
+SELECT * FROM food_entry
+WHERE deleted_at IS NULL AND day >= :first AND day <= :last
+ORDER BY day, created_at, rowid;
+
+selectLastEntryFromSource:
+SELECT * FROM food_entry
+WHERE deleted_at IS NULL AND source_type = :source_type AND source_id = :source_id
+ORDER BY created_at DESC, rowid DESC
+LIMIT 1;
+
+insertEntry:
+INSERT INTO food_entry (id, day, meal, source_type, source_id, name, amount, unit, kcal, protein, carbs, fat, estimated, created_at, updated_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+updateEntry:
+UPDATE food_entry
+SET meal = :meal, amount = :amount, kcal = :kcal, protein = :protein, carbs = :carbs, fat = :fat, updated_at = :updated_at
+WHERE id = :id AND deleted_at IS NULL;
+
+softDeleteEntry:
+UPDATE food_entry SET deleted_at = :now, updated_at = :now WHERE id = :id AND deleted_at IS NULL;
+
+restoreEntry:
+UPDATE food_entry SET deleted_at = NULL, updated_at = :now WHERE id = :id;
+
+selectGoal:
+SELECT * FROM food_goal WHERE id = 'daily';
+
+upsertGoal:
+INSERT OR REPLACE INTO food_goal (id, kcal, protein, carbs, fat, updated_at)
+VALUES ('daily', ?, ?, ?, ?, ?);
