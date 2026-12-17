@@ -214,30 +214,48 @@ private fun SearchStep(
         shape = MaterialTheme.shapes.extraLarge,
         modifier = Modifier.fillMaxWidth(),
     )
+    val matchingMeals = recipes.filter { it.name.contains(wanted, true) }.take(MAX_RESULTS)
     val matchingFoods =
         foods
             .filter { it.draft.name.contains(wanted, true) || it.draft.brand?.contains(wanted, true) == true }
             .take(MAX_RESULTS)
-    matchingFoods.forEach { food ->
-        val facts = "${food.draft.per100.kcal.roundToInt()} kcal / 100 ${food.draft.unit.label}"
-        ResultRow(
-            title = food.draft.name,
-            detail = listOfNotNull(food.draft.brand, facts).joinToString("  ·  "),
-            onClick = { onStep(Step.Amount(food.toPick())) },
-        )
+    if (matchingMeals.isNotEmpty()) {
+        SectionLabel("Meals")
+        matchingMeals.forEach { recipe ->
+            val kcal = recipe.nutrition.kcal
+            ResultRow(
+                title = recipe.name,
+                detail = if (kcal == null) "Add calories to this recipe to log it" else "$kcal kcal / portion",
+                onClick = kcal?.let { { onStep(Step.Amount(recipe.toPick(it))) } },
+            )
+        }
     }
-    recipes.filter { it.name.contains(wanted, true) }.take(MAX_RESULTS).forEach { recipe ->
-        val kcal = recipe.nutrition.kcal
-        ResultRow(
-            title = recipe.name,
-            detail = if (kcal == null) "Recipe without calories" else "Recipe  ·  $kcal kcal / portion",
-            onClick = kcal?.let { { onStep(Step.Amount(recipe.toPick(it))) } },
-        )
+    if (matchingFoods.isNotEmpty()) {
+        SectionLabel("Foods")
+        matchingFoods.forEach { food ->
+            val kcal =
+                food.draft.per100.kcal
+                    .roundToInt()
+            ResultRow(
+                title = food.draft.name,
+                detail =
+                    listOfNotNull(
+                        food.draft.brand,
+                        "$kcal kcal / 100 ${food.draft.unit.label}",
+                    ).joinToString("  ·  "),
+                onClick = { onStep(Step.Amount(food.toPick())) },
+            )
+        }
     }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         TextButton(onClick = { onStep(Step.NewFood(wanted)) }) { Text("New food") }
         TextButton(onClick = { onStep(Step.QuickAdd(wanted)) }) { Text("Quick add kcal") }
     }
+}
+
+@Composable
+private fun SectionLabel(text: String) {
+    Text(text, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
 }
 
 @Composable
