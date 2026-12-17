@@ -1,5 +1,6 @@
 package dev.josh.helferle.feature.food.ui
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -15,13 +16,19 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
+import dev.josh.helferle.feature.food.barcode.Lookup
+import dev.josh.helferle.feature.food.barcode.ScannedProduct
+import dev.josh.helferle.feature.food.barcode.describe
+import dev.josh.helferle.feature.food.domain.Food
 import dev.josh.helferle.feature.food.domain.FoodDraft
 import dev.josh.helferle.feature.food.domain.FoodUnit
 import dev.josh.helferle.feature.food.domain.FoodValues
@@ -35,6 +42,10 @@ internal fun FoodForm(
     saveLabel: String,
     /** Null where no photos can be read. */
     scan: LabelScanViewModel?,
+    barcodeScan: BarcodeScanViewModel?,
+    /** A barcode that was just scanned for a food that is not in the database yet: it is looked up at once. */
+    initialBarcode: String?,
+    foodWithBarcode: (String) -> Food?,
     onSave: (FoodDraft) -> Unit,
     onCancel: () -> Unit,
 ) {
@@ -49,6 +60,75 @@ internal fun FoodForm(
     var fat by rememberSaveable { mutableStateOf(text(initial?.per100?.fat)) }
     var servingName by rememberSaveable { mutableStateOf(initial?.servingName.orEmpty()) }
     var servingAmount by rememberSaveable { mutableStateOf(text(initial?.servingAmount)) }
+    var barcode by rememberSaveable { mutableStateOf(initial?.barcode ?: initialBarcode.orEmpty()) }
+    // The code being looked up, the code waiting for the user's consent, and what the lookup said.
+    var lookingUp by rememberSaveable { mutableStateOf<String?>(null) }
+    var askToLookUp by rememberSaveable { mutableStateOf<String?>(null) }
+    var note by rememberSaveable { mutableStateOf<String?>(null) }
+    var fromOnline by rememberSaveable { mutableStateOf(false) }
+    var started by rememberSaveable { mutableStateOf(false) }
+
+    fun startLookup(code: String) {
+        barcode = code
+        val known = foodWithBarcode(code)
+        when {
+            known != null && code != initial?.barcode -> {
+                note = "You already have \"${known.draft.name}\" with this barcode."
+            }
+
+            barcodeScan == null -> {
+                Unit
+            }
+
+            barcodeScan.lookupOn -> {
+                note = null
+                lookingUp = code
+            }
+
+            else -> {
+                askToLookUp = code
+            }
+        }
+    }
+
+    fun fill(product: ScannedProduct) {
+        if (name.isBlank()) product.name?.let { name = it }
+        if (brand.isBlank()) product.brand?.let { brand = it }
+        // All or nothing, like a label: what the product lacks must not keep the value of another one.
+        if (!product.values.empty) {
+            kcal = text(product.values.kcal)
+            protein = text(product.values.protein)
+            carbs = text(product.values.carbs)
+            fat = text(product.values.fat)
+        }
+        product.values.unit?.let { unit = it }
+        if (servingAmount.isBlank()) {
+            product.servingAmount?.let {
+                servingAmount = formatValue(it)
+                if (servingName.isBlank()) servingName = "Serving"
+            }
+        }
+        fromOnline = true
+        note = describe(product)
+    }
+
+    val barcodeButton = rememberBarcodeButton(barcodeScan, ::startLookup)
+    LaunchedEffect(Unit) {
+        if (!started) {
+            started = true
+            initialBarcode?.let(::startLookup)
+        }
+    }
+    LaunchedEffect(lookingUp) {
+        val code = lookingUp ?: return@LaunchedEffect
+        when (val result = barcodeScan?.find(code)) {
+            is Lookup.Found -> fill(result.product)
+            Lookup.NotFound -> note = "This barcode is not in Open Food Facts. Type the values or scan the label."
+            Lookup.Failed -> note = "Open Food Facts could not be reached. Try again later."
+            null -> Unit
+        }
+        lookingUp = null
+    }
 
     // An empty optional field is fine; text that is not a number is not.
     fun invalid(value: String) = value.isNotBlank() && parseValue(value) == null
@@ -76,6 +156,7 @@ internal fun FoodForm(
                     brand = brand,
                     servingName = servingName,
                     servingAmount = valueOf(servingAmount, initial?.servingAmount),
+                    barcode = barcode.ifBlank { null },
                 ).validated()
             }.getOrNull()
         }
@@ -108,12 +189,32 @@ internal fun FoodForm(
                 }
                 found.unit?.let { unit = it }
             },
+            trailing = { barcodeButton?.let { BarcodeIconButton(it) } },
         ) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(FoodUnit.G, FoodUnit.ML).forEach {
                     FilterChip(selected = unit == it, onClick = { unit = it }, label = { Text("Per 100 ${it.label}") })
                 }
             }
+        }
+        if (lookingUp != null) Text("Looking up the product…", style = MaterialTheme.typography.bodySmall)
+        (note ?: barcodeButton?.message)?.let {
+            Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (barcode.isNotBlank()) {
+            val links = LocalUriHandler.current
+            val colors = MaterialTheme.colorScheme
+            Text(
+                text = if (fromOnline) "Barcode $barcode · Data: Open Food Facts" else "Barcode $barcode",
+                style = MaterialTheme.typography.bodySmall,
+                color = if (fromOnline) colors.primary else colors.onSurfaceVariant,
+                modifier =
+                    if (fromOnline) {
+                        Modifier.clickable { links.openUri("https://world.openfoodfacts.org/product/$barcode") }
+                    } else {
+                        Modifier
+                    },
+            )
         }
         NumberField(kcal, { kcal = it }, "kcal", Modifier.fillMaxWidth(), isError = invalid(kcal))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -142,6 +243,17 @@ internal fun FoodForm(
             Button(onClick = { draft?.let(onSave) }, enabled = draft != null) { Text(saveLabel) }
             TextButton(onClick = onCancel) { Text("Cancel") }
         }
+    }
+
+    askToLookUp?.let { code ->
+        BarcodeLookupDialog(
+            onTurnOn = {
+                barcodeScan?.allowLookup()
+                askToLookUp = null
+                lookingUp = code
+            },
+            onDismiss = { askToLookUp = null },
+        )
     }
 }
 

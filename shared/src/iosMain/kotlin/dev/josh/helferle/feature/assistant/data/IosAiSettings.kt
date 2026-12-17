@@ -29,6 +29,10 @@ class IosAiSettings : AiSettings {
         get() = defaults.boolForKey(LABEL_AI)
         set(value) = defaults.setBool(value, forKey = LABEL_AI)
 
+    override var barcodeLookup: Boolean
+        get() = defaults.boolForKey(BARCODE_LOOKUP)
+        set(value) = defaults.setBool(value, forKey = BARCODE_LOOKUP)
+
     override var foodAccess: Boolean
         get() = defaults.boolForKey(FOOD_ACCESS)
         set(value) = defaults.setBool(value, forKey = FOOD_ACCESS)
@@ -68,6 +72,7 @@ class IosAiSettings : AiSettings {
         const val COOKBOOK_ACCESS = "ai_access_cookbook"
         const val FOOD_ACCESS = "ai_access_food"
         const val LABEL_AI = "ai_read_labels"
+        const val BARCODE_LOOKUP = "food_barcode_lookup"
         const val AUTO_MODE = "ai_auto_mode"
         const val API_KEY = "api_key"
         const val MAX_ACTIONS = "ai_max_actions"

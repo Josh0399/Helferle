@@ -1,0 +1,2 @@
+-- v16 -> v17: a food can carry the barcode of its product (ADR 0036). Scanning it finds the food offline.
+ALTER TABLE food ADD COLUMN barcode TEXT;

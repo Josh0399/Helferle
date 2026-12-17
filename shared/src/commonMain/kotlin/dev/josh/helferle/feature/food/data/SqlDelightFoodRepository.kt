@@ -50,6 +50,7 @@ class SqlDelightFoodRepository(
                 per100.fat,
                 servingName,
                 servingAmount,
+                barcode,
                 now,
                 now,
             )
@@ -71,6 +72,7 @@ class SqlDelightFoodRepository(
                 fat_100 = per100.fat,
                 serving_name = servingName,
                 serving_amount = servingAmount,
+                barcode = barcode,
                 updated_at = now,
                 id = food.id,
             )
@@ -198,6 +200,7 @@ private fun mapFood(
     createdAt: Long,
     updatedAt: Long,
     deletedAt: Long?,
+    barcode: String?,
 ): Food =
     Food(
         id,
@@ -208,6 +211,7 @@ private fun mapFood(
             brand,
             servingName,
             servingAmount,
+            barcode,
         ),
     )
 

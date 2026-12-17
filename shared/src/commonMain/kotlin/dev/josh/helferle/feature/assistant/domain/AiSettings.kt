@@ -37,6 +37,12 @@ interface AiSettings {
     /** Sends a nutrition label photo to the AI when the phone cannot read all of it. Off by default. */
     var labelAi: Boolean
 
+    /**
+     * Looks up scanned barcodes in Open Food Facts. This is not about the AI, but like it, it sends something off
+     * the device (the barcode number), so it lives with the other switches of that kind. Off by default (ADR 0036).
+     */
+    var barcodeLookup: Boolean
+
     /** Lets the AI change and delete without asking; every change can be undone. Off by default. */
     var autoMode: Boolean
 

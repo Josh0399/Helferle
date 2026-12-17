@@ -34,6 +34,10 @@ class AndroidAiSettings(
         get() = prefs.getBoolean(LABEL_AI, false)
         set(value) = prefs.edit().putBoolean(LABEL_AI, value).apply()
 
+    override var barcodeLookup: Boolean
+        get() = prefs.getBoolean(BARCODE_LOOKUP, false)
+        set(value) = prefs.edit().putBoolean(BARCODE_LOOKUP, value).apply()
+
     override var foodAccess: Boolean
         get() = prefs.getBoolean(FOOD_ACCESS, false)
         set(value) = prefs.edit().putBoolean(FOOD_ACCESS, value).apply()
@@ -66,6 +70,7 @@ class AndroidAiSettings(
         const val COOKBOOK_ACCESS = "ai_access_cookbook"
         const val FOOD_ACCESS = "ai_access_food"
         const val LABEL_AI = "ai_read_labels"
+        const val BARCODE_LOOKUP = "food_barcode_lookup"
         const val AUTO_MODE = "ai_auto_mode"
         const val API_KEY = "api_key"
         const val MAX_ACTIONS = "ai_max_actions"

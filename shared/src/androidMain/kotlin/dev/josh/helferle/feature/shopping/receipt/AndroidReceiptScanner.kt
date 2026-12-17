@@ -18,6 +18,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.content.FileProvider
+import com.google.mlkit.vision.barcode.BarcodeScannerOptions
+import com.google.mlkit.vision.barcode.BarcodeScanning
+import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
@@ -142,6 +145,35 @@ class AndroidReceiptScanner(
 
     override suspend fun readLabelRows(file: String): List<String> =
         withContext(Dispatchers.Default) { read(enlargeIfSmall(decode(Uri.parse(file))), straighten = true) }
+
+    /** The bundled ML Kit model reads the photo on the device, like the text recognition (ADR 0036). */
+    override suspend fun readBarcode(file: String): String? =
+        withContext(Dispatchers.Default) {
+            val bitmap = decode(Uri.parse(file))
+            val options =
+                BarcodeScannerOptions
+                    .Builder()
+                    .setBarcodeFormats(
+                        Barcode.FORMAT_EAN_13,
+                        Barcode.FORMAT_EAN_8,
+                        Barcode.FORMAT_UPC_A,
+                        Barcode.FORMAT_UPC_E,
+                    ).build()
+            val scanner = BarcodeScanning.getClient(options)
+            try {
+                val codes =
+                    suspendCancellableCoroutine { continuation ->
+                        scanner
+                            .process(InputImage.fromBitmap(bitmap, 0))
+                            .addOnSuccessListener { continuation.resume(it) }
+                            .addOnFailureListener { continuation.resumeWithException(it) }
+                    }
+                codes.mapNotNull { it.rawValue }.firstOrNull { it.length in 8..14 && it.all(Char::isDigit) }
+            } finally {
+                scanner.close()
+                bitmap.recycle()
+            }
+        }
 
     override suspend fun loadThumbnail(file: String): ImageBitmap? =
         withContext(Dispatchers.IO) {

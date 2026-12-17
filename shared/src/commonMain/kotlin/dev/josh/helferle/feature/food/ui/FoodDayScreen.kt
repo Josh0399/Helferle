@@ -81,6 +81,7 @@ internal fun dayLabel(
 fun FoodDayScreen(
     viewModel: FoodViewModel,
     scan: LabelScanViewModel?,
+    barcodeScan: BarcodeScanViewModel?,
     day: LocalDate,
     onBack: () -> Unit,
     onOpenDashboard: () -> Unit,
@@ -175,7 +176,7 @@ fun FoodDayScreen(
     }
 
     addingTo?.let { code ->
-        AddFoodSheet(viewModel, scan, day, Meal.fromCode(code), onDismiss = { addingTo = null })
+        AddFoodSheet(viewModel, scan, barcodeScan, day, Meal.fromCode(code), onDismiss = { addingTo = null })
     }
 
     entries.firstOrNull { it.id == editingId }?.let { entry ->

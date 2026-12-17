@@ -74,6 +74,8 @@ fun FoodDashboardScreen(
     val goals by viewModel.goals.collectAsStateWithLifecycle()
     var editingGoals by rememberSaveable { mutableStateOf(false) }
     var editingLabelAi by rememberSaveable { mutableStateOf(false) }
+    var askBarcode by rememberSaveable { mutableStateOf(false) }
+    var barcodeLookup by remember { mutableStateOf(aiSettings.barcodeLookup) }
     var labelAi by remember {
         mutableStateOf(aiSettings.enabled && aiSettings.apiKey != null && aiSettings.labelAi)
     }
@@ -147,7 +149,42 @@ fun FoodDashboardScreen(
                 }
             }
             OutlinedButton(onClick = onOpenLibrary, modifier = Modifier.fillMaxWidth()) { Text("My foods") }
+            if (canScan) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Look up barcodes online")
+                        Text(
+                            "Sends only the barcode number to Open Food Facts",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Switch(
+                        checked = barcodeLookup,
+                        // Only turning it on asks first, because that is what sends something.
+                        onCheckedChange = {
+                            if (it) {
+                                askBarcode = true
+                            } else {
+                                aiSettings.barcodeLookup = false
+                                barcodeLookup = false
+                            }
+                        },
+                    )
+                }
+            }
         }
+    }
+
+    if (askBarcode) {
+        BarcodeLookupDialog(
+            onTurnOn = {
+                aiSettings.barcodeLookup = true
+                barcodeLookup = true
+                askBarcode = false
+            },
+            onDismiss = { askBarcode = false },
+        )
     }
 
     if (editingLabelAi) {

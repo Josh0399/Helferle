@@ -168,6 +168,17 @@ class FoodUseCasesTest {
         }
 
     @Test
+    fun aFoodKeepsItsBarcodeAndADoubtfulOneIsDropped() =
+        runTest {
+            food.addFood(FoodDraft("Nutella", FoodValues(539.0), barcode = " 3017620422003 "))
+            food.addFood(FoodDraft("Mystery", FoodValues(100.0), barcode = "12ab"))
+
+            val barcodes = food.observeFoods().first().associate { it.draft.name to it.draft.barcode }
+
+            assertEquals(mapOf("Nutella" to "3017620422003", "Mystery" to null), barcodes)
+        }
+
+    @Test
     fun aSecondCopyOfTheSameMealDoesNothing() =
         runTest {
             food.log(listOf(entry("Oats", day = yesterday)))

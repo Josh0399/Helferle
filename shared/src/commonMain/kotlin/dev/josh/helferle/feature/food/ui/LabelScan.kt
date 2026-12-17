@@ -83,10 +83,15 @@ class LabelScanViewModel(
 internal fun PhotoRow(
     scan: LabelScanViewModel?,
     onValues: (LabelValues) -> Unit,
+    /** More icons, to the left of the camera. */
+    trailing: @Composable () -> Unit = {},
     leading: @Composable () -> Unit,
 ) {
     if (scan == null) {
-        leading()
+        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Box(modifier = Modifier.weight(1f)) { leading() }
+            trailing()
+        }
         return
     }
     // Saveable: the answer must find its form again if Android recreated the activity behind the camera.
@@ -106,6 +111,7 @@ internal fun PhotoRow(
     Column(modifier = Modifier.fillMaxWidth()) {
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Box(modifier = Modifier.weight(1f)) { leading() }
+            trailing()
             if (mine != null && mine.reading == null) {
                 // Same size as the icon button, so nothing jumps while reading.
                 Box(modifier = Modifier.size(48.dp), contentAlignment = Alignment.Center) {
