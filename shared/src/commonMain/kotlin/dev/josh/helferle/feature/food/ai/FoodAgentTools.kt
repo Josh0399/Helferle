@@ -94,7 +94,7 @@ class FoodAgentTools(
                             addJsonObject {
                                 put("id", entry.id)
                                 put("meal", entry.draft.meal.code)
-                                put("name", entry.draft.name)
+                                put("name", visibleName(entry))
                                 put("amount", entry.draft.amount)
                                 put("unit", entry.draft.unit.code)
                                 values(entry.draft.values)
@@ -257,7 +257,7 @@ class FoodAgentTools(
             val entry =
                 find(input)
                     ?: return@agentTool ToolOutcome.Error("No entry with this id on that day. Call food_day.")
-            proposedAction(DELETE, input, "Delete \"${entry.draft.name}\" from ${entry.draft.day}")
+            proposedAction(DELETE, input, "Delete \"${visibleName(entry)}\" from ${entry.draft.day}")
         }
 
     // Handlers ---------------------------------------------------------------
@@ -296,6 +296,10 @@ class FoodAgentTools(
         )
 
     // Input ------------------------------------------------------------------
+
+    /** An entry logged from a recipe carries the recipe's name, which belongs to the cookbook. */
+    private fun visibleName(entry: FoodEntry): String =
+        if (entry.draft.source?.type == SourceType.RECIPE && !recipesAllowed()) "Saved meal" else entry.draft.name
 
     private suspend fun find(input: JsonObject): FoodEntry? =
         food.observeDay(day(input)).first().firstOrNull { it.id == input.text("id") }

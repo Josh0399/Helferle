@@ -4,6 +4,8 @@ import dev.josh.helferle.core.model.IdGenerator
 import dev.josh.helferle.core.model.TimeProvider
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.plus
@@ -82,6 +84,8 @@ class FoodUseCases(
     private val ids: IdGenerator,
     private val time: TimeProvider,
 ) {
+    private val copying = Mutex()
+
     fun observeFoods(): Flow<List<Food>> = repository.observeFoods()
 
     fun observeTrash(): Flow<List<Food>> = repository.observeDeletedFoods()
@@ -140,16 +144,20 @@ class FoodUseCases(
     /** The amount logged last time from this food or recipe, to prefill the input. */
     suspend fun lastAmount(source: FoodSource): Double? = repository.lastEntryFrom(source)?.draft?.amount
 
-    /** Copies what was eaten for [meal] on the day before [day]. Returns the new ids, empty if there was nothing. */
+    /**
+     * Copies what was eaten for [meal] on the day before [day]. Returns the new ids, empty if there was nothing to
+     * copy, and null if [meal] already has entries on [day], as after a double tap.
+     */
     suspend fun copyFromDayBefore(
         day: LocalDate,
         meal: Meal,
-    ): List<String> {
-        val before =
-            observeDay(day.plus(DatePeriod(days = -1))).first().filter { it.draft.meal == meal }
-        if (before.isEmpty()) return emptyList()
-        return log(before.map { it.draft.copy(day = day) })
-    }
+    ): List<String>? =
+        copying.withLock {
+            if (observeDay(day).first().any { it.draft.meal == meal }) return@withLock null
+            val before =
+                observeDay(day.plus(DatePeriod(days = -1))).first().filter { it.draft.meal == meal }
+            if (before.isEmpty()) emptyList() else log(before.map { it.draft.copy(day = day) })
+        }
 
     fun observeGoals(): Flow<Goals> = repository.observeGoals()
 

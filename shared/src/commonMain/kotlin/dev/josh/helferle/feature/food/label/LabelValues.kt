@@ -33,13 +33,20 @@ data class LabelValues(
     val empty: Boolean get() = kcal == null && protein == null && carbs == null && fat == null
 
     /** Keeps what is here and takes only the gaps from [other]. */
-    fun filledFrom(other: LabelValues) =
-        LabelValues(
+    fun filledFrom(other: LabelValues): LabelValues {
+        val tookAny =
+            (kcal == null && other.kcal != null) ||
+                (protein == null && other.protein != null) ||
+                (carbs == null && other.carbs != null) ||
+                (fat == null && other.fat != null)
+        return LabelValues(
             kcal ?: other.kcal,
             protein ?: other.protein,
             carbs ?: other.carbs,
             fat ?: other.fat,
             unit ?: other.unit,
-            repaired,
+            // A doubtful value stays doubtful when it moves over.
+            repaired || (tookAny && other.suspicious),
         )
+    }
 }

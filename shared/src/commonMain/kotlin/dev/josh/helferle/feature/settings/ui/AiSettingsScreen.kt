@@ -152,6 +152,8 @@ fun AiSettingsScreen(
 
     fun setKey(value: String?) {
         settings.apiKey = value
+        // Sending label photos was allowed for the old key. A removed or new key asks again.
+        settings.labelAi = false
         hasKey = value != null
         keyState.clearText()
     }

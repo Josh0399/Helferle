@@ -71,7 +71,7 @@ class FoodViewModel(
         day: LocalDate,
         meal: Meal,
         onDone: (List<String>) -> Unit,
-    ) = perform { onDone(food.copyFromDayBefore(day, meal)) }
+    ) = perform { food.copyFromDayBefore(day, meal)?.let(onDone) }
 
     suspend fun lastAmount(source: FoodSource): Double? = food.lastAmount(source)
 

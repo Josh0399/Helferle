@@ -197,6 +197,65 @@ class LabelParserTest {
     }
 
     @Test
+    fun anotherAmountBeforeThePer100Column() {
+        val values =
+            parse(
+                """
+                Nährwerte pro 30 g pro 100 g
+                Energie 108 kcal 360 kcal
+                Fett 3 g 10 g
+                Kohlenhydrate 15 g 50 g
+                Eiweiß 3,6 g 12 g
+                """,
+            )
+        assertEquals(LabelValues(360.0, 12.0, 50.0, 10.0, FoodUnit.G), values)
+    }
+
+    @Test
+    fun aHeadOverTwoRowsIsNotGuessed() {
+        assertTrue(parse("pro Portion\npro 100 g\nEnergie 108 kcal 360 kcal\nFett 3 g 10 g").empty)
+    }
+
+    @Test
+    fun onlyValuesForAnotherAmountAreNotUsed() {
+        assertTrue(parse("Nährwerte pro 30 g\nEnergie 108 kcal\nFett 3 g").empty)
+    }
+
+    @Test
+    fun ingredientsMentioning100GramsAreNotTheHeader() {
+        val values =
+            parse(
+                """
+                Aus 140 g Tomaten je 100 g Ketchup
+                Zutaten: Tomaten, Essig
+                Salz, Zucker
+                pro 15 g pro 100 g
+                Energie 15 kcal 100 kcal
+                """,
+            )
+        assertEquals(100.0, values.kcal)
+    }
+
+    @Test
+    fun aLostUnitDoesNotShiftTheColumns() {
+        val values = parse("pro 100 g pro Portion\nEnergie 360 108 kcal\nFett 10,5 3,2 g")
+        assertNull(values.fat)
+        assertNull(values.kcal)
+    }
+
+    @Test
+    fun kjWithASpaceAsThousandsSeparator() {
+        assertEquals(364.0, parse("pro 100 g\nEnergie 1 523 kJ").kcal)
+    }
+
+    @Test
+    fun aDoubtfulValueStaysDoubtfulAfterMerging() {
+        val phone = LabelValues(fat = 3.0, repaired = true)
+        assertTrue(LabelValues().filledFrom(phone).suspicious)
+        assertTrue(!LabelValues(fat = 3.0).filledFrom(phone).suspicious)
+    }
+
+    @Test
     fun textThatIsNoLabel() {
         assertTrue(parse("High Protein Pudding\nZutaten: Milch, Milcheiweiß 12 %").empty)
     }

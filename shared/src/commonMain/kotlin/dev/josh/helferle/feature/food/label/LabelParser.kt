@@ -16,7 +16,12 @@ private val GRAMS = Regex("""(\d+(?:[.,]\d+)?)\s*g(?!\p{L})""")
 private val UNIT_IN_NAME = Regex("""\(\s*[g9]\s*\)""")
 private val REFERENCE_KCAL = Regex("""2[\s.]?000\s*kcal""")
 private val KCAL = Regex("""(\d+(?:[.,]\d+)?)\s*kcal""")
-private val KJ = Regex("""(\d{1,2}\.\d{3}|\d+(?:,\d+)?)\s*kj""")
+private val KJ = Regex("""((?<![\d.,])\d{1,2}[.\s   ]\d{3}|\d+(?:,\d+)?)\s*kj""")
+private val AMOUNT = Regex("""(\d+(?:[.,]\d+)?)\s*(?:g|ml)r?(?!\p{L})""")
+private val OTHER_COLUMN = Regex("""\b(?:pro|je|per)\s*\(?\s*(?!100\s*(?:g|ml))\d+(?:[.,]\d+)?\s*(?:g|ml)(?!\p{L})""")
+
+// How many lines above and below the per 100 header can still belong to the head of the table.
+private const val HEADER_REACH = 2
 private val KJ_KCAL_PAIR = Regex("""(\d+)\s*/\s*(\d+)""")
 
 // "<0,1 g" is how a label says "practically none".
@@ -39,12 +44,39 @@ private val PROTEIN = Regex("""^(eiweiß|eiweiss|eiweis|eiwel|protein)""")
  */
 fun parseLabel(rows: List<String>): LabelValues {
     val lines = rows.map { it.lowercase().trim() }
-    val header = lines.firstOrNull { PER_100.containsMatchIn(it) }
+
+    fun namesAnotherColumn(line: String) = PORTION.containsMatchIn(line) || OTHER_COLUMN.containsMatchIn(line)
+
+    val firstValueRow =
+        lines
+            .indexOfFirst { "referen" !in it && (KCAL.containsMatchIn(it) || KJ.containsMatchIn(it)) }
+            .takeIf { it >= 0 } ?: lines.size
+    // The closest one above the values: the ingredients may mention 100 g too.
+    val headerIndex =
+        lines.take(firstValueRow).indexOfLast { PER_100.containsMatchIn(it) }.takeIf { it >= 0 }
+            ?: lines.indexOfFirst { PER_100.containsMatchIn(it) }
+    val header = lines.getOrNull(headerIndex)
     val per100 = header?.let { PER_100.find(it) }
-    // Only values per portion: nothing here can be trusted to be per 100.
-    if (per100 == null && lines.any { PORTION.containsMatchIn(it) }) return LabelValues()
-    val portion = header?.let { PORTION.find(it) }
-    val column = if (per100 != null && portion != null && portion.range.first < per100.range.first) 1 else 0
+    // Only values for some other amount: nothing here can be trusted to be per 100.
+    if (header == null || per100 == null) {
+        if (lines.any(::namesAnotherColumn)) return LabelValues()
+    }
+
+    var twoColumns = false
+    var column = 0
+    if (header != null && per100 != null) {
+        val amounts = AMOUNT.findAll(header).filter { number(it.groupValues[1]) != 100.0 }.toList()
+        val portions = PORTION.findAll(header).toList()
+        twoColumns = amounts.isNotEmpty() || portions.isNotEmpty()
+        val amountsBefore = amounts.count { it.range.first < per100.range.first }
+        if (amountsBefore > 1) return LabelValues()
+        if (amountsBefore == 1 || portions.any { it.range.first < per100.range.first }) column = 1
+        // A head over two rows: there is another column, but not on which side.
+        if (!twoColumns) {
+            val near = maxOf(headerIndex - HEADER_REACH, 0) until minOf(headerIndex + HEADER_REACH + 1, firstValueRow)
+            if (near.any { it != headerIndex && namesAnotherColumn(lines[it]) }) return LabelValues()
+        }
+    }
 
     var repaired = false
 
@@ -61,9 +93,11 @@ fun parseLabel(rows: List<String>): LabelValues {
             line = line.replace(GLUED_NINE, "$1 g")
             repaired = true
         }
-        return (if (unitInName) NUMBER else GRAMS)
-            .findAll(line)
-            .elementAtOrNull(column)
+        val values = (if (unitInName) NUMBER else GRAMS).findAll(line).toList()
+        // A value is missing, so there is no telling which column the other one belongs to.
+        if (twoColumns && values.size < 2) return null
+        return values
+            .getOrNull(column)
             ?.let { number(it.groupValues[1]) }
             ?.takeIf { it <= MAX_GRAMS_PER_100 }
     }
@@ -72,7 +106,7 @@ fun parseLabel(rows: List<String>): LabelValues {
     val carbs = grams(CARBS)
     val fat = grams(FAT)
     return LabelValues(
-        kcal = energy(lines, column),
+        kcal = energy(lines, column, twoColumns),
         protein = protein,
         carbs = carbs,
         fat = fat,
@@ -89,7 +123,10 @@ fun parseLabel(rows: List<String>): LabelValues {
 private fun energy(
     lines: List<String>,
     column: Int,
+    twoColumns: Boolean,
 ): Double? {
+    fun List<Double>.inColumn() = if (twoColumns && size < 2) null else getOrNull(column)
+
     // The footnote about the reference intake names 2000 kcal.
     val relevant = lines.filterNot { "referen" in it || REFERENCE_KCAL.containsMatchIn(it) }
     val kcal =
@@ -100,14 +137,14 @@ private fun energy(
         }
     val value =
         if (kcal.isNotEmpty()) {
-            kcal.getOrNull(column)
+            kcal.inColumn()
         } else {
             val kj = relevant.flatMap { line -> KJ.findAll(line).map { thousands(it.groupValues[1]) } }
-            kj.getOrNull(column)?.let { (it / KJ_PER_KCAL).roundToInt().toDouble() }
+            kj.inColumn()?.let { (it / KJ_PER_KCAL).roundToInt().toDouble() }
         }
     return value?.takeIf { it <= MAX_KCAL_PER_100 }
 }
 
 private fun number(text: String): Double = text.replace(',', '.').toDouble()
 
-private fun thousands(text: String): Double = number(text.replace(".", ""))
+private fun thousands(text: String): Double = number(text.filter { it.isDigit() || it == ',' })

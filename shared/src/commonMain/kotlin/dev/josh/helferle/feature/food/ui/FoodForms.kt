@@ -53,17 +53,29 @@ internal fun FoodForm(
     // An empty optional field is fine; text that is not a number is not.
     fun invalid(value: String) = value.isNotBlank() && parseValue(value) == null
 
+    // An untouched field keeps the exact stored value, which may have more decimals than are shown.
+    fun valueOf(
+        input: String,
+        original: Double?,
+    ) = if (original != null && input == text(original)) original else parseValue(input)
+
     val draft =
-        parseValue(kcal)?.let { calories ->
+        valueOf(kcal, initial?.per100?.kcal)?.let { calories ->
             if (listOf(protein, carbs, fat, servingAmount).any(::invalid)) return@let null
             runCatching {
                 FoodDraft(
                     name = name,
-                    per100 = FoodValues(calories, parseValue(protein), parseValue(carbs), parseValue(fat)),
+                    per100 =
+                        FoodValues(
+                            calories,
+                            valueOf(protein, initial?.per100?.protein),
+                            valueOf(carbs, initial?.per100?.carbs),
+                            valueOf(fat, initial?.per100?.fat),
+                        ),
                     unit = unit,
                     brand = brand,
                     servingName = servingName,
-                    servingAmount = parseValue(servingAmount),
+                    servingAmount = valueOf(servingAmount, initial?.servingAmount),
                 ).validated()
             }.getOrNull()
         }
@@ -87,10 +99,13 @@ internal fun FoodForm(
         PhotoRow(
             scan = scan,
             onValues = { found ->
-                found.kcal?.let { kcal = formatValue(it) }
-                found.protein?.let { protein = formatValue(it) }
-                found.carbs?.let { carbs = formatValue(it) }
-                found.fat?.let { fat = formatValue(it) }
+                // All or nothing: what this scan missed must not keep the value of the last product.
+                if (!found.empty) {
+                    kcal = text(found.kcal)
+                    protein = text(found.protein)
+                    carbs = text(found.carbs)
+                    fat = text(found.fat)
+                }
                 found.unit?.let { unit = it }
             },
         ) {

@@ -389,10 +389,13 @@ private fun QuickAddStep(
     PhotoRow(
         scan = scan,
         onValues = { found ->
-            found.kcal?.let { kcal = formatValue(it) }
-            found.protein?.let { protein = formatValue(it) }
-            found.carbs?.let { carbs = formatValue(it) }
-            found.fat?.let { fat = formatValue(it) }
+            // All or nothing: what this scan missed must not keep the value of the last product.
+            if (!found.empty) {
+                kcal = found.kcal?.let(::formatValue).orEmpty()
+                protein = found.protein?.let(::formatValue).orEmpty()
+                carbs = found.carbs?.let(::formatValue).orEmpty()
+                fat = found.fat?.let(::formatValue).orEmpty()
+            }
             found.unit?.let { measure = it }
         },
     ) {

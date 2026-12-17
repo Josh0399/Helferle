@@ -20,6 +20,8 @@ import dev.josh.helferle.feature.food.domain.monthCells
 import dev.josh.helferle.feature.food.domain.topFoods
 import dev.josh.helferle.feature.food.domain.total
 import dev.josh.helferle.feature.food.domain.totalsByDay
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.LocalDate
@@ -162,7 +164,18 @@ class FoodUseCasesTest {
             food.copyFromDayBefore(today, Meal.BREAKFAST)
 
             assertEquals(listOf("Oats"), food.observeDay(today).first().map { it.draft.name })
-            assertTrue(food.copyFromDayBefore(today, Meal.LUNCH).isEmpty())
+            assertEquals(emptyList(), food.copyFromDayBefore(today, Meal.LUNCH))
+        }
+
+    @Test
+    fun aSecondCopyOfTheSameMealDoesNothing() =
+        runTest {
+            food.log(listOf(entry("Oats", day = yesterday)))
+
+            val results = List(2) { async { food.copyFromDayBefore(today, Meal.BREAKFAST) } }.awaitAll()
+
+            assertEquals(1, results.count { it == null })
+            assertEquals(listOf("Oats"), food.observeDay(today).first().map { it.draft.name })
         }
 
     @Test

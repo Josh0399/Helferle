@@ -144,6 +144,32 @@ class FoodAgentToolsTest {
         }
 
     @Test
+    fun aLoggedRecipeKeepsItsNameToItselfWithoutCookbookAccess() =
+        runTest {
+            val id = cookbook.add(chili)
+            val logged = action("food_log", logInput { put("recipe_id", id) })
+            toolbox.handler(logged.type).apply(logged.payload)
+            recipesAllowed = false
+
+            val day = assertIs<ToolOutcome.Data>(call("food_day", buildJsonObject { })).json.toString()
+            assertFalse("Chili" in day)
+            assertTrue("620" in day)
+
+            val entryId =
+                food
+                    .observeDay(today)
+                    .first()
+                    .single()
+                    .id
+            val input =
+                buildJsonObject {
+                    put("id", entryId)
+                    put("day", "2026-12-17")
+                }
+            assertFalse("Chili" in action("food_entry_delete", input).summary)
+        }
+
+    @Test
     fun aBadEntryIsRejectedBeforeThereIsACard() =
         runTest {
             assertFailsWith<IllegalArgumentException> {
