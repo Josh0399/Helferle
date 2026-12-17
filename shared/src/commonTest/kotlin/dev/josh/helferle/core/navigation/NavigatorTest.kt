@@ -1,5 +1,6 @@
 package dev.josh.helferle.core.navigation
 
+import kotlinx.datetime.LocalDate
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -19,6 +20,23 @@ class NavigatorTest {
     fun unknownRouteFallsBackToStart() {
         assertEquals(Route.Start, Route.decode("something-old"))
         assertEquals(Route.Start, Route.decode("shopping/"))
+    }
+
+    @Test
+    fun foodRoutesSurviveEncodeAndDecode() {
+        val day = LocalDate(2026, 12, 17)
+        listOf(Route.Food, Route.FoodDay(day), Route.FoodMonth, Route.FoodLibrary).forEach {
+            assertEquals(it, Route.decode(it.encode()))
+        }
+        assertEquals(Route.Start, Route.decode("food-day/nonsense"))
+    }
+
+    @Test
+    fun replaceKeepsTheStackDepth() {
+        val navigator = Navigator(listOf(Route.Start, Route.FoodDay(LocalDate(2026, 12, 17))))
+        navigator.replace(Route.FoodDay(LocalDate(2026, 12, 16)))
+        navigator.back()
+        assertEquals(Route.Start, navigator.current)
     }
 
     @Test

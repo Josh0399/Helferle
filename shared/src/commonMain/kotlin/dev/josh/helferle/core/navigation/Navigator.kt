@@ -27,6 +27,11 @@ class Navigator internal constructor(
         if (route != current) stack.add(route)
     }
 
+    /** Shows [route] instead of the current screen, so back does not return to it. */
+    fun replace(route: Route) {
+        if (canGoBack) stack[stack.lastIndex] = route
+    }
+
     fun back() {
         if (canGoBack) stack.removeAt(stack.lastIndex)
     }

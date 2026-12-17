@@ -1,0 +1,133 @@
+package dev.josh.helferle.feature.food.ui
+
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.unit.dp
+import dev.josh.helferle.feature.food.domain.FoodDraft
+import dev.josh.helferle.feature.food.domain.FoodUnit
+import dev.josh.helferle.feature.food.domain.FoodValues
+import dev.josh.helferle.feature.food.domain.validated
+
+/** The fields of a food, for a new one and for editing. [onSave] only gets a valid draft. */
+@Composable
+internal fun FoodForm(
+    initial: FoodDraft?,
+    initialName: String,
+    saveLabel: String,
+    onSave: (FoodDraft) -> Unit,
+    onCancel: () -> Unit,
+) {
+    fun text(value: Double?) = value?.let(::formatValue).orEmpty()
+
+    var name by remember { mutableStateOf(initial?.name ?: initialName) }
+    var brand by remember { mutableStateOf(initial?.brand.orEmpty()) }
+    var unit by remember { mutableStateOf(initial?.unit ?: FoodUnit.G) }
+    var kcal by remember { mutableStateOf(text(initial?.per100?.kcal)) }
+    var protein by remember { mutableStateOf(text(initial?.per100?.protein)) }
+    var carbs by remember { mutableStateOf(text(initial?.per100?.carbs)) }
+    var fat by remember { mutableStateOf(text(initial?.per100?.fat)) }
+    var servingName by remember { mutableStateOf(initial?.servingName.orEmpty()) }
+    var servingAmount by remember { mutableStateOf(text(initial?.servingAmount)) }
+
+    // An empty optional field is fine; text that is not a number is not.
+    fun invalid(value: String) = value.isNotBlank() && parseValue(value) == null
+
+    val draft =
+        parseValue(kcal)?.let { calories ->
+            if (listOf(protein, carbs, fat, servingAmount).any(::invalid)) return@let null
+            runCatching {
+                FoodDraft(
+                    name = name,
+                    per100 = FoodValues(calories, parseValue(protein), parseValue(carbs), parseValue(fat)),
+                    unit = unit,
+                    brand = brand,
+                    servingName = servingName,
+                    servingAmount = parseValue(servingAmount),
+                ).validated()
+            }.getOrNull()
+        }
+
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+        OutlinedTextField(
+            value = name,
+            onValueChange = { name = it },
+            label = { Text("Name") },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        OutlinedTextField(
+            value = brand,
+            onValueChange = { brand = it },
+            label = { Text("Brand (optional)") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(FoodUnit.G, FoodUnit.ML).forEach {
+                FilterChip(selected = unit == it, onClick = { unit = it }, label = { Text("Per 100 ${it.label}") })
+            }
+        }
+        NumberField(kcal, { kcal = it }, "kcal", Modifier.fillMaxWidth(), isError = invalid(kcal))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            NumberField(protein, { protein = it }, "Protein", Modifier.weight(1f), isError = invalid(protein))
+            NumberField(carbs, { carbs = it }, "Carbs", Modifier.weight(1f), isError = invalid(carbs))
+            NumberField(fat, { fat = it }, "Fat", Modifier.weight(1f), isError = invalid(fat))
+        }
+        Text("Portion (optional)", style = MaterialTheme.typography.labelLarge)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(
+                value = servingName,
+                onValueChange = { servingName = it },
+                label = { Text("Name, e.g. Slice") },
+                singleLine = true,
+                modifier = Modifier.weight(1.5f),
+            )
+            NumberField(
+                servingAmount,
+                { servingAmount = it },
+                unit.label,
+                Modifier.weight(1f),
+                isError = invalid(servingAmount) || parseValue(servingAmount) == 0.0,
+            )
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = { draft?.let(onSave) }, enabled = draft != null) { Text(saveLabel) }
+            TextButton(onClick = onCancel) { Text("Cancel") }
+        }
+    }
+}
+
+/** Quick choices for an amount: the food's own portion and some round numbers. */
+@Composable
+internal fun AmountChips(
+    choices: List<Pair<String, Double>>,
+    onPick: (Double) -> Unit,
+) {
+    Row(
+        modifier = Modifier.horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        choices.forEach { (label, amount) ->
+            FilterChip(selected = false, onClick = { onPick(amount) }, label = { Text(label) })
+        }
+    }
+}

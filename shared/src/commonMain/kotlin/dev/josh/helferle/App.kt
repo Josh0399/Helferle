@@ -33,6 +33,13 @@ import dev.josh.helferle.feature.cookbook.ui.CookbookViewModel
 import dev.josh.helferle.feature.cookbook.ui.RecipeEditorScreen
 import dev.josh.helferle.feature.cookbook.ui.RecipeEditorViewModel
 import dev.josh.helferle.feature.cookbook.ui.RecipeScreen
+import dev.josh.helferle.feature.food.data.SqlDelightFoodRepository
+import dev.josh.helferle.feature.food.domain.FoodUseCases
+import dev.josh.helferle.feature.food.ui.FoodDashboardScreen
+import dev.josh.helferle.feature.food.ui.FoodDayScreen
+import dev.josh.helferle.feature.food.ui.FoodLibraryScreen
+import dev.josh.helferle.feature.food.ui.FoodMonthScreen
+import dev.josh.helferle.feature.food.ui.FoodViewModel
 import dev.josh.helferle.feature.settings.ui.AiSettingsScreen
 import dev.josh.helferle.feature.shopping.ai.PriceAgentTools
 import dev.josh.helferle.feature.shopping.ai.ShoppingAgentTools
@@ -67,6 +74,7 @@ import helferle.shared.generated.resources.Res
 import helferle.shared.generated.resources.ic_checklist
 import helferle.shared.generated.resources.ic_cookbook
 import helferle.shared.generated.resources.ic_fitness
+import helferle.shared.generated.resources.ic_food
 import helferle.shared.generated.resources.ic_shopping_cart
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
@@ -109,6 +117,10 @@ fun App(
             remember(
                 database,
             ) { CookbookUseCases(SqlDelightRecipeRepository(database), RandomIdGenerator, SystemTimeProvider) }
+        val food =
+            remember(
+                database,
+            ) { FoodUseCases(SqlDelightFoodRepository(database), RandomIdGenerator, SystemTimeProvider) }
         val workoutRepository = remember(database) { SqlDelightWorkoutRepository(database) }
         val workouts = remember(workoutRepository) { WorkoutUseCases(workoutRepository) }
         // Each module adds its AI tools, handlers and prompt hint here.
@@ -176,7 +188,42 @@ fun App(
                     actions = ActionUseCases(SqlDelightChatRepository(database), toolbox, SystemTimeProvider),
                 )
             }
+        val foodViewModel =
+            @Composable {
+                viewModel { FoodViewModel(food, cookbook) { Clock.System.todayIn(TimeZone.currentSystemDefault()) } }
+            }
         when (val route = navigator.current) {
+            Route.Food -> {
+                FoodDashboardScreen(
+                    viewModel = foodViewModel(),
+                    onBack = navigator::back,
+                    onOpenDay = { navigator.navigate(Route.FoodDay(it)) },
+                    onOpenMonth = { navigator.navigate(Route.FoodMonth) },
+                    onOpenLibrary = { navigator.navigate(Route.FoodLibrary) },
+                )
+            }
+
+            is Route.FoodDay -> {
+                FoodDayScreen(
+                    viewModel = foodViewModel(),
+                    day = route.day,
+                    onBack = navigator::back,
+                    onChangeDay = { navigator.replace(Route.FoodDay(it)) },
+                )
+            }
+
+            Route.FoodMonth -> {
+                FoodMonthScreen(
+                    viewModel = foodViewModel(),
+                    onBack = navigator::back,
+                    onOpenDay = { navigator.navigate(Route.FoodDay(it)) },
+                )
+            }
+
+            Route.FoodLibrary -> {
+                FoodLibraryScreen(viewModel = foodViewModel(), onBack = navigator::back)
+            }
+
             Route.Start -> {
                 StartScreen(
                     viewModel = assistant,
@@ -326,5 +373,6 @@ private fun toolMenu(navigator: Navigator): List<FanMenuItem> =
             painterResource(Res.drawable.ic_shopping_cart),
         ) { navigator.navigate(Route.ShoppingLists) },
         FanMenuItem("Cookbook", painterResource(Res.drawable.ic_cookbook)) { navigator.navigate(Route.Cookbook) },
+        FanMenuItem("Food", painterResource(Res.drawable.ic_food)) { navigator.navigate(Route.Food) },
         FanMenuItem("Workout", painterResource(Res.drawable.ic_fitness)) { navigator.navigate(Route.Workout) },
     )

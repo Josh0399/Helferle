@@ -1,0 +1,349 @@
+package dev.josh.helferle.feature.food.ui
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SheetValue
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.josh.helferle.feature.cookbook.domain.Recipe
+import dev.josh.helferle.feature.food.domain.EntryDraft
+import dev.josh.helferle.feature.food.domain.Food
+import dev.josh.helferle.feature.food.domain.FoodSource
+import dev.josh.helferle.feature.food.domain.FoodUnit
+import dev.josh.helferle.feature.food.domain.FoodValues
+import dev.josh.helferle.feature.food.domain.Meal
+import dev.josh.helferle.feature.food.domain.SourceType
+import dev.josh.helferle.feature.food.domain.validated
+import kotlinx.datetime.LocalDate
+import kotlin.math.roundToInt
+
+private const val MAX_RESULTS = 30
+
+/** Something that can be logged by amount: an own food or a recipe. */
+private data class Pick(
+    val source: FoodSource,
+    val name: String,
+    val unit: FoodUnit,
+    /** The values of one [unit]. */
+    val perUnit: FoodValues,
+    val startAmount: Double,
+    val choices: List<Pair<String, Double>>,
+)
+
+private fun Food.toPick(): Pick {
+    val serving = draft.servingAmount
+    val portion =
+        serving?.let {
+            "${draft.servingName ?: "Portion"} (${formatAmount(it, draft.unit)})" to it
+        }
+    return Pick(
+        source = FoodSource(SourceType.FOOD, id),
+        name = draft.name,
+        unit = draft.unit,
+        perUnit = draft.per100 * 0.01,
+        startAmount = serving ?: 100.0,
+        choices = listOfNotNull(portion) + listOf(50.0, 100.0, 200.0).map { formatAmount(it, draft.unit) to it },
+    )
+}
+
+private fun Recipe.toPick(kcal: Int): Pick =
+    Pick(
+        source = FoodSource(SourceType.RECIPE, id),
+        name = name,
+        unit = FoodUnit.PORTION,
+        perUnit =
+            FoodValues(
+                kcal.toDouble(),
+                nutrition.protein?.toDouble(),
+                nutrition.carbs?.toDouble(),
+                nutrition.fat?.toDouble(),
+            ),
+        startAmount = 1.0,
+        choices = listOf(0.5, 1.0, 1.5, 2.0).map { formatAmount(it, FoodUnit.PORTION) to it },
+    )
+
+private sealed interface Step {
+    data object Search : Step
+
+    data class Amount(
+        val pick: Pick,
+    ) : Step
+
+    data class NewFood(
+        val name: String,
+    ) : Step
+
+    data class QuickAdd(
+        val name: String,
+    ) : Step
+}
+
+/** Logs one thing for [meal] on [day]: search, pick, type the amount. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun AddFoodSheet(
+    viewModel: FoodViewModel,
+    day: LocalDate,
+    meal: Meal,
+    onDismiss: () -> Unit,
+) {
+    var step by remember { mutableStateOf<Step>(Step.Search) }
+    var query by remember { mutableStateOf("") }
+
+    fun log(draft: EntryDraft) {
+        viewModel.log(draft)
+        onDismiss()
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState =
+            rememberBottomSheetState(
+                initialValue = SheetValue.Hidden,
+                enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
+            ),
+    ) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .imePadding()
+                    .verticalScroll(rememberScrollState())
+                    .padding(start = 24.dp, end = 24.dp, bottom = 24.dp),
+        ) {
+            when (val current = step) {
+                Step.Search -> {
+                    SearchStep(
+                        viewModel = viewModel,
+                        meal = meal,
+                        query = query,
+                        onQuery = { query = it },
+                        onStep = { step = it },
+                    )
+                }
+
+                is Step.Amount -> {
+                    AmountStep(
+                        viewModel = viewModel,
+                        pick = current.pick,
+                        onBack = { step = Step.Search },
+                        onAdd = { amount ->
+                            val pick = current.pick
+                            log(
+                                EntryDraft(day, meal, pick.name, amount, pick.unit, pick.perUnit * amount, pick.source),
+                            )
+                        },
+                    )
+                }
+
+                is Step.NewFood -> {
+                    Text("New food", style = MaterialTheme.typography.titleLarge)
+                    var saving by remember { mutableStateOf(false) }
+                    FoodForm(
+                        initial = null,
+                        initialName = current.name,
+                        saveLabel = "Save and choose amount",
+                        onSave = { draft ->
+                            if (!saving) {
+                                saving = true
+                                viewModel.addFood(draft) { step = Step.Amount(it.toPick()) }
+                            }
+                        },
+                        onCancel = { step = Step.Search },
+                    )
+                }
+
+                is Step.QuickAdd -> {
+                    QuickAddStep(
+                        initialName = current.name,
+                        onBack = { step = Step.Search },
+                        onAdd = { name, values -> log(EntryDraft(day, meal, name, 1.0, FoodUnit.PORTION, values)) },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SearchStep(
+    viewModel: FoodViewModel,
+    meal: Meal,
+    query: String,
+    onQuery: (String) -> Unit,
+    onStep: (Step) -> Unit,
+) {
+    val foods by viewModel.foods.collectAsStateWithLifecycle()
+    val recipes by viewModel.recipes.collectAsStateWithLifecycle()
+    val wanted = query.trim()
+
+    Text("Add to ${meal.label.lowercase()}", style = MaterialTheme.typography.titleLarge)
+    OutlinedTextField(
+        value = query,
+        onValueChange = onQuery,
+        placeholder = { Text("Search food or recipe") },
+        singleLine = true,
+        shape = MaterialTheme.shapes.extraLarge,
+        modifier = Modifier.fillMaxWidth(),
+    )
+    val matchingFoods =
+        foods
+            .filter { it.draft.name.contains(wanted, true) || it.draft.brand?.contains(wanted, true) == true }
+            .take(MAX_RESULTS)
+    matchingFoods.forEach { food ->
+        val facts = "${food.draft.per100.kcal.roundToInt()} kcal / 100 ${food.draft.unit.label}"
+        ResultRow(
+            title = food.draft.name,
+            detail = listOfNotNull(food.draft.brand, facts).joinToString("  ·  "),
+            onClick = { onStep(Step.Amount(food.toPick())) },
+        )
+    }
+    recipes.filter { it.name.contains(wanted, true) }.take(MAX_RESULTS).forEach { recipe ->
+        val kcal = recipe.nutrition.kcal
+        ResultRow(
+            title = recipe.name,
+            detail = if (kcal == null) "Recipe without calories" else "Recipe  ·  $kcal kcal / portion",
+            onClick = kcal?.let { { onStep(Step.Amount(recipe.toPick(it))) } },
+        )
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        TextButton(onClick = { onStep(Step.NewFood(wanted)) }) { Text("New food") }
+        TextButton(onClick = { onStep(Step.QuickAdd(wanted)) }) { Text("Quick add kcal") }
+    }
+}
+
+@Composable
+private fun ResultRow(
+    title: String,
+    detail: String,
+    onClick: (() -> Unit)?,
+) {
+    ListItem(
+        modifier = if (onClick == null) Modifier else Modifier.clickable(onClick = onClick),
+        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+        supportingContent = { Text(detail) },
+    ) {
+        Text(title)
+    }
+}
+
+@Composable
+private fun AmountStep(
+    viewModel: FoodViewModel,
+    pick: Pick,
+    onBack: () -> Unit,
+    onAdd: (Double) -> Unit,
+) {
+    var text by remember(pick) { mutableStateOf(formatValue(pick.startAmount)) }
+    var touched by remember(pick) { mutableStateOf(false) }
+    LaunchedEffect(pick) {
+        val last = viewModel.lastAmount(pick.source)
+        if (last != null && !touched) text = formatValue(last)
+    }
+    val amount = parseValue(text)
+    // The same rules as the use case, so the button is only active for what can be saved.
+    val values = amount?.let { pick.perUnit * it }
+    val valid =
+        amount != null &&
+            values != null &&
+            runCatching {
+                EntryDraft(LocalDate(2000, 1, 1), Meal.SNACK, pick.name, amount, pick.unit, values).validated()
+            }.isSuccess
+
+    Text(pick.name, style = MaterialTheme.typography.titleLarge)
+    NumberField(
+        value = text,
+        onValueChange = {
+            text = it
+            touched = true
+        },
+        label = if (pick.unit == FoodUnit.PORTION) "Portions" else "Amount in ${pick.unit.label}",
+        isError = !valid,
+        modifier = Modifier.fillMaxWidth(),
+    )
+    AmountChips(pick.choices) {
+        text = formatValue(it)
+        touched = true
+    }
+    if (valid && values != null) {
+        Text("${values.kcal.roundToInt()} kcal", style = MaterialTheme.typography.headlineSmall)
+        Text(macroLine(values), style = MaterialTheme.typography.bodyMedium)
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Button(onClick = { if (amount != null) onAdd(amount) }, enabled = valid) { Text("Add") }
+        TextButton(onClick = onBack) { Text("Back") }
+    }
+}
+
+@Composable
+private fun QuickAddStep(
+    initialName: String,
+    onBack: () -> Unit,
+    onAdd: (String, FoodValues) -> Unit,
+) {
+    var name by remember { mutableStateOf(initialName) }
+    var kcal by remember { mutableStateOf("") }
+    var protein by remember { mutableStateOf("") }
+    var carbs by remember { mutableStateOf("") }
+    var fat by remember { mutableStateOf("") }
+
+    fun invalid(value: String) = value.isNotBlank() && parseValue(value) == null
+
+    val values =
+        parseValue(kcal)
+            ?.takeIf { listOf(protein, carbs, fat).none(::invalid) }
+            ?.let { FoodValues(it, parseValue(protein), parseValue(carbs), parseValue(fat)) }
+    val valid =
+        values != null &&
+            runCatching {
+                EntryDraft(LocalDate(2000, 1, 1), Meal.SNACK, name, 1.0, FoodUnit.PORTION, values).validated()
+            }.isSuccess
+
+    Text("Quick add", style = MaterialTheme.typography.titleLarge)
+    OutlinedTextField(
+        value = name,
+        onValueChange = { name = it },
+        label = { Text("What did you eat?") },
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+        modifier = Modifier.fillMaxWidth(),
+    )
+    NumberField(kcal, { kcal = it }, "kcal", Modifier.fillMaxWidth(), isError = invalid(kcal))
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        NumberField(protein, { protein = it }, "Protein", Modifier.weight(1f), isError = invalid(protein))
+        NumberField(carbs, { carbs = it }, "Carbs", Modifier.weight(1f), isError = invalid(carbs))
+        NumberField(fat, { fat = it }, "Fat", Modifier.weight(1f), isError = invalid(fat))
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Button(onClick = { values?.let { onAdd(name, it) } }, enabled = valid) { Text("Add") }
+        TextButton(onClick = onBack) { Text("Back") }
+    }
+}
