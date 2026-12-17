@@ -13,6 +13,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
@@ -44,7 +46,10 @@ import dev.josh.helferle.feature.food.domain.FoodValues
 import dev.josh.helferle.feature.food.domain.Meal
 import dev.josh.helferle.feature.food.domain.SourceType
 import dev.josh.helferle.feature.food.domain.validated
+import helferle.shared.generated.resources.Res
+import helferle.shared.generated.resources.ic_camera
 import kotlinx.datetime.LocalDate
+import org.jetbrains.compose.resources.painterResource
 import kotlin.math.roundToInt
 
 private const val MAX_RESULTS = 30
@@ -286,7 +291,11 @@ private fun SearchStep(
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         TextButton(onClick = { onStep(Step.NewFood(wanted)) }) { Text("New food") }
         TextButton(onClick = { onStep(Step.QuickAdd(wanted)) }) { Text("Quick add kcal") }
-        if (canScan) TextButton(onClick = { onStep(Step.QuickAdd(wanted, photo = true)) }) { Text("Photo") }
+        if (canScan) {
+            IconButton(onClick = { onStep(Step.QuickAdd(wanted, photo = true)) }) {
+                Icon(painterResource(Res.drawable.ic_camera), contentDescription = "Scan nutrition label")
+            }
+        }
     }
 }
 

@@ -3,6 +3,8 @@ package dev.josh.helferle.feature.food.ui
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -22,11 +24,14 @@ import dev.josh.helferle.feature.food.label.LabelReading
 import dev.josh.helferle.feature.food.label.LabelValues
 import dev.josh.helferle.feature.food.label.ReadLabel
 import dev.josh.helferle.feature.shopping.receipt.ReceiptScanner
+import helferle.shared.generated.resources.Res
+import helferle.shared.generated.resources.ic_camera
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import org.jetbrains.compose.resources.painterResource
 import kotlin.random.Random
 
 /** The scan that is running or waiting to be picked up by the form [owner]. */
@@ -101,12 +106,14 @@ internal fun PhotoButton(
             TextButton(onClick = {}, enabled = false) { Text("Reading…") }
         }
     } else {
-        TextButton(
+        IconButton(
             onClick = {
                 message = null
                 openCamera()
             },
-        ) { Text("Photo") }
+        ) {
+            Icon(painterResource(Res.drawable.ic_camera), contentDescription = "Scan nutrition label")
+        }
     }
     message?.let {
         Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
