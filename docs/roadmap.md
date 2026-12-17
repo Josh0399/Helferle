@@ -27,8 +27,8 @@ Order of phases. Each phase is one small, shippable step. Sizes are not estimate
      - P3 (started, ADR 0027). Photo of a paper receipt, a generic parser next to the Lidl one.
    - Meal planner link: list fills from planned meals. Waits for the cookbook (phase 8).
 8. **Cookbook.** In three steps (planned 2026-12-16):
-   - 8a (built, device test open). Recipes with ingredients, steps, nutrition per portion and portion scaling. ADR 0032.
-   - 8b. Put a recipe on a shopping list (amounts add up), and AI tools for the cookbook with their own switch.
+   - 8a (done). Recipes with ingredients, steps, nutrition per portion and portion scaling. ADR 0032.
+   - 8b (built, device test open). Put a recipe on a shopping list (amounts add up), and AI tools for the cookbook with their own switch. ADR 0033.
    - 8c. Meal plan for the week, with one shopping list for the whole week.
 9. **Food tracker.**
 10. **Calendar.** Moved to the end on 2026-12-13.

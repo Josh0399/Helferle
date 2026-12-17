@@ -40,6 +40,7 @@ private class Settings(
 ) : AiSettings {
     override var priceAccess = false
     override var workoutAccess = false
+    override var cookbookAccess = false
     override var enabled = true
     override var maxActions = 5
     override var maxToolRounds = 4
@@ -346,6 +347,59 @@ class AgentRunnerTest {
     fun withoutAccessNoRecordIsSent() =
         runTest {
             assertEquals(listOf("add three", "done", "thanks"), sentHistory(dataAccess = false))
+        }
+
+    @Test
+    fun recordsOfAModuleThatIsSwitchedOffAreNotSent() =
+        runTest {
+            fun module(
+                name: String,
+                type: String,
+                allowed: Boolean,
+            ) = AgentModule(
+                name = name,
+                summary = name,
+                tools = emptyList(),
+                handlers =
+                    listOf(
+                        object : ActionHandler by CountingHandler() {
+                            override val type = type
+                        },
+                    ),
+                allowed = { allowed },
+            )
+
+            fun change(
+                text: String,
+                type: String,
+            ) = ChatMessage(
+                text,
+                text,
+                false,
+                MessageOrigin.ACTION,
+                ActionCard(type, JsonObject(emptyMap()), ActionStatus.DONE),
+            )
+
+            val modules = listOf(module("on", "todo", allowed = true), module("off", "recipe", allowed = false))
+            val provider = ScriptedProvider(answer)
+            val chat =
+                listOf(
+                    ChatMessage("0", "add both", true, MessageOrigin.AI),
+                    change("Add todo", "todo"),
+                    change("Save recipe", "recipe"),
+                    ChatMessage("1", "hello", true, MessageOrigin.AI),
+                )
+
+            AgentRunner(provider, AgentToolbox(modules), Settings()) { LocalDateTime(2026, 12, 13, 9, 0) }.run(chat)
+
+            val sent =
+                provider.requests
+                    .single()
+                    .messages
+                    .filterIsInstance<LlmMessage.Chat>()
+                    .joinToString { it.text }
+            assertTrue("Add todo" in sent)
+            assertTrue("Save recipe" !in sent)
         }
 
     @Test

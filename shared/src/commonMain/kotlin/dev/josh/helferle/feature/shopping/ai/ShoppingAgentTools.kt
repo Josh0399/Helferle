@@ -373,7 +373,7 @@ private fun describe(items: List<NewItem>): String =
 
 // Undo data ----------------------------------------------------------------
 
-private fun toJson(added: AddedItem): JsonObject =
+internal fun toJson(added: AddedItem): JsonObject =
     buildJsonObject {
         put("id", added.id)
         added.before?.let { before ->
@@ -386,7 +386,7 @@ private fun toJson(added: AddedItem): JsonObject =
         }
     }
 
-private fun toAddedItem(json: JsonObject): AddedItem =
+internal fun toAddedItem(json: JsonObject): AddedItem =
     AddedItem(
         id = json.text("id")!!,
         before =

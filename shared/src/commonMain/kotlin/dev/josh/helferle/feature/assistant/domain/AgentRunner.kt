@@ -180,13 +180,21 @@ class AgentRunner(
         }
     }
 
-    /** The stored chat as the model gets it: typed texts, and one record line for the changes of an answer. */
+    /**
+     * The stored chat as the model gets it: typed texts, and one record line for the changes of an answer.
+     * Changes made by a module that is switched off now are left out.
+     */
     private fun history(
         chat: List<ChatMessage>,
         access: Boolean,
     ): List<LlmMessage.Chat> {
         val sent = mutableListOf<LlmMessage.Chat>()
         val records = mutableListOf<String>()
+        val hidden =
+            toolbox.modules
+                .filterNot { it.allowed() }
+                .flatMap { module -> module.handlers.map { it.type } }
+                .toSet()
 
         fun addRecords() {
             if (records.isEmpty()) return
@@ -204,7 +212,7 @@ class AgentRunner(
                 }
 
                 // A card names the user's data, so it is only sent while access is on.
-                message.origin == MessageOrigin.ACTION && card != null && access -> {
+                message.origin == MessageOrigin.ACTION && card != null && access && card.type !in hidden -> {
                     // With the id, a follow-up like "add a date to it" updates instead of adding.
                     val id = (card.payload["id"] ?: card.undoData?.get("id"))?.jsonPrimitive?.contentOrNull
                     val idText = id?.let { ", id $it" }.orEmpty()
@@ -234,7 +242,7 @@ class AgentRunner(
                     "allow access in the settings. Use ids only from tool results or records. Never say a " +
                     "change is saved unless the tool result says Done. If it says Proposed, ask the user " +
                     "to confirm the card. Lines in [brackets] are records written by the app; never write " +
-                    "them yourself. " + modules.joinToString(" ") { it.instructions }
+                    "them yourself. " + modules.joinToString(" ") { it.instructions() }
             }
         return "$base $data"
     }

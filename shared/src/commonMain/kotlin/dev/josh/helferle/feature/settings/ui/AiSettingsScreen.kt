@@ -46,7 +46,7 @@ import org.jetbrains.compose.resources.painterResource
 
 private const val PRIVACY_NOTICE =
     "While AI is on, the messages you type in the chat are sent to Anthropic (Claude). " +
-        "Your todos, shopping lists and workouts are only sent if you allow access below."
+        "Your todos, shopping lists, recipes and workouts are only sent if you allow access below."
 
 private const val ACCESS_NOTICE =
     "The AI can read your todos and shopping lists, including their trash, and suggest changes. " +
@@ -58,12 +58,17 @@ private const val PRICE_NOTICE =
         "what a list costs or make one for a budget. It cannot change prices. What it reads to answer you is sent " +
         "to Anthropic (Claude)."
 
+private const val COOKBOOK_NOTICE =
+    "The AI can read your recipes, save new ones, change them, move them to the trash and put their ingredients " +
+        "on a shopping list. What it reads to answer you, such as names, ingredients and steps, is sent to " +
+        "Anthropic (Claude)."
+
 private const val WORKOUT_NOTICE =
     "The AI can read your workouts and training notes, but not change them. What it reads to answer " +
         "you, such as exercises, weights, dates and note texts, is sent to Anthropic (Claude)."
 
 private const val BACKUP_NOTICE =
-    "Lets Android save your todos, lists, chats and workouts to your Google account, so a new phone can " +
+    "Lets Android save your todos, lists, recipes, chats and workouts to your Google account, so a new phone can " +
         "restore them. Your API key is never included. Turning it off does not delete an existing " +
         "backup."
 
@@ -83,6 +88,8 @@ fun AiSettingsScreen(
     var askForAccess by remember { mutableStateOf(false) }
     var priceAccess by remember { mutableStateOf(settings.priceAccess) }
     var askForPrices by remember { mutableStateOf(false) }
+    var cookbookAccess by remember { mutableStateOf(settings.cookbookAccess) }
+    var askForCookbook by remember { mutableStateOf(false) }
     var workoutAccess by remember { mutableStateOf(settings.workoutAccess) }
     var askForWorkouts by remember { mutableStateOf(false) }
     var maxActions by remember { mutableStateOf(settings.maxActions) }
@@ -101,12 +108,18 @@ fun AiSettingsScreen(
         priceAccess = value
     }
 
+    fun setCookbookAccess(value: Boolean) {
+        settings.cookbookAccess = value
+        cookbookAccess = value
+    }
+
     // Changing a level switches off what depends on it, so nothing comes back unnoticed.
     fun setDataAccess(value: Boolean) {
         settings.dataAccess = value
         dataAccess = value
         setAutoMode(false)
         setPriceAccess(false)
+        setCookbookAccess(false)
     }
 
     fun setWorkoutAccess(value: Boolean) {
@@ -159,6 +172,12 @@ fun AiSettingsScreen(
                 checked = priceAccess,
                 enabled = dataAccess,
                 onChange = { if (it) askForPrices = true else setPriceAccess(false) },
+            )
+            SettingSwitch(
+                title = "Access to cookbook",
+                checked = cookbookAccess,
+                enabled = dataAccess,
+                onChange = { if (it) askForCookbook = true else setCookbookAccess(false) },
             )
             SettingSwitch(
                 title = "Access to workouts",
@@ -257,6 +276,21 @@ fun AiSettingsScreen(
                 }) { Text("Allow") }
             },
             dismissButton = { TextButton(onClick = { askForPrices = false }) { Text("Cancel") } },
+        )
+    }
+
+    if (askForCookbook) {
+        AlertDialog(
+            onDismissRequest = { askForCookbook = false },
+            title = { Text("Allow access to your cookbook?") },
+            text = { Text(COOKBOOK_NOTICE) },
+            confirmButton = {
+                TextButton(onClick = {
+                    setCookbookAccess(true)
+                    askForCookbook = false
+                }) { Text("Allow") }
+            },
+            dismissButton = { TextButton(onClick = { askForCookbook = false }) { Text("Cancel") } },
         )
     }
 

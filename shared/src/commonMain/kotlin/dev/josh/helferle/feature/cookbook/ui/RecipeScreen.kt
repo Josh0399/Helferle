@@ -18,18 +18,25 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -45,10 +52,13 @@ import dev.josh.helferle.feature.cookbook.domain.Ingredient
 import dev.josh.helferle.feature.cookbook.domain.Recipe
 import dev.josh.helferle.feature.cookbook.domain.SERVINGS_RANGE
 import dev.josh.helferle.feature.cookbook.domain.scaledAmount
+import dev.josh.helferle.feature.cookbook.domain.shoppingNeeds
 import helferle.shared.generated.resources.Res
 import helferle.shared.generated.resources.ic_add
 import helferle.shared.generated.resources.ic_edit
 import helferle.shared.generated.resources.ic_remove
+import helferle.shared.generated.resources.ic_shopping_cart
+import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.painterResource
 
 /** One recipe, made for reading while cooking. The portion stepper rescales the ingredients on screen only. */
@@ -56,14 +66,20 @@ import org.jetbrains.compose.resources.painterResource
 @Composable
 fun RecipeScreen(
     viewModel: CookbookViewModel,
+    addToListViewModel: AddToListViewModel,
     recipeId: String,
     onBack: () -> Unit,
     onEdit: () -> Unit,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val recipe = state.recipes.firstOrNull { it.id == recipeId }
+    val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    // The portions the sheet is open for, or null while it is closed.
+    var shoppingFor by rememberSaveable { mutableStateOf<Int?>(null) }
 
     Scaffold(
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
                 title = {},
@@ -82,14 +98,41 @@ fun RecipeScreen(
             when {
                 state.loading -> CenteredBox { CircularProgressIndicator() }
                 recipe == null -> EmptyState(title = "Recipe not found", text = "It may have been deleted.")
-                else -> RecipeContent(recipe)
+                else -> RecipeContent(recipe, onAddToList = { shoppingFor = it })
             }
         }
+    }
+
+    val servings = shoppingFor
+    if (recipe != null && servings != null) {
+        AddToListSheet(
+            viewModel = addToListViewModel,
+            needs = remember(recipe, servings) { recipe.shoppingNeeds(servings) },
+            onAdd = { list, wanted ->
+                shoppingFor = null
+                addToListViewModel.add(list.id, wanted) { added ->
+                    scope.launch {
+                        snackbarHostState.currentSnackbarData?.dismiss()
+                        val result =
+                            snackbarHostState.showSnackbar(
+                                message = "Added to ${list.name}",
+                                actionLabel = "Undo",
+                                duration = SnackbarDuration.Long,
+                            )
+                        if (result == SnackbarResult.ActionPerformed) addToListViewModel.undo(list.id, added)
+                    }
+                }
+            },
+            onDismiss = { shoppingFor = null },
+        )
     }
 }
 
 @Composable
-private fun RecipeContent(recipe: Recipe) {
+private fun RecipeContent(
+    recipe: Recipe,
+    onAddToList: (servings: Int) -> Unit,
+) {
     // Keyed by the stored portions: after an edit of them, the stepper starts from the new value.
     var servings by rememberSaveable(recipe.id, recipe.servings) { mutableStateOf(recipe.servings) }
 
@@ -128,6 +171,11 @@ private fun RecipeContent(recipe: Recipe) {
             recipe.ingredients.forEachIndexed { index, ingredient ->
                 if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 IngredientLine(ingredient, scaledAmount(ingredient, from = recipe.servings, to = servings))
+            }
+            Spacer(Modifier.height(12.dp))
+            FilledTonalButton(onClick = { onAddToList(servings) }, modifier = Modifier.fillMaxWidth()) {
+                Icon(painterResource(Res.drawable.ic_shopping_cart), contentDescription = null)
+                Text("Add to shopping list", modifier = Modifier.padding(start = 8.dp))
             }
         }
 

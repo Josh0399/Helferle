@@ -28,6 +28,9 @@ interface AiSettings {
     /** Lets the AI read workouts and training notes. Off by default. */
     var workoutAccess: Boolean
 
+    /** Recipes. Only counts together with [dataAccess]. Off by default. */
+    var cookbookAccess: Boolean
+
     /** Lets the AI change and delete without asking; every change can be undone. Off by default. */
     var autoMode: Boolean
 
