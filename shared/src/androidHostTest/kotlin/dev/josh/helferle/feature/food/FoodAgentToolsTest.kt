@@ -101,6 +101,34 @@ class FoodAgentToolsTest {
         }
 
     @Test
+    fun aWeekIsPlannedInOneCardWithADayPerEntry() =
+        runTest {
+            val id = cookbook.add(chili)
+            val input =
+                buildJsonObject {
+                    putJsonArray("entries") {
+                        listOf("2026-12-18", "2026-12-19", "2026-12-25").forEach { day ->
+                            addJsonObject {
+                                put("meal", "dinner")
+                                put("day", day)
+                                put("recipe_id", id)
+                            }
+                        }
+                    }
+                }
+
+            val action = action("food_log", input)
+            assertEquals(
+                "Log 2026-12-18: Chili (620 kcal); 2026-12-19: Chili (620 kcal); 2026-12-25: Chili (620 kcal)",
+                action.summary,
+            )
+            toolbox.handler(action.type).apply(action.payload)
+
+            val days = food.observeRange(LocalDate(2026, 12, 18), LocalDate(2027, 1, 1)).first().map { it.draft.day }
+            assertEquals(listOf("2026-12-18", "2026-12-19", "2026-12-25"), days.map { it.toString() })
+        }
+
+    @Test
     fun aFoodIsLoggedByAmount() =
         runTest {
             val id = food.addFood(FoodDraft("Skyr", FoodValues(64.0)))

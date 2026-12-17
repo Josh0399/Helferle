@@ -40,7 +40,7 @@ import kotlinx.serialization.json.putJsonObject
 import kotlin.math.roundToInt
 
 private const val MAX_LISTED = 50
-private const val MAX_LOGGED = 30
+private const val MAX_LOGGED = 60
 
 private const val LOG = "food_log"
 private const val SAVE = "food_save"
@@ -62,9 +62,11 @@ class FoodAgentTools(
     val handlers: List<ActionHandler> = listOf(logHandler(), saveHandler(), deleteHandler())
 
     fun instructions(): String =
-        "Food tracker: to log what the user ate, look for it with food_search first and log it by food_id or " +
-            "recipe_id. Only if it is not there, give your own estimate of kcal and macros and tell the user that " +
-            "it is an estimate. Several things go into a single food_log call. " +
+        "Food tracker: to log what the user ate or plans to eat, look for it with food_search first and log it by " +
+            "food_id or recipe_id. Only if it is not there, give your own estimate of kcal and macros and tell the " +
+            "user that it is an estimate. Days in the future are fine: a planned meal is logged on its day and " +
+            "counts as tracked, so never refuse because it has not happened yet. Several things, also for " +
+            "several days such as a whole week, go into a single food_log call with a day on each entry. " +
             if (recipesAllowed()) {
                 "A meal is a recipe in the cookbook. When the user plans or preps a meal to eat later, save it with " +
                     "recipe_save including kcal, protein, carbs and fat for one portion, and do not log it; log a " +
@@ -79,7 +81,7 @@ class FoodAgentTools(
     private fun dayTool() =
         agentTool(
             name = "food_day",
-            description = "What the user ate on one day, with entry ids, totals and the daily goals.",
+            description = "What the user ate or planned on one day, with entry ids, totals and the daily goals.",
             strict = false,
             properties = { property("day", "string", "Date as YYYY-MM-DD. Leave out for today.") },
         ) { input ->
@@ -187,18 +189,21 @@ class FoodAgentTools(
         agentTool(
             name = LOG,
             description =
-                "Logs what the user ate, at most $MAX_LOGGED things in one call. Each thing has a food_id (amount " +
-                    "in the food's g or ml), a recipe_id (amount in portions), or a name with your estimated kcal.",
+                "Logs what the user ate or plans to eat, on any day including future ones, at most $MAX_LOGGED " +
+                    "things in one call. Each thing has a food_id (amount in the food's g or ml), a recipe_id " +
+                    "(amount in portions), or a name with your estimated kcal, and its own day if it is not the " +
+                    "call's day.",
             required = listOf("entries"),
             strict = false,
             properties = {
-                property("day", "string", "Date as YYYY-MM-DD. Leave out for today.")
+                property("day", "string", "Default date as YYYY-MM-DD, also in the future. Leave out for today.")
                 putJsonObject("entries") {
                     put("type", "array")
                     put(
                         "items",
                         objectSchema(required = listOf("meal")) {
                             property("meal", "string", "Which meal of the day.", Meal.entries.map { it.code })
+                            property("day", "string", "Date as YYYY-MM-DD for this entry, if not the call's day.")
                             property("food_id", "string", "Id from food_search.")
                             property("recipe_id", "string", "Id from food_search or recipe_list.")
                             property("amount", "number", "g or ml for a food, portions for a recipe.")
@@ -212,11 +217,19 @@ class FoodAgentTools(
             // The day is fixed now: the card may only be confirmed tomorrow.
             val payload = JsonObject(input + ("day" to JsonPrimitive(day(input).toString())))
             val drafts = drafts(payload)
-            val what =
-                drafts.joinToString(", ") {
+
+            fun what(list: List<EntryDraft>) =
+                list.joinToString(", ") {
                     "${it.name} (${if (it.estimated) "~" else ""}${it.values.kcal.roundToInt()} kcal)"
                 }
-            proposedAction(LOG, payload, "Log for ${payload.text("day")}: $what")
+            val byDay = drafts.groupBy { it.day }
+            val summary =
+                if (byDay.size == 1) {
+                    "Log for ${byDay.keys.single()}: ${what(drafts)}"
+                } else {
+                    "Log " + byDay.entries.joinToString("; ") { (day, list) -> "$day: ${what(list)}" }
+                }
+            proposedAction(LOG, payload, summary)
         }
 
     private fun saveTool() =
@@ -316,7 +329,10 @@ class FoodAgentTools(
         val items = (payload["entries"] as? JsonArray).orEmpty()
         require(items.size in 1..MAX_LOGGED) { "Give between 1 and $MAX_LOGGED entries" }
         val day = day(payload)
-        return items.map { draft(it as JsonObject, day).validated() }
+        return items.map {
+            val item = it as JsonObject
+            draft(item, item.text("day")?.let(::date) ?: day).validated()
+        }
     }
 
     private suspend fun draft(
