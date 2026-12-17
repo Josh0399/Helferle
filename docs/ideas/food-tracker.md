@@ -44,3 +44,20 @@ Today they are separate: `shopping_item` -> `product` -> `price` (ADR 0024) find
 - **Gives:** cost per meal and day, cheapest protein per euro, kcal and protein on the shopping list, recipe cost.
 - **Hard part:** raw vs cooked. A shop sells "Karotten 1 kg"; BLS has "Moehren roh" and "Moehren gekocht" with different
   values. Pack sizes in g or ml already convert, so a price per 100 g is possible.
+
+## Next step (2026-12-17, Josh continues tomorrow): the AI uses BLS and the own foods
+Today `food_search` only searches the own saved foods with a plain "contains"; for anything else the AI estimates kcal
+from memory (marked `~`). Decision from Josh: **the AI should take its values from the BLS and from the foods already
+in the own database, not guess.**
+- `food_search` returns own foods first, then BLS matches (code, name, four values per 100 g, source "BLS 4.0"),
+  matched like the UI (`BlsCatalog.search`: umlauts, case and spaces ignored, so "Haferflocken" finds "Hafer Flocken").
+  Cap around 8 results. Own foods should use the same tolerant matching.
+- `food_log` accepts a BLS code next to `food_id`. The confirmation card shows the real values; on confirm the food is
+  copied into the own foods (brand "BLS 4.0"), like picking it in the Add sheet, then logged.
+- The tool description says: use a saved food or BLS first, estimate only if neither fits, and ask when variants differ
+  (raw vs cooked).
+- Offline, no new network call, a few hundred tokens per search. Packaged products are still not covered (own foods,
+  barcode or label scan; the barcode lookup is not an AI tool).
+- Where: `feature/food/ai/FoodAgentTools.kt` (`searchTool`, `logTool`, handler) and `BlsCatalog`. Tests with a fake
+  catalog like the existing tool tests. Branch: on `feature/food-bls` if it is not merged yet, else a new branch from
+  `master`.
