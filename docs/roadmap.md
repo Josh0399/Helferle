@@ -31,8 +31,9 @@ Order of phases. Each phase is one small, shippable step. Sizes are not estimate
    - 8b (done, PR #28). Put a recipe on a shopping list (amounts add up), and AI tools for the cookbook with their own switch. ADR 0033.
    - 8c. Meal plan for the week: dropped on 2026-12-17 in favour of the food tracker (phase 9).
 9. **Food tracker.** Idea: `docs/ideas/food-tracker.md`.
-   - 9a. Own foods, diary with four meals, goals, dashboard, month view, AI module. ADR 0034.
-   - 9b. Barcode scan and Open Food Facts lookup into the own food database, opt-in.
+   - 9a (done, PR #29). Own foods, diary with four meals, goals, dashboard, month view, AI module, nutrition label scan. ADR 0034, 0035.
+   - 9b (built, device test open). Barcode scan and Open Food Facts lookup into the own food database, opt-in. ADR 0036.
+   - 9c (idea, not started). BLS 4.0 (CC BY 4.0) as the offline base of generic foods and Open Food Facts for searching products. Design notes: `docs/ideas/food-tracker.md`.
 10. **Calendar.** Moved to the end on 2026-12-13.
 
 Not scheduled: sync (file-based first, ADR 0008), encryption (postponed, ADR 0007), audit log (open question in the state doc).
