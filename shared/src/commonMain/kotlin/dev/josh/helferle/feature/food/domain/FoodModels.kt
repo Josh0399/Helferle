@@ -70,6 +70,8 @@ data class FoodDraft(
     /** For example "Slice", together with [servingAmount] in [unit]. */
     val servingName: String? = null,
     val servingAmount: Double? = null,
+    /** The product's EAN or UPC, so scanning it finds this food without a lookup (ADR 0036). */
+    val barcode: String? = null,
 ) {
     fun valuesFor(amount: Double): FoodValues = per100 * (amount / 100)
 }
@@ -117,6 +119,9 @@ data class Goals(
 )
 
 const val MAX_AMOUNT = 100_000.0
+
+/** EAN-8, UPC-A, EAN-13 and ITF-14 are 8 to 14 digits. */
+val BARCODE_LENGTHS = 8..14
 const val MAX_KCAL = 100_000.0
 
 private fun FoodValues.check() {
@@ -140,6 +145,7 @@ fun FoodDraft.validated(): FoodDraft {
         name = cleanTitle,
         brand = brand?.let(::cleanName)?.ifEmpty { null },
         servingName = servingName?.let(::cleanName)?.ifEmpty { null }.takeIf { servingAmount != null },
+        barcode = barcode?.trim()?.takeIf { it.length in BARCODE_LENGTHS && it.all(Char::isDigit) },
     )
 }
 

@@ -34,10 +34,12 @@ import dev.josh.helferle.feature.cookbook.ui.RecipeEditorScreen
 import dev.josh.helferle.feature.cookbook.ui.RecipeEditorViewModel
 import dev.josh.helferle.feature.cookbook.ui.RecipeScreen
 import dev.josh.helferle.feature.food.ai.FoodAgentTools
+import dev.josh.helferle.feature.food.barcode.OpenFoodFactsLookup
 import dev.josh.helferle.feature.food.data.SqlDelightFoodRepository
 import dev.josh.helferle.feature.food.domain.FoodUseCases
 import dev.josh.helferle.feature.food.label.ClaudeLabelReader
 import dev.josh.helferle.feature.food.label.ReadLabel
+import dev.josh.helferle.feature.food.ui.BarcodeScanViewModel
 import dev.josh.helferle.feature.food.ui.FoodDashboardScreen
 import dev.josh.helferle.feature.food.ui.FoodDayScreen
 import dev.josh.helferle.feature.food.ui.FoodLibraryScreen
@@ -224,6 +226,10 @@ fun App(
                     )
                 }
             }
+        val barcodeScan =
+            receiptScanner?.let { scanner ->
+                viewModel { BarcodeScanViewModel(scanner, OpenFoodFactsLookup(), aiSettings) }
+            }
         when (val route = navigator.current) {
             Route.Food -> {
                 FoodDashboardScreen(
@@ -241,6 +247,7 @@ fun App(
                 FoodDayScreen(
                     viewModel = foodViewModel(),
                     scan = labelScan,
+                    barcodeScan = barcodeScan,
                     day = route.day,
                     onBack = navigator::back,
                     onOpenDashboard = { navigator.navigateOrBackTo(Route.Food) },
@@ -257,7 +264,12 @@ fun App(
             }
 
             Route.FoodLibrary -> {
-                FoodLibraryScreen(viewModel = foodViewModel(), scan = labelScan, onBack = navigator::back)
+                FoodLibraryScreen(
+                    viewModel = foodViewModel(),
+                    scan = labelScan,
+                    barcodeScan = barcodeScan,
+                    onBack = navigator::back,
+                )
             }
 
             Route.Start -> {

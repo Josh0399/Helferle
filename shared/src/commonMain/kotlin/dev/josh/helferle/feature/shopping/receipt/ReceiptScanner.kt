@@ -30,6 +30,9 @@ interface ReceiptScanner {
      */
     suspend fun readLabelRows(file: String): List<String> = readRows(file)
 
+    /** The barcode (8 to 14 digits) in the photo, or null if there is none or it cannot be read. */
+    suspend fun readBarcode(file: String): String? = null
+
     /** A small, upright version of the picture for a preview, or null if it cannot be opened. */
     suspend fun loadThumbnail(file: String): ImageBitmap?
 

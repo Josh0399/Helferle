@@ -59,6 +59,7 @@ kotlin {
             implementation(libs.compose.uiTooling)
             implementation(libs.androidx.activity.compose) // file picker for the workout import
             implementation(libs.mlkit.text.recognition) // reads receipt screenshots on the device (ADR 0025)
+            implementation(libs.mlkit.barcode.scanning) // reads barcodes on the device, bundled model (ADR 0036)
             implementation(libs.sqldelight.android.driver)
             implementation(libs.ktor.client.okhttp)
         }

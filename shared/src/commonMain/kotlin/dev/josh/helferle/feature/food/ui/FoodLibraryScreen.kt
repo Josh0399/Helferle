@@ -60,6 +60,7 @@ private const val NEW_FOOD = ""
 fun FoodLibraryScreen(
     viewModel: FoodViewModel,
     scan: LabelScanViewModel?,
+    barcodeScan: BarcodeScanViewModel?,
     onBack: () -> Unit,
 ) {
     val foods by viewModel.foods.collectAsStateWithLifecycle()
@@ -167,6 +168,9 @@ fun FoodLibraryScreen(
                         initialName = "",
                         saveLabel = "Save",
                         scan = scan,
+                        barcodeScan = barcodeScan,
+                        initialBarcode = null,
+                        foodWithBarcode = { code -> foods.firstOrNull { it.draft.barcode == code } },
                         onSave = { draft ->
                             if (existing == null) viewModel.addFood(draft) else viewModel.updateFood(existing.id, draft)
                             editing = null

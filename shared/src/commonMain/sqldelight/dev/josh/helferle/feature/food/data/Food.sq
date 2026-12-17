@@ -13,7 +13,8 @@ CREATE TABLE food (
     serving_amount REAL,
     created_at INTEGER NOT NULL,
     updated_at INTEGER NOT NULL,
-    deleted_at INTEGER
+    deleted_at INTEGER,
+    barcode TEXT
 );
 
 CREATE TABLE food_entry (
@@ -53,14 +54,14 @@ selectDeletedFoods:
 SELECT * FROM food WHERE deleted_at IS NOT NULL ORDER BY deleted_at DESC;
 
 insertFood:
-INSERT INTO food (id, name, brand, base_unit, kcal_100, protein_100, carbs_100, fat_100, serving_name, serving_amount, created_at, updated_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+INSERT INTO food (id, name, brand, base_unit, kcal_100, protein_100, carbs_100, fat_100, serving_name, serving_amount, barcode, created_at, updated_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 updateFood:
 UPDATE food
 SET name = :name, brand = :brand, base_unit = :base_unit, kcal_100 = :kcal_100, protein_100 = :protein_100,
     carbs_100 = :carbs_100, fat_100 = :fat_100, serving_name = :serving_name, serving_amount = :serving_amount,
-    updated_at = :updated_at
+    barcode = :barcode, updated_at = :updated_at
 WHERE id = :id AND deleted_at IS NULL;
 
 softDeleteFood:

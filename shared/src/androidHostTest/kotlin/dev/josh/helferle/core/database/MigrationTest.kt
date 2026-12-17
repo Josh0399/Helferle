@@ -11,6 +11,8 @@ import dev.josh.helferle.feature.cookbook.domain.RecipeDraft
 import dev.josh.helferle.feature.cookbook.domain.RecipeUnit
 import dev.josh.helferle.feature.food.data.SqlDelightFoodRepository
 import dev.josh.helferle.feature.food.domain.EntryDraft
+import dev.josh.helferle.feature.food.domain.Food
+import dev.josh.helferle.feature.food.domain.FoodDraft
 import dev.josh.helferle.feature.food.domain.FoodEntry
 import dev.josh.helferle.feature.food.domain.FoodUnit
 import dev.josh.helferle.feature.food.domain.FoodValues
@@ -454,6 +456,32 @@ class MigrationTest {
             )
             food.saveGoals(Goals(kcal = 2400), now = 3)
             assertEquals(Goals(kcal = 2400), food.observeGoals().first())
+        }
+
+    @Test
+    fun version16To17AddsTheBarcodeAndKeepsFoods() =
+        runTest {
+            createVersion1()
+            HelferleDatabase.Schema.migrate(driver, oldVersion = 1, newVersion = 16)
+            execute(
+                "INSERT INTO food (id, name, base_unit, kcal_100, created_at, updated_at) " +
+                    "VALUES ('f', 'Skyr', 'g', 64, 1, 1)",
+            )
+
+            HelferleDatabase.Schema.migrate(driver, oldVersion = 16, newVersion = 17)
+
+            val food = SqlDelightFoodRepository(HelferleDatabase(driver))
+            val old = food.observeFoods().first().single()
+            assertEquals(FoodDraft("Skyr", FoodValues(64.0)), old.draft)
+            food.updateFood(Food(old.id, old.draft.copy(barcode = "4000000000006")), now = 2)
+            assertEquals(
+                "4000000000006",
+                food
+                    .observeFoods()
+                    .first()
+                    .single()
+                    .draft.barcode,
+            )
         }
 
     private var counter = 0

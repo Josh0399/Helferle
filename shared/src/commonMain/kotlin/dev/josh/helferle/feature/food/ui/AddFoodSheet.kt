@@ -102,6 +102,8 @@ private sealed interface Step {
 
     data class NewFood(
         val name: String,
+        /** Set when the user scanned a barcode that no food has yet. */
+        val barcode: String? = null,
     ) : Step
 
     data class QuickAdd(
@@ -114,14 +116,14 @@ private val StepSaver =
     listSaver<Step, Any>(
         save = {
             when (it) {
-                is Step.NewFood -> listOf("new", it.name)
+                is Step.NewFood -> listOf("new", it.name, it.barcode.orEmpty())
                 is Step.QuickAdd -> listOf("quick", it.name)
                 Step.Search, is Step.Amount -> listOf("search")
             }
         },
         restore = {
             when (it[0]) {
-                "new" -> Step.NewFood(it[1] as String)
+                "new" -> Step.NewFood(it[1] as String, (it[2] as String).ifEmpty { null })
                 "quick" -> Step.QuickAdd(it[1] as String)
                 else -> Step.Search
             }
@@ -134,6 +136,7 @@ private val StepSaver =
 internal fun AddFoodSheet(
     viewModel: FoodViewModel,
     scan: LabelScanViewModel?,
+    barcodeScan: BarcodeScanViewModel?,
     day: LocalDate,
     meal: Meal,
     onDismiss: () -> Unit,
@@ -169,6 +172,7 @@ internal fun AddFoodSheet(
                         viewModel = viewModel,
                         meal = meal,
                         query = query,
+                        barcodeScan = barcodeScan,
                         onQuery = { query = it },
                         onStep = { step = it },
                     )
@@ -196,6 +200,9 @@ internal fun AddFoodSheet(
                         initialName = current.name,
                         saveLabel = "Save and choose amount",
                         scan = scan,
+                        barcodeScan = barcodeScan,
+                        initialBarcode = current.barcode,
+                        foodWithBarcode = { code -> viewModel.foods.value.firstOrNull { it.draft.barcode == code } },
                         onSave = { draft ->
                             if (!saving) {
                                 saving = true
@@ -231,22 +238,33 @@ private fun SearchStep(
     viewModel: FoodViewModel,
     meal: Meal,
     query: String,
+    barcodeScan: BarcodeScanViewModel?,
     onQuery: (String) -> Unit,
     onStep: (Step) -> Unit,
 ) {
     val foods by viewModel.foods.collectAsStateWithLifecycle()
     val recipes by viewModel.recipes.collectAsStateWithLifecycle()
     val wanted = query.trim()
+    // A barcode of one of the user's foods needs no network: it goes straight to the amount.
+    val barcode =
+        rememberBarcodeButton(barcodeScan) { code ->
+            val known = foods.firstOrNull { it.draft.barcode == code }
+            onStep(if (known != null) Step.Amount(known.toPick()) else Step.NewFood("", code))
+        }
 
     Text("Add to ${meal.label.lowercase()}", style = MaterialTheme.typography.titleLarge)
     OutlinedTextField(
         value = query,
         onValueChange = onQuery,
         placeholder = { Text("Search food or recipe") },
+        trailingIcon = barcode?.let { { BarcodeIconButton(it) } },
         singleLine = true,
         shape = MaterialTheme.shapes.extraLarge,
         modifier = Modifier.fillMaxWidth(),
     )
+    barcode?.message?.let {
+        Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
     val matchingMeals = recipes.filter { it.name.contains(wanted, true) }.take(MAX_RESULTS)
     val matchingFoods =
         foods
