@@ -3,6 +3,7 @@ package dev.josh.helferle.feature.food.ui
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.rememberScrollState
@@ -16,8 +17,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
@@ -32,20 +34,22 @@ internal fun FoodForm(
     initial: FoodDraft?,
     initialName: String,
     saveLabel: String,
+    /** Null where no photos can be read. */
+    scan: LabelScanViewModel?,
     onSave: (FoodDraft) -> Unit,
     onCancel: () -> Unit,
 ) {
     fun text(value: Double?) = value?.let(::formatValue).orEmpty()
 
-    var name by remember { mutableStateOf(initial?.name ?: initialName) }
-    var brand by remember { mutableStateOf(initial?.brand.orEmpty()) }
-    var unit by remember { mutableStateOf(initial?.unit ?: FoodUnit.G) }
-    var kcal by remember { mutableStateOf(text(initial?.per100?.kcal)) }
-    var protein by remember { mutableStateOf(text(initial?.per100?.protein)) }
-    var carbs by remember { mutableStateOf(text(initial?.per100?.carbs)) }
-    var fat by remember { mutableStateOf(text(initial?.per100?.fat)) }
-    var servingName by remember { mutableStateOf(initial?.servingName.orEmpty()) }
-    var servingAmount by remember { mutableStateOf(text(initial?.servingAmount)) }
+    var name by rememberSaveable { mutableStateOf(initial?.name ?: initialName) }
+    var brand by rememberSaveable { mutableStateOf(initial?.brand.orEmpty()) }
+    var unit by rememberSaveable { mutableStateOf(initial?.unit ?: FoodUnit.G) }
+    var kcal by rememberSaveable { mutableStateOf(text(initial?.per100?.kcal)) }
+    var protein by rememberSaveable { mutableStateOf(text(initial?.per100?.protein)) }
+    var carbs by rememberSaveable { mutableStateOf(text(initial?.per100?.carbs)) }
+    var fat by rememberSaveable { mutableStateOf(text(initial?.per100?.fat)) }
+    var servingName by rememberSaveable { mutableStateOf(initial?.servingName.orEmpty()) }
+    var servingAmount by rememberSaveable { mutableStateOf(text(initial?.servingAmount)) }
 
     // An empty optional field is fine; text that is not a number is not.
     fun invalid(value: String) = value.isNotBlank() && parseValue(value) == null
@@ -81,9 +85,21 @@ internal fun FoodForm(
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
         )
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            itemVerticalAlignment = Alignment.CenterVertically,
+        ) {
             listOf(FoodUnit.G, FoodUnit.ML).forEach {
                 FilterChip(selected = unit == it, onClick = { unit = it }, label = { Text("Per 100 ${it.label}") })
+            }
+            if (scan != null) {
+                PhotoButton(scan, onValues = { found ->
+                    found.kcal?.let { kcal = formatValue(it) }
+                    found.protein?.let { protein = formatValue(it) }
+                    found.carbs?.let { carbs = formatValue(it) }
+                    found.fat?.let { fat = formatValue(it) }
+                    found.unit?.let { unit = it }
+                })
             }
         }
         NumberField(kcal, { kcal = it }, "kcal", Modifier.fillMaxWidth(), isError = invalid(kcal))

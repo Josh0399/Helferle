@@ -146,6 +146,7 @@ fun AiSettingsScreen(
         if (!value) {
             setDataAccess(false)
             setWorkoutAccess(false)
+            settings.labelAi = false
         }
     }
 

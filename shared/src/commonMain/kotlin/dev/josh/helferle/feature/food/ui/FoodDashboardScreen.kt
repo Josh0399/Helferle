@@ -36,6 +36,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.josh.helferle.core.ui.BackButton
+import dev.josh.helferle.feature.assistant.domain.AiSettings
 import dev.josh.helferle.feature.food.domain.FoodValues
 import dev.josh.helferle.feature.food.domain.Goals
 import dev.josh.helferle.feature.food.domain.average
@@ -54,6 +55,9 @@ private const val WEEK = 7
 @Composable
 fun FoodDashboardScreen(
     viewModel: FoodViewModel,
+    aiSettings: AiSettings,
+    /** False where no photos can be read, so there is nothing to set up. */
+    canScan: Boolean,
     onBack: () -> Unit,
     onOpenDay: (LocalDate) -> Unit,
     onOpenMonth: () -> Unit,
@@ -67,6 +71,7 @@ fun FoodDashboardScreen(
     val entries by entriesFlow.collectAsStateWithLifecycle(emptyList())
     val goals by viewModel.goals.collectAsStateWithLifecycle()
     var editingGoals by rememberSaveable { mutableStateOf(false) }
+    var editingLabelAi by rememberSaveable { mutableStateOf(false) }
 
     val totals = remember(entries) { entries.totalsByDay() }
     val monthEntries = remember(entries, monthStart) { entries.filter { it.draft.day >= monthStart } }
@@ -76,7 +81,10 @@ fun FoodDashboardScreen(
             TopAppBar(
                 title = { Text("Food") },
                 navigationIcon = { BackButton(onBack) },
-                actions = { TextButton(onClick = { editingGoals = true }) { Text("Goals") } },
+                actions = {
+                    if (canScan) TextButton(onClick = { editingLabelAi = true }) { Text("AI") }
+                    TextButton(onClick = { editingGoals = true }) { Text("Goals") }
+                },
             )
         },
     ) { innerPadding ->
@@ -119,6 +127,10 @@ fun FoodDashboardScreen(
         }
     }
 
+    if (editingLabelAi) {
+        LabelAiDialog(aiSettings, onDismiss = { editingLabelAi = false })
+    }
+
     if (editingGoals) {
         GoalsDialog(
             initial = goals,
@@ -129,6 +141,49 @@ fun FoodDashboardScreen(
             onDismiss = { editingGoals = false },
         )
     }
+}
+
+/** The switch for reading labels with the AI. Turning it on is confirmed here, with what is sent. */
+@Composable
+private fun LabelAiDialog(
+    settings: AiSettings,
+    onDismiss: () -> Unit,
+) {
+    val usable = settings.enabled && settings.apiKey != null
+    val on = usable && settings.labelAi
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Read labels with AI") },
+        text = {
+            Text(
+                when {
+                    !usable -> {
+                        "Turn on the AI chat and save your API key in the settings first."
+                    }
+
+                    on -> {
+                        "On. When your phone cannot find all values on a label, the photo is sent to Anthropic (Claude)."
+                    }
+
+                    else -> {
+                        "Off. Labels are only read on your phone. If you turn this on and the phone cannot find all " +
+                            "values, the photo is sent to Anthropic (Claude) with your API key, which costs a bit."
+                    }
+                },
+            )
+        },
+        confirmButton = {
+            if (usable) {
+                TextButton(
+                    onClick = {
+                        settings.labelAi = !on
+                        onDismiss()
+                    },
+                ) { Text(if (on) "Turn off" else "Turn on") }
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Close") } },
+    )
 }
 
 @Composable

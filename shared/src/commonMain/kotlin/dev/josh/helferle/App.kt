@@ -36,11 +36,14 @@ import dev.josh.helferle.feature.cookbook.ui.RecipeScreen
 import dev.josh.helferle.feature.food.ai.FoodAgentTools
 import dev.josh.helferle.feature.food.data.SqlDelightFoodRepository
 import dev.josh.helferle.feature.food.domain.FoodUseCases
+import dev.josh.helferle.feature.food.label.ClaudeLabelReader
+import dev.josh.helferle.feature.food.label.ReadLabel
 import dev.josh.helferle.feature.food.ui.FoodDashboardScreen
 import dev.josh.helferle.feature.food.ui.FoodDayScreen
 import dev.josh.helferle.feature.food.ui.FoodLibraryScreen
 import dev.josh.helferle.feature.food.ui.FoodMonthScreen
 import dev.josh.helferle.feature.food.ui.FoodViewModel
+import dev.josh.helferle.feature.food.ui.LabelScanViewModel
 import dev.josh.helferle.feature.settings.ui.AiSettingsScreen
 import dev.josh.helferle.feature.shopping.ai.PriceAgentTools
 import dev.josh.helferle.feature.shopping.ai.ShoppingAgentTools
@@ -206,10 +209,27 @@ fun App(
             @Composable {
                 viewModel { FoodViewModel(food, cookbook) { Clock.System.todayIn(TimeZone.currentSystemDefault()) } }
             }
+        // Null where no photos can be read (iOS), which hides the Photo buttons.
+        val labelScan =
+            receiptScanner?.let { scanner ->
+                viewModel {
+                    LabelScanViewModel(
+                        scanner,
+                        ReadLabel(
+                            scanner::readRows,
+                            ClaudeLabelReader(llm, scanner::loadForUpload) {
+                                aiSettings.enabled && aiSettings.apiKey != null && aiSettings.labelAi
+                            },
+                        ),
+                    )
+                }
+            }
         when (val route = navigator.current) {
             Route.Food -> {
                 FoodDashboardScreen(
                     viewModel = foodViewModel(),
+                    aiSettings = aiSettings,
+                    canScan = labelScan != null,
                     onBack = navigator::back,
                     onOpenDay = { navigator.navigate(Route.FoodDay(it)) },
                     onOpenMonth = { navigator.navigate(Route.FoodMonth) },
@@ -220,6 +240,7 @@ fun App(
             is Route.FoodDay -> {
                 FoodDayScreen(
                     viewModel = foodViewModel(),
+                    scan = labelScan,
                     day = route.day,
                     onBack = navigator::back,
                     onChangeDay = { navigator.replace(Route.FoodDay(it)) },
@@ -235,7 +256,7 @@ fun App(
             }
 
             Route.FoodLibrary -> {
-                FoodLibraryScreen(viewModel = foodViewModel(), onBack = navigator::back)
+                FoodLibraryScreen(viewModel = foodViewModel(), scan = labelScan, onBack = navigator::back)
             }
 
             Route.Start -> {

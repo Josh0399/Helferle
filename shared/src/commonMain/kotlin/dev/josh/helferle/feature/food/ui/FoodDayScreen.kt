@@ -80,6 +80,7 @@ internal fun dayLabel(
 @Composable
 fun FoodDayScreen(
     viewModel: FoodViewModel,
+    scan: LabelScanViewModel?,
     day: LocalDate,
     onBack: () -> Unit,
     onChangeDay: (LocalDate) -> Unit,
@@ -167,7 +168,7 @@ fun FoodDayScreen(
     }
 
     addingTo?.let { code ->
-        AddFoodSheet(viewModel, day, Meal.fromCode(code), onDismiss = { addingTo = null })
+        AddFoodSheet(viewModel, scan, day, Meal.fromCode(code), onDismiss = { addingTo = null })
     }
 
     entries.firstOrNull { it.id == editingId }?.let { entry ->

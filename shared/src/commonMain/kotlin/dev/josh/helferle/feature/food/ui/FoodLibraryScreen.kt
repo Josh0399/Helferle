@@ -59,6 +59,7 @@ private const val NEW_FOOD = ""
 @Composable
 fun FoodLibraryScreen(
     viewModel: FoodViewModel,
+    scan: LabelScanViewModel?,
     onBack: () -> Unit,
 ) {
     val foods by viewModel.foods.collectAsStateWithLifecycle()
@@ -165,6 +166,7 @@ fun FoodLibraryScreen(
                         initial = existing?.draft,
                         initialName = "",
                         saveLabel = "Save",
+                        scan = scan,
                         onSave = { draft ->
                             if (existing == null) viewModel.addFood(draft) else viewModel.updateFood(existing.id, draft)
                             editing = null

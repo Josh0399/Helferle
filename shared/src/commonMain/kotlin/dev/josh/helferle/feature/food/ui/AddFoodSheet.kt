@@ -3,6 +3,7 @@ package dev.josh.helferle.feature.food.ui
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
@@ -26,6 +27,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -102,20 +105,41 @@ private sealed interface Step {
 
     data class QuickAdd(
         val name: String,
+        val photo: Boolean = false,
     ) : Step
 }
+
+/** A picked food is not saved: after a recreated activity the sheet is back at the search. */
+private val StepSaver =
+    listSaver<Step, Any>(
+        save = {
+            when (it) {
+                is Step.NewFood -> listOf("new", it.name)
+                is Step.QuickAdd -> listOf("quick", it.name, it.photo)
+                Step.Search, is Step.Amount -> listOf("search")
+            }
+        },
+        restore = {
+            when (it[0]) {
+                "new" -> Step.NewFood(it[1] as String)
+                "quick" -> Step.QuickAdd(it[1] as String, it[2] as Boolean)
+                else -> Step.Search
+            }
+        },
+    )
 
 /** Logs one thing for [meal] on [day]: search, pick, type the amount. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun AddFoodSheet(
     viewModel: FoodViewModel,
+    scan: LabelScanViewModel?,
     day: LocalDate,
     meal: Meal,
     onDismiss: () -> Unit,
 ) {
-    var step by remember { mutableStateOf<Step>(Step.Search) }
-    var query by remember { mutableStateOf("") }
+    var step by rememberSaveable(stateSaver = StepSaver) { mutableStateOf<Step>(Step.Search) }
+    var query by rememberSaveable { mutableStateOf("") }
 
     fun log(draft: EntryDraft) {
         viewModel.log(draft)
@@ -144,6 +168,7 @@ internal fun AddFoodSheet(
                     SearchStep(
                         viewModel = viewModel,
                         meal = meal,
+                        canScan = scan != null,
                         query = query,
                         onQuery = { query = it },
                         onStep = { step = it },
@@ -171,6 +196,7 @@ internal fun AddFoodSheet(
                         initial = null,
                         initialName = current.name,
                         saveLabel = "Save and choose amount",
+                        scan = scan,
                         onSave = { draft ->
                             if (!saving) {
                                 saving = true
@@ -184,8 +210,17 @@ internal fun AddFoodSheet(
                 is Step.QuickAdd -> {
                     QuickAddStep(
                         initialName = current.name,
+                        scan = scan,
+                        startWithPhoto = current.photo,
                         onBack = { step = Step.Search },
-                        onAdd = { name, values -> log(EntryDraft(day, meal, name, 1.0, FoodUnit.PORTION, values)) },
+                        onAdd = {
+                            name,
+                            amount,
+                            unit,
+                            values,
+                            ->
+                            log(EntryDraft(day, meal, name, amount, unit, values))
+                        },
                     )
                 }
             }
@@ -197,6 +232,7 @@ internal fun AddFoodSheet(
 private fun SearchStep(
     viewModel: FoodViewModel,
     meal: Meal,
+    canScan: Boolean,
     query: String,
     onQuery: (String) -> Unit,
     onStep: (Step) -> Unit,
@@ -247,9 +283,10 @@ private fun SearchStep(
             )
         }
     }
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         TextButton(onClick = { onStep(Step.NewFood(wanted)) }) { Text("New food") }
         TextButton(onClick = { onStep(Step.QuickAdd(wanted)) }) { Text("Quick add kcal") }
+        if (canScan) TextButton(onClick = { onStep(Step.QuickAdd(wanted, photo = true)) }) { Text("Photo") }
     }
 }
 
@@ -324,25 +361,35 @@ private fun AmountStep(
 @Composable
 private fun QuickAddStep(
     initialName: String,
+    scan: LabelScanViewModel?,
+    startWithPhoto: Boolean,
     onBack: () -> Unit,
-    onAdd: (String, FoodValues) -> Unit,
+    onAdd: (String, Double, FoodUnit, FoodValues) -> Unit,
 ) {
-    var name by remember { mutableStateOf(initialName) }
-    var kcal by remember { mutableStateOf("") }
-    var protein by remember { mutableStateOf("") }
-    var carbs by remember { mutableStateOf("") }
-    var fat by remember { mutableStateOf("") }
+    var name by rememberSaveable { mutableStateOf(initialName) }
+    var kcal by rememberSaveable { mutableStateOf("") }
+    var protein by rememberSaveable { mutableStateOf("") }
+    var carbs by rememberSaveable { mutableStateOf("") }
+    var fat by rememberSaveable { mutableStateOf("") }
+    // Set once a label was read: the fields are then per 100 of this unit.
+    var labelUnit by rememberSaveable { mutableStateOf<FoodUnit?>(null) }
+    var eaten by rememberSaveable { mutableStateOf("") }
 
     fun invalid(value: String) = value.isNotBlank() && parseValue(value) == null
 
+    val eatenAmount = if (labelUnit != null && eaten.isNotBlank()) parseValue(eaten) else null
+    val unit = labelUnit?.takeIf { eatenAmount != null } ?: FoodUnit.PORTION
+    val amount = eatenAmount ?: 1.0
+    val factor = eatenAmount?.let { it / 100 } ?: 1.0
     val values =
         parseValue(kcal)
             ?.takeIf { listOf(protein, carbs, fat).none(::invalid) }
-            ?.let { FoodValues(it, parseValue(protein), parseValue(carbs), parseValue(fat)) }
+            ?.takeIf { labelUnit == null || !invalid(eaten) }
+            ?.let { FoodValues(it, parseValue(protein), parseValue(carbs), parseValue(fat)) * factor }
     val valid =
         values != null &&
             runCatching {
-                EntryDraft(LocalDate(2000, 1, 1), Meal.SNACK, name, 1.0, FoodUnit.PORTION, values).validated()
+                EntryDraft(LocalDate(2000, 1, 1), Meal.SNACK, name, amount, unit, values).validated()
             }.isSuccess
 
     Text("Quick add", style = MaterialTheme.typography.titleLarge)
@@ -354,14 +401,42 @@ private fun QuickAddStep(
         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
         modifier = Modifier.fillMaxWidth(),
     )
+    if (scan != null) {
+        PhotoButton(
+            scan = scan,
+            autoStart = startWithPhoto,
+            onValues = { found ->
+                found.kcal?.let { kcal = formatValue(it) }
+                found.protein?.let { protein = formatValue(it) }
+                found.carbs?.let { carbs = formatValue(it) }
+                found.fat?.let { fat = formatValue(it) }
+                if (!found.empty) labelUnit = found.unit ?: FoodUnit.G
+            },
+        )
+    }
+    labelUnit?.let {
+        Text("Values are per 100 ${it.label}", style = MaterialTheme.typography.labelLarge)
+    }
     NumberField(kcal, { kcal = it }, "kcal", Modifier.fillMaxWidth(), isError = invalid(kcal))
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         NumberField(protein, { protein = it }, "Protein", Modifier.weight(1f), isError = invalid(protein))
         NumberField(carbs, { carbs = it }, "Carbs", Modifier.weight(1f), isError = invalid(carbs))
         NumberField(fat, { fat = it }, "Fat", Modifier.weight(1f), isError = invalid(fat))
     }
+    labelUnit?.let {
+        NumberField(
+            eaten,
+            { text -> eaten = text },
+            "Amount eaten in ${it.label} (optional)",
+            Modifier.fillMaxWidth(),
+            isError = invalid(eaten) || eatenAmount == 0.0,
+        )
+        if (valid && values != null && eatenAmount != null) {
+            Text("${values.kcal.roundToInt()} kcal", style = MaterialTheme.typography.headlineSmall)
+        }
+    }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Button(onClick = { values?.let { onAdd(name, it) } }, enabled = valid) { Text("Add") }
+        Button(onClick = { values?.let { onAdd(name, amount, unit, it) } }, enabled = valid) { Text("Add") }
         TextButton(onClick = onBack) { Text("Back") }
     }
 }
