@@ -30,3 +30,17 @@ Data and search are described in ADR 0037; `tools/bls-to-csv.ps1` makes `bls.csv
 - English names from the BLS as a second search column.
 - Ranking raw foods first, or hiding the `X` dishes, if the results are too noisy.
 - Trace values (`TR`) as 0 instead of unknown, if empty macros bother in practice.
+
+## Idea: connect prices, shopping and foods (2026-12-17, not started)
+Today they are separate: `shopping_item` -> `product` -> `price` (ADR 0024) finds products with a word matcher, while
+`food` has no price and no link to a product. Idea from Josh: "a carrot is a carrot".
+- **Step 1, soft link (no schema change):** the existing word matcher finds the price of a food by its name or group.
+  Shows "about 0.40 EUR per 100 g" on a food, a cost per diary entry and day, and kcal next to shopping items.
+  Read-only. Fuzzy ("Milch" has many products).
+- **Step 2, explicit link:** one nullable column (`food.product_id` or a group name), set once by the user. Exact and
+  survives renames. Needs a migration. Only if step 1 proves useful.
+- **Not recommended now:** one shared "thing" table for shopping, food, recipe and price. A refactor of four modules,
+  against "structure only when a second use forces it".
+- **Gives:** cost per meal and day, cheapest protein per euro, kcal and protein on the shopping list, recipe cost.
+- **Hard part:** raw vs cooked. A shop sells "Karotten 1 kg"; BLS has "Moehren roh" and "Moehren gekocht" with different
+  values. Pack sizes in g or ml already convert, so a price per 100 g is possible.
