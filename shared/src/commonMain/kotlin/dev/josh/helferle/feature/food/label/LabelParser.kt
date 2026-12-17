@@ -7,9 +7,14 @@ private const val MAX_KCAL_PER_100 = 1000.0
 private const val MAX_GRAMS_PER_100 = 100.0
 private const val KJ_PER_KCAL = 4.184
 
-private val PER_100 = Regex("""\b100\s*(g|ml)\b""")
+private val PER_100 = Regex("""\b100\s*(g|ml)r?\b""")
 private val PORTION = Regex("""portion|serving|port\.|stück""")
 private val NUMBER = Regex("""(\d+(?:[.,]\d+)?)(?!\s*%)(?![\d.,])""")
+
+// Without its unit, a number in the row may be a percentage or belong to the row next to it.
+private val GRAMS = Regex("""(\d+(?:[.,]\d+)?)\s*g(?!\p{L})""")
+private val UNIT_IN_NAME = Regex("""\(\s*[g9]\s*\)""")
+private val REFERENCE_KCAL = Regex("""2[\s.]?000\s*kcal""")
 private val KCAL = Regex("""(\d+(?:[.,]\d+)?)\s*kcal""")
 private val KJ = Regex("""(\d{1,2}\.\d{3}|\d+(?:,\d+)?)\s*kj""")
 private val KJ_KCAL_PAIR = Regex("""(\d+)\s*/\s*(\d+)""")
@@ -26,7 +31,7 @@ private val GLUED_NINE = Regex("""(?<![\d.,])(\d+[.,]\d|\d{1,2})9(?=\s|$)(?!\s*g
 
 private val FAT = Regex("""^(fett|fat|total fat)\b""")
 private val CARBS = Regex("""^(kohlenhydrat|carbohydrate|carbs)""")
-private val PROTEIN = Regex("""^(eiweiß|eiweiss|eiweis|protein)""")
+private val PROTEIN = Regex("""^(eiweiß|eiweiss|eiweis|eiwel|protein)""")
 
 /**
  * Reads the values per 100 g or ml from the recognised text rows of a nutrition label (German or English). A label
@@ -48,13 +53,15 @@ fun parseLabel(rows: List<String>): LabelValues {
         val found =
             lines.map { it.trimStart { char -> !char.isLetter() } }.firstOrNull { label.containsMatchIn(it) }
                 ?: return null
-        var line = found.replace(LESS_THAN, "0").replace(LETTER_ZERO, "0").replace(LOOSE_NINE, " g")
+        val unitInName = UNIT_IN_NAME.containsMatchIn(found)
+        var line = found.replace(UNIT_IN_NAME, " ").replace(LESS_THAN, "0").replace(LETTER_ZERO, "0")
+        if (!unitInName) line = line.replace(LOOSE_NINE, " g")
         // With the unit in the name of the row, "19" is just 19.
-        if ("(g)" !in line && GLUED_NINE.containsMatchIn(line)) {
+        if (!unitInName && GLUED_NINE.containsMatchIn(line)) {
             line = line.replace(GLUED_NINE, "$1 g")
             repaired = true
         }
-        return NUMBER
+        return (if (unitInName) NUMBER else GRAMS)
             .findAll(line)
             .elementAtOrNull(column)
             ?.let { number(it.groupValues[1]) }
@@ -84,7 +91,7 @@ private fun energy(
     column: Int,
 ): Double? {
     // The footnote about the reference intake names 2000 kcal.
-    val relevant = lines.filterNot { "referen" in it || "2000 kcal" in it || "2.000 kcal" in it }
+    val relevant = lines.filterNot { "referen" in it || REFERENCE_KCAL.containsMatchIn(it) }
     val kcal =
         relevant.flatMap { line -> KCAL.findAll(line).map { number(it.groupValues[1]) } }.ifEmpty {
             relevant

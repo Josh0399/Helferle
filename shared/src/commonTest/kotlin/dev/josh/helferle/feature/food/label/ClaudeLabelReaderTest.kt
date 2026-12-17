@@ -45,10 +45,10 @@ class ClaudeLabelReaderTest {
     private fun read(vararg rows: String) = ReadLabel({ rows.toList() }, reader)
 
     @Test
-    fun theAiFillsGapsAndThePhoneWins() =
+    fun theAiWinsAndThePhoneFillsWhatItLeavesOut() =
         runTest {
-            val reading = read("pro 100 g", "Brennwert 64 kcal")("photo")
-            assertEquals(LabelValues(64.0, 11.0, 4.0, null, FoodUnit.G), reading.values)
+            val reading = read("pro 100 g", "Brennwert 64 kcal", "Fett 2 g", "Eiweiß 40 g")("photo")
+            assertEquals(LabelValues(999.0, 11.0, 4.0, 2.0, FoodUnit.G), reading.values)
         }
 
     @Test

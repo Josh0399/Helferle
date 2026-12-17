@@ -8,7 +8,7 @@ data class LabelReading(
     val message: String? = null,
 )
 
-/** Reads a label photo: the phone first, and the AI only for what is still missing and only if it is allowed. */
+/** Reads a label photo: the phone first, and the AI only if the phone could not read all of it well and only if it is allowed. */
 class ReadLabel(
     private val readRows: suspend (String) -> List<String>,
     private val ai: ClaudeLabelReader,
@@ -27,8 +27,8 @@ class ReadLabel(
         val fromAi =
             ai.read(file)
                 ?: return LabelReading(onDevice, "The AI could not help. Check the values and type what is missing.")
-        // The phone's values win, except when they look misread.
-        val all = if (onDevice.suspicious) fromAi.filledFrom(onDevice) else onDevice.filledFrom(fromAi)
+        // The AI is only asked when the phone struggled, so what the phone did find may be wrong too.
+        val all = fromAi.filledFrom(onDevice)
         return LabelReading(all, messageFor(all))
     }
 

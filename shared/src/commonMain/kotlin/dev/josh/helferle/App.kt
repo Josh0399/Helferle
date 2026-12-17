@@ -216,7 +216,7 @@ fun App(
                     LabelScanViewModel(
                         scanner,
                         ReadLabel(
-                            scanner::readRows,
+                            scanner::readLabelRows,
                             ClaudeLabelReader(llm, scanner::loadForUpload) {
                                 aiSettings.enabled && aiSettings.apiKey != null && aiSettings.labelAi
                             },

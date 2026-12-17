@@ -160,6 +160,42 @@ class LabelParserTest {
         assertTrue(LabelValues(kcal = 100.0, protein = 10.0, carbs = 10.0, fat = 39.0).suspicious)
     }
 
+    // The next rows are what ML Kit returned for real photos.
+
+    @Test
+    fun unitColumnAndFootnoteWithASpace() {
+        val values =
+            parse(
+                """
+                Nährwerte 100 g Riegel 21 g je Riegel
+                Energie (KJ/ kcal) 2360/566 496/119 6
+                Fett (g) 35,0 7,4 11
+                davon gesättigte (g) 22,6 4,7 24
+                Kohlenhydrate (g) 53,5 11,2 4
+                davon Zucker (g) 53,3 11,2 12
+                Eiwelß (g) 8,7 1,8 4
+                Salz (g) 0,313 0,066 OHN
+                "Referenzmenge für einen durchschnittlichen Erwachsenen (8 400 KI/2 000 kcal) Farbstoffei
+                """,
+            )
+        assertEquals(LabelValues(566.0, 8.7, 53.5, 35.0, FoodUnit.G), values)
+    }
+
+    @Test
+    fun unitColumnReadAsNine() {
+        assertEquals(35.0, parse("pro 100 g\nFett (9) 35,0 7,4").fat)
+    }
+
+    @Test
+    fun aNumberFromTheSaltRowIsNotProtein() {
+        assertNull(parse("o/100 g | o/Portion 30 g %RI\nEiweiß <001").protein)
+    }
+
+    @Test
+    fun aNumberFromThePercentColumnIsNotCarbs() {
+        assertNull(parse("pro 100 g\nKohlenhydrate 12").carbs)
+    }
+
     @Test
     fun textThatIsNoLabel() {
         assertTrue(parse("High Protein Pudding\nZutaten: Milch, Milcheiweiß 12 %").empty)
