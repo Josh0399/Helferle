@@ -27,6 +27,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -37,18 +38,26 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.josh.helferle.feature.cookbook.domain.Recipe
+import dev.josh.helferle.feature.food.catalog.BlsCatalog
+import dev.josh.helferle.feature.food.catalog.BlsResource
 import dev.josh.helferle.feature.food.domain.EntryDraft
 import dev.josh.helferle.feature.food.domain.Food
+import dev.josh.helferle.feature.food.domain.FoodDraft
 import dev.josh.helferle.feature.food.domain.FoodSource
 import dev.josh.helferle.feature.food.domain.FoodUnit
 import dev.josh.helferle.feature.food.domain.FoodValues
 import dev.josh.helferle.feature.food.domain.Meal
 import dev.josh.helferle.feature.food.domain.SourceType
 import dev.josh.helferle.feature.food.domain.validated
+import kotlinx.coroutines.CancellationException
 import kotlinx.datetime.LocalDate
 import kotlin.math.roundToInt
 
 private const val MAX_RESULTS = 30
+private const val MAX_BASICS = 15
+
+/** The brand of a food that came from the BLS: it shows where the values are from and marks it as a copy. */
+private const val BLS_BRAND = "BLS 4.0"
 
 /** Something that can be logged by amount: an own food or a recipe. */
 private data class Pick(
@@ -265,6 +274,18 @@ private fun SearchStep(
     barcode?.message?.let {
         Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
+    // The BLS file is read once; until then, and if it cannot be read, only the own foods show.
+    val catalog by produceState(BlsCatalog.Empty) {
+        value =
+            try {
+                BlsResource.catalog()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                BlsCatalog.Empty
+            }
+    }
+    var picking by remember { mutableStateOf(false) }
     val matchingMeals = recipes.filter { it.name.contains(wanted, true) }.take(MAX_RESULTS)
     val matchingFoods =
         foods
@@ -297,6 +318,47 @@ private fun SearchStep(
                 onClick = { onStep(Step.Amount(food.toPick())) },
             )
         }
+    }
+    // A BLS food that was picked before is already one of the own foods (brand "BLS 4.0"): not listed twice.
+    val basics =
+        if (wanted.length < 2) {
+            emptyList()
+        } else {
+            catalog
+                .search(wanted, MAX_BASICS + foods.size)
+                .filter { basic -> foods.none { it.draft.name == basic.name && it.draft.brand == BLS_BRAND } }
+                .take(MAX_BASICS)
+        }
+    if (basics.isNotEmpty()) {
+        SectionLabel("Basic foods")
+        basics.forEach { basic ->
+            ResultRow(
+                title = basic.name,
+                detail = "${basic.per100.kcal.roundToInt()} kcal / 100 g  ·  $BLS_BRAND",
+                // Picking copies it into the own foods, so it works offline and keeps its values (ADR 0034).
+                onClick =
+                    if (picking) {
+                        null
+                    } else {
+                        {
+                            picking = true
+                            viewModel.addFood(
+                                FoodDraft(
+                                    name = basic.name,
+                                    per100 = basic.per100,
+                                    unit = FoodUnit.G,
+                                    brand = BLS_BRAND,
+                                ),
+                            ) { onStep(Step.Amount(it.toPick())) }
+                        }
+                    },
+            )
+        }
+        Text(
+            "Source: Max Rubner-Institut, BLS 4.0 (CC BY 4.0)",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         TextButton(onClick = { onStep(Step.NewFood(wanted)) }) { Text("New food") }
