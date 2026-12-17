@@ -9,6 +9,13 @@ import dev.josh.helferle.feature.cookbook.data.SqlDelightRecipeRepository
 import dev.josh.helferle.feature.cookbook.domain.Ingredient
 import dev.josh.helferle.feature.cookbook.domain.RecipeDraft
 import dev.josh.helferle.feature.cookbook.domain.RecipeUnit
+import dev.josh.helferle.feature.food.data.SqlDelightFoodRepository
+import dev.josh.helferle.feature.food.domain.EntryDraft
+import dev.josh.helferle.feature.food.domain.FoodEntry
+import dev.josh.helferle.feature.food.domain.FoodUnit
+import dev.josh.helferle.feature.food.domain.FoodValues
+import dev.josh.helferle.feature.food.domain.Goals
+import dev.josh.helferle.feature.food.domain.Meal
 import dev.josh.helferle.feature.shopping.data.SqlDelightShoppingRepository
 import dev.josh.helferle.feature.shopping.domain.ShoppingItemDraft
 import dev.josh.helferle.feature.shopping.price.PackSize
@@ -413,6 +420,40 @@ class MigrationTest {
                     .single()
                     .toDraft(),
             )
+        }
+
+    @Test
+    fun version15To16AddsTheFoodTrackerAndKeepsRecipes() =
+        runTest {
+            createVersion1()
+            HelferleDatabase.Schema.migrate(driver, oldVersion = 1, newVersion = 15)
+            execute("INSERT INTO recipe (id, name, servings, created_at, updated_at) VALUES ('r', 'Porridge', 2, 1, 1)")
+
+            HelferleDatabase.Schema.migrate(driver, oldVersion = 15, newVersion = 16)
+
+            val database = HelferleDatabase(driver)
+            assertEquals(
+                "Porridge",
+                SqlDelightRecipeRepository(database)
+                    .observeActive()
+                    .first()
+                    .single()
+                    .name,
+            )
+            val food = SqlDelightFoodRepository(database)
+            val draft =
+                EntryDraft(LocalDate(2026, 12, 17), Meal.LUNCH, "Pizza", 2.0, FoodUnit.PORTION, FoodValues(600.0))
+            food.insertEntries(listOf(FoodEntry("e", draft)), now = 2)
+            assertEquals(
+                draft,
+                food
+                    .observeEntries(draft.day, draft.day)
+                    .first()
+                    .single()
+                    .draft,
+            )
+            food.saveGoals(Goals(kcal = 2400), now = 3)
+            assertEquals(Goals(kcal = 2400), food.observeGoals().first())
         }
 
     private var counter = 0

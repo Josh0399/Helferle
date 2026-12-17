@@ -1,0 +1,46 @@
+-- v15 -> v16: food tracker tables (ADR 0034).
+CREATE TABLE food (
+    id TEXT NOT NULL PRIMARY KEY,
+    name TEXT NOT NULL,
+    brand TEXT,
+    base_unit TEXT NOT NULL,
+    kcal_100 REAL NOT NULL,
+    protein_100 REAL,
+    carbs_100 REAL,
+    fat_100 REAL,
+    serving_name TEXT,
+    serving_amount REAL,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    deleted_at INTEGER
+);
+
+CREATE TABLE food_entry (
+    id TEXT NOT NULL PRIMARY KEY,
+    day TEXT NOT NULL,
+    meal TEXT NOT NULL,
+    source_type TEXT,
+    source_id TEXT,
+    name TEXT NOT NULL,
+    amount REAL NOT NULL,
+    unit TEXT NOT NULL,
+    kcal REAL NOT NULL,
+    protein REAL,
+    carbs REAL,
+    fat REAL,
+    estimated INTEGER NOT NULL DEFAULT 0,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    deleted_at INTEGER
+);
+
+CREATE INDEX food_entry_day ON food_entry(day) WHERE deleted_at IS NULL;
+
+CREATE TABLE food_goal (
+    id TEXT NOT NULL PRIMARY KEY,
+    kcal INTEGER,
+    protein INTEGER,
+    carbs INTEGER,
+    fat INTEGER,
+    updated_at INTEGER NOT NULL
+);
