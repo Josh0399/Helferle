@@ -194,7 +194,7 @@ fun AiSettingsScreen(
                 onChange = { if (it) askForCookbook = true else setCookbookAccess(false) },
             )
             SettingSwitch(
-                title = "Access to food tracker",
+                title = "Access to Mealtracker",
                 checked = foodAccess,
                 enabled = dataAccess,
                 onChange = { if (it) askForFood = true else setFoodAccess(false) },
@@ -317,7 +317,7 @@ fun AiSettingsScreen(
     if (askForFood) {
         AlertDialog(
             onDismissRequest = { askForFood = false },
-            title = { Text("Allow access to your food tracker?") },
+            title = { Text("Allow access to your Mealtracker?") },
             text = { Text(FOOD_NOTICE) },
             confirmButton = {
                 TextButton(onClick = {

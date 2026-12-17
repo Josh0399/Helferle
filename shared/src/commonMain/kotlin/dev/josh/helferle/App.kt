@@ -243,6 +243,7 @@ fun App(
                     scan = labelScan,
                     day = route.day,
                     onBack = navigator::back,
+                    onOpenDashboard = { navigator.navigateOrBackTo(Route.Food) },
                     onChangeDay = { navigator.replace(Route.FoodDay(it)) },
                 )
             }
@@ -408,6 +409,8 @@ private fun toolMenu(navigator: Navigator): List<FanMenuItem> =
             painterResource(Res.drawable.ic_shopping_cart),
         ) { navigator.navigate(Route.ShoppingLists) },
         FanMenuItem("Cookbook", painterResource(Res.drawable.ic_cookbook)) { navigator.navigate(Route.Cookbook) },
-        FanMenuItem("Food", painterResource(Res.drawable.ic_food)) { navigator.navigate(Route.Food) },
+        FanMenuItem("Mealtracker", painterResource(Res.drawable.ic_food)) {
+            navigator.navigate(Route.FoodDay(Clock.System.todayIn(TimeZone.currentSystemDefault())))
+        },
         FanMenuItem("Workout", painterResource(Res.drawable.ic_fitness)) { navigator.navigate(Route.Workout) },
     )

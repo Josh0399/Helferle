@@ -17,6 +17,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -26,6 +27,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -50,7 +52,7 @@ import kotlin.math.roundToInt
 
 private const val WEEK = 7
 
-/** The start screen of the food tracker: today, the last 7 days and this month. */
+/** The overview of the Mealtracker: today, the last 7 days and this month. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FoodDashboardScreen(
@@ -72,6 +74,9 @@ fun FoodDashboardScreen(
     val goals by viewModel.goals.collectAsStateWithLifecycle()
     var editingGoals by rememberSaveable { mutableStateOf(false) }
     var editingLabelAi by rememberSaveable { mutableStateOf(false) }
+    var labelAi by remember {
+        mutableStateOf(aiSettings.enabled && aiSettings.apiKey != null && aiSettings.labelAi)
+    }
 
     val totals = remember(entries) { entries.totalsByDay() }
     val monthEntries = remember(entries, monthStart) { entries.filter { it.draft.day >= monthStart } }
@@ -79,10 +84,28 @@ fun FoodDashboardScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Food") },
+                title = { Text("Dashboard") },
                 navigationIcon = { BackButton(onBack) },
                 actions = {
-                    if (canScan) TextButton(onClick = { editingLabelAi = true }) { Text("AI") }
+                    if (canScan) {
+                        Text("AI", style = MaterialTheme.typography.labelLarge)
+                        Switch(
+                            checked = labelAi,
+                            // Only turning it on asks first, because that is what sends photos.
+                            onCheckedChange = {
+                                if (it) {
+                                    editingLabelAi = true
+                                } else {
+                                    aiSettings.labelAi = false
+                                    labelAi = false
+                                }
+                            },
+                            modifier =
+                                Modifier
+                                    .padding(start = 8.dp)
+                                    .semantics { contentDescription = "Read labels with AI" },
+                        )
+                    }
                     TextButton(onClick = { editingGoals = true }) { Text("Goals") }
                 },
             )
@@ -128,7 +151,15 @@ fun FoodDashboardScreen(
     }
 
     if (editingLabelAi) {
-        LabelAiDialog(aiSettings, onDismiss = { editingLabelAi = false })
+        LabelAiDialog(
+            usable = aiSettings.enabled && aiSettings.apiKey != null,
+            onTurnOn = {
+                aiSettings.labelAi = true
+                labelAi = true
+                editingLabelAi = false
+            },
+            onDismiss = { editingLabelAi = false },
+        )
     }
 
     if (editingGoals) {
@@ -143,46 +174,30 @@ fun FoodDashboardScreen(
     }
 }
 
-/** The switch for reading labels with the AI. Turning it on is confirmed here, with what is sent. */
+/** Asked when the AI switch is turned on, with what is sent. */
 @Composable
 private fun LabelAiDialog(
-    settings: AiSettings,
+    usable: Boolean,
+    onTurnOn: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val usable = settings.enabled && settings.apiKey != null
-    val on = usable && settings.labelAi
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Read labels with AI") },
+        title = { Text("Read labels with AI?") },
         text = {
             Text(
-                when {
-                    !usable -> {
-                        "Turn on the AI chat and save your API key in the settings first."
-                    }
-
-                    on -> {
-                        "On. When your phone cannot find all values on a label, the photo is sent to Anthropic (Claude)."
-                    }
-
-                    else -> {
-                        "Off. Labels are only read on your phone. If you turn this on and the phone cannot find all " +
-                            "values, the photo is sent to Anthropic (Claude) with your API key, which costs a bit."
-                    }
+                if (usable) {
+                    "When your phone cannot read a label well, the photo is sent to Anthropic (Claude) with your " +
+                        "API key, which costs a bit."
+                } else {
+                    "Turn on the AI chat and save your API key in the settings first."
                 },
             )
         },
         confirmButton = {
-            if (usable) {
-                TextButton(
-                    onClick = {
-                        settings.labelAi = !on
-                        onDismiss()
-                    },
-                ) { Text(if (on) "Turn off" else "Turn on") }
-            }
+            if (usable) TextButton(onClick = onTurnOn) { Text("Turn on") }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Close") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(if (usable) "Cancel" else "Close") } },
     )
 }
 
@@ -194,7 +209,16 @@ private fun DashboardCard(
 ) {
     val body: @Composable ColumnScope.() -> Unit = {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(16.dp)) {
-            Text(title, style = MaterialTheme.typography.titleMedium)
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                if (onClick != null) {
+                    Text(
+                        text = "Open ›",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+            }
             content()
         }
     }

@@ -83,6 +83,7 @@ fun FoodDayScreen(
     scan: LabelScanViewModel?,
     day: LocalDate,
     onBack: () -> Unit,
+    onOpenDashboard: () -> Unit,
     onChangeDay: (LocalDate) -> Unit,
 ) {
     val entriesFlow = remember(viewModel, day) { viewModel.entries(day, day) }
@@ -107,7 +108,13 @@ fun FoodDayScreen(
     }
 
     Scaffold(
-        topBar = { TopAppBar(title = { Text("Food") }, navigationIcon = { BackButton(onBack) }) },
+        topBar = {
+            TopAppBar(
+                title = { Text("Mealtracker") },
+                navigationIcon = { BackButton(onBack) },
+                actions = { TextButton(onClick = onOpenDashboard) { Text("Dashboard") } },
+            )
+        },
         snackbarHost = { SnackbarHost(snackbarHostState) },
     ) { innerPadding ->
         LazyColumn(

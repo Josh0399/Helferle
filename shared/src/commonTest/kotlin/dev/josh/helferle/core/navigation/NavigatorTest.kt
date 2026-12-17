@@ -40,6 +40,19 @@ class NavigatorTest {
     }
 
     @Test
+    fun navigateOrBackToDoesNotOpenAScreenTwice() {
+        val day = Route.FoodDay(LocalDate(2026, 12, 17))
+        val navigator = Navigator(listOf(Route.Start, day))
+        navigator.navigateOrBackTo(Route.Food)
+        navigator.navigate(Route.FoodMonth)
+        navigator.navigate(day)
+        navigator.navigateOrBackTo(Route.Food)
+        assertEquals(Route.Food, navigator.current)
+        navigator.back()
+        assertEquals(day, navigator.current)
+    }
+
+    @Test
     fun navigateAndBack() {
         val navigator = Navigator(listOf(Route.Start))
         assertFalse(navigator.canGoBack)
