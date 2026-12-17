@@ -19,7 +19,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
@@ -85,21 +84,20 @@ internal fun FoodForm(
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
         )
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            itemVerticalAlignment = Alignment.CenterVertically,
+        PhotoRow(
+            scan = scan,
+            onValues = { found ->
+                found.kcal?.let { kcal = formatValue(it) }
+                found.protein?.let { protein = formatValue(it) }
+                found.carbs?.let { carbs = formatValue(it) }
+                found.fat?.let { fat = formatValue(it) }
+                found.unit?.let { unit = it }
+            },
         ) {
-            listOf(FoodUnit.G, FoodUnit.ML).forEach {
-                FilterChip(selected = unit == it, onClick = { unit = it }, label = { Text("Per 100 ${it.label}") })
-            }
-            if (scan != null) {
-                PhotoButton(scan, onValues = { found ->
-                    found.kcal?.let { kcal = formatValue(it) }
-                    found.protein?.let { protein = formatValue(it) }
-                    found.carbs?.let { carbs = formatValue(it) }
-                    found.fat?.let { fat = formatValue(it) }
-                    found.unit?.let { unit = it }
-                })
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(FoodUnit.G, FoodUnit.ML).forEach {
+                    FilterChip(selected = unit == it, onClick = { unit = it }, label = { Text("Per 100 ${it.label}") })
+                }
             }
         }
         NumberField(kcal, { kcal = it }, "kcal", Modifier.fillMaxWidth(), isError = invalid(kcal))

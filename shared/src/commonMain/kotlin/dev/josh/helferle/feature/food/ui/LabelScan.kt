@@ -1,13 +1,15 @@
 package dev.josh.helferle.feature.food.ui
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -16,6 +18,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -71,27 +75,26 @@ class LabelScanViewModel(
     }
 }
 
-/** The Photo button of a form, with its progress and message. [onValues] fills the form. */
+/**
+ * [leading] on the left and the camera icon on the right, with the scan's message below. [onValues] fills the form.
+ * Without [scan] there is only [leading].
+ */
 @Composable
-internal fun PhotoButton(
-    scan: LabelScanViewModel,
+internal fun PhotoRow(
+    scan: LabelScanViewModel?,
     onValues: (LabelValues) -> Unit,
-    /** Opens the camera right away, once. For the Photo button that sits outside the form. */
-    autoStart: Boolean = false,
+    leading: @Composable () -> Unit,
 ) {
+    if (scan == null) {
+        leading()
+        return
+    }
     // Saveable: the answer must find its form again if Android recreated the activity behind the camera.
     val owner = rememberSaveable { Random.nextLong().toString() }
     var message by rememberSaveable { mutableStateOf<String?>(null) }
-    var launched by rememberSaveable { mutableStateOf(false) }
     val state by scan.state.collectAsStateWithLifecycle()
     val openCamera = scan.scanner.rememberCamera { file -> if (file != null) scan.start(owner, file) }
 
-    LaunchedEffect(Unit) {
-        if (autoStart && !launched) {
-            launched = true
-            openCamera()
-        }
-    }
     val mine = state?.takeIf { it.owner == owner }
     LaunchedEffect(mine) {
         val reading = mine?.reading ?: return@LaunchedEffect
@@ -100,22 +103,30 @@ internal fun PhotoButton(
         scan.consumed()
     }
 
-    if (mine != null && mine.reading == null) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
-            TextButton(onClick = {}, enabled = false) { Text("Reading…") }
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Box(modifier = Modifier.weight(1f)) { leading() }
+            if (mine != null && mine.reading == null) {
+                // Same size as the icon button, so nothing jumps while reading.
+                Box(modifier = Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(20.dp).semantics { contentDescription = "Reading label" },
+                        strokeWidth = 2.dp,
+                    )
+                }
+            } else {
+                IconButton(
+                    onClick = {
+                        message = null
+                        openCamera()
+                    },
+                ) {
+                    Icon(painterResource(Res.drawable.ic_camera), contentDescription = "Scan nutrition label")
+                }
+            }
         }
-    } else {
-        IconButton(
-            onClick = {
-                message = null
-                openCamera()
-            },
-        ) {
-            Icon(painterResource(Res.drawable.ic_camera), contentDescription = "Scan nutrition label")
+        message?.let {
+            Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-    }
-    message?.let {
-        Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

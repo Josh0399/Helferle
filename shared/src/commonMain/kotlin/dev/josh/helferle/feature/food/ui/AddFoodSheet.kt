@@ -13,8 +13,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
@@ -46,10 +45,7 @@ import dev.josh.helferle.feature.food.domain.FoodValues
 import dev.josh.helferle.feature.food.domain.Meal
 import dev.josh.helferle.feature.food.domain.SourceType
 import dev.josh.helferle.feature.food.domain.validated
-import helferle.shared.generated.resources.Res
-import helferle.shared.generated.resources.ic_camera
 import kotlinx.datetime.LocalDate
-import org.jetbrains.compose.resources.painterResource
 import kotlin.math.roundToInt
 
 private const val MAX_RESULTS = 30
@@ -110,7 +106,6 @@ private sealed interface Step {
 
     data class QuickAdd(
         val name: String,
-        val photo: Boolean = false,
     ) : Step
 }
 
@@ -120,14 +115,14 @@ private val StepSaver =
         save = {
             when (it) {
                 is Step.NewFood -> listOf("new", it.name)
-                is Step.QuickAdd -> listOf("quick", it.name, it.photo)
+                is Step.QuickAdd -> listOf("quick", it.name)
                 Step.Search, is Step.Amount -> listOf("search")
             }
         },
         restore = {
             when (it[0]) {
                 "new" -> Step.NewFood(it[1] as String)
-                "quick" -> Step.QuickAdd(it[1] as String, it[2] as Boolean)
+                "quick" -> Step.QuickAdd(it[1] as String)
                 else -> Step.Search
             }
         },
@@ -173,7 +168,6 @@ internal fun AddFoodSheet(
                     SearchStep(
                         viewModel = viewModel,
                         meal = meal,
-                        canScan = scan != null,
                         query = query,
                         onQuery = { query = it },
                         onStep = { step = it },
@@ -216,7 +210,6 @@ internal fun AddFoodSheet(
                     QuickAddStep(
                         initialName = current.name,
                         scan = scan,
-                        startWithPhoto = current.photo,
                         onBack = { step = Step.Search },
                         onAdd = {
                             name,
@@ -237,7 +230,6 @@ internal fun AddFoodSheet(
 private fun SearchStep(
     viewModel: FoodViewModel,
     meal: Meal,
-    canScan: Boolean,
     query: String,
     onQuery: (String) -> Unit,
     onStep: (Step) -> Unit,
@@ -291,11 +283,6 @@ private fun SearchStep(
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         TextButton(onClick = { onStep(Step.NewFood(wanted)) }) { Text("New food") }
         TextButton(onClick = { onStep(Step.QuickAdd(wanted)) }) { Text("Quick add kcal") }
-        if (canScan) {
-            IconButton(onClick = { onStep(Step.QuickAdd(wanted, photo = true)) }) {
-                Icon(painterResource(Res.drawable.ic_camera), contentDescription = "Scan nutrition label")
-            }
-        }
     }
 }
 
@@ -371,7 +358,6 @@ private fun AmountStep(
 private fun QuickAddStep(
     initialName: String,
     scan: LabelScanViewModel?,
-    startWithPhoto: Boolean,
     onBack: () -> Unit,
     onAdd: (String, Double, FoodUnit, FoodValues) -> Unit,
 ) {
@@ -380,20 +366,19 @@ private fun QuickAddStep(
     var protein by rememberSaveable { mutableStateOf("") }
     var carbs by rememberSaveable { mutableStateOf("") }
     var fat by rememberSaveable { mutableStateOf("") }
-    // Set once a label was read: the fields are then per 100 of this unit.
-    var labelUnit by rememberSaveable { mutableStateOf<FoodUnit?>(null) }
+    var measure by rememberSaveable { mutableStateOf(FoodUnit.G) }
     var eaten by rememberSaveable { mutableStateOf("") }
 
     fun invalid(value: String) = value.isNotBlank() && parseValue(value) == null
 
-    val eatenAmount = if (labelUnit != null && eaten.isNotBlank()) parseValue(eaten) else null
-    val unit = labelUnit?.takeIf { eatenAmount != null } ?: FoodUnit.PORTION
+    // With an amount the values are per 100 g or ml and get multiplied; without one they are logged as typed.
+    val eatenAmount = parseValue(eaten)
+    val unit = if (eatenAmount != null) measure else FoodUnit.PORTION
     val amount = eatenAmount ?: 1.0
     val factor = eatenAmount?.let { it / 100 } ?: 1.0
     val values =
         parseValue(kcal)
-            ?.takeIf { listOf(protein, carbs, fat).none(::invalid) }
-            ?.takeIf { labelUnit == null || !invalid(eaten) }
+            ?.takeIf { listOf(protein, carbs, fat, eaten).none(::invalid) }
             ?.let { FoodValues(it, parseValue(protein), parseValue(carbs), parseValue(fat)) * factor }
     val valid =
         values != null &&
@@ -401,7 +386,18 @@ private fun QuickAddStep(
                 EntryDraft(LocalDate(2000, 1, 1), Meal.SNACK, name, amount, unit, values).validated()
             }.isSuccess
 
-    Text("Quick add", style = MaterialTheme.typography.titleLarge)
+    PhotoRow(
+        scan = scan,
+        onValues = { found ->
+            found.kcal?.let { kcal = formatValue(it) }
+            found.protein?.let { protein = formatValue(it) }
+            found.carbs?.let { carbs = formatValue(it) }
+            found.fat?.let { fat = formatValue(it) }
+            found.unit?.let { measure = it }
+        },
+    ) {
+        Text("Quick add", style = MaterialTheme.typography.titleLarge)
+    }
     OutlinedTextField(
         value = name,
         onValueChange = { name = it },
@@ -410,39 +406,35 @@ private fun QuickAddStep(
         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
         modifier = Modifier.fillMaxWidth(),
     )
-    if (scan != null) {
-        PhotoButton(
-            scan = scan,
-            autoStart = startWithPhoto,
-            onValues = { found ->
-                found.kcal?.let { kcal = formatValue(it) }
-                found.protein?.let { protein = formatValue(it) }
-                found.carbs?.let { carbs = formatValue(it) }
-                found.fat?.let { fat = formatValue(it) }
-                if (!found.empty) labelUnit = found.unit ?: FoodUnit.G
-            },
-        )
-    }
-    labelUnit?.let {
-        Text("Values are per 100 ${it.label}", style = MaterialTheme.typography.labelLarge)
-    }
     NumberField(kcal, { kcal = it }, "kcal", Modifier.fillMaxWidth(), isError = invalid(kcal))
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         NumberField(protein, { protein = it }, "Protein", Modifier.weight(1f), isError = invalid(protein))
         NumberField(carbs, { carbs = it }, "Carbs", Modifier.weight(1f), isError = invalid(carbs))
         NumberField(fat, { fat = it }, "Fat", Modifier.weight(1f), isError = invalid(fat))
     }
-    labelUnit?.let {
-        NumberField(
-            eaten,
-            { text -> eaten = text },
-            "Amount eaten in ${it.label} (optional)",
-            Modifier.fillMaxWidth(),
-            isError = invalid(eaten) || eatenAmount == 0.0,
-        )
-        if (valid && values != null && eatenAmount != null) {
-            Text("${values.kcal.roundToInt()} kcal", style = MaterialTheme.typography.headlineSmall)
+    Text("Amount (optional)", style = MaterialTheme.typography.labelLarge)
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        listOf(FoodUnit.G, FoodUnit.ML).forEach {
+            FilterChip(selected = measure == it, onClick = { measure = it }, label = { Text(it.label) })
         }
+    }
+    NumberField(
+        eaten,
+        { eaten = it },
+        "Amount in ${measure.label}",
+        Modifier.fillMaxWidth(),
+        isError = invalid(eaten) || eatenAmount == 0.0,
+    )
+    Text(
+        text =
+            "With an amount, the values above count per 100 ${measure.label}. " +
+                "Without one, they are logged as typed.",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    if (valid && values != null && eatenAmount != null) {
+        Text("${values.kcal.roundToInt()} kcal", style = MaterialTheme.typography.headlineSmall)
+        Text(macroLine(values), style = MaterialTheme.typography.bodyMedium)
     }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Button(onClick = { values?.let { onAdd(name, amount, unit, it) } }, enabled = valid) { Text("Add") }
