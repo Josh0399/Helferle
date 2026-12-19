@@ -2,6 +2,7 @@ package dev.josh.helferle
 
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.josh.helferle.core.ai.AgentModule
@@ -28,11 +29,16 @@ import dev.josh.helferle.feature.assistant.ui.StartScreen
 import dev.josh.helferle.feature.cookbook.ai.CookbookAgentTools
 import dev.josh.helferle.feature.cookbook.data.SqlDelightRecipeRepository
 import dev.josh.helferle.feature.cookbook.domain.CookbookUseCases
+import dev.josh.helferle.feature.cookbook.importer.ClaudeRecipeReader
+import dev.josh.helferle.feature.cookbook.importer.KtorPageFetcher
+import dev.josh.helferle.feature.cookbook.importer.RecipeImporter
+import dev.josh.helferle.feature.cookbook.importer.linkIn
 import dev.josh.helferle.feature.cookbook.ui.AddToListViewModel
 import dev.josh.helferle.feature.cookbook.ui.CookbookScreen
 import dev.josh.helferle.feature.cookbook.ui.CookbookViewModel
 import dev.josh.helferle.feature.cookbook.ui.RecipeEditorScreen
 import dev.josh.helferle.feature.cookbook.ui.RecipeEditorViewModel
+import dev.josh.helferle.feature.cookbook.ui.RecipeImportViewModel
 import dev.josh.helferle.feature.cookbook.ui.RecipeScreen
 import dev.josh.helferle.feature.food.ai.FoodAgentTools
 import dev.josh.helferle.feature.food.barcode.OpenFoodFactsLookup
@@ -106,6 +112,9 @@ fun App(
     receiptScanner: ReceiptScanner? = null,
     /** Keeps the app awake while the AI answers. Does nothing on iOS. */
     backgroundWork: BackgroundWork = BackgroundWork.None,
+    /** Text another app shared to this one. A link in it opens the recipe import. */
+    sharedText: String? = null,
+    onSharedTextTaken: () -> Unit = {},
 ) {
     MaterialTheme {
         val navigator = rememberNavigator()
@@ -234,6 +243,29 @@ fun App(
             receiptScanner?.let { scanner ->
                 viewModel { BarcodeScanViewModel(scanner, OpenFoodFactsLookup(), aiSettings) }
             }
+        // One editor ViewModel for the whole app: an import fills it before the editor screen opens.
+        val editorViewModel = viewModel { RecipeEditorViewModel(cookbook) }
+        val recipeImport =
+            viewModel {
+                RecipeImportViewModel(
+                    RecipeImporter(
+                        fetcher = KtorPageFetcher(now = { Clock.System.now().toEpochMilliseconds() }),
+                        reader = ClaudeRecipeReader(llm),
+                        aiAllowed = { aiSettings.enabled && aiSettings.apiKey != null && aiSettings.recipeAi },
+                        loadImages = { file -> receiptScanner?.loadForUpload(file).orEmpty() },
+                    ),
+                    receiptScanner,
+                    aiSettings,
+                )
+            }
+        LaunchedEffect(sharedText) {
+            val text = sharedText ?: return@LaunchedEffect
+            linkIn(text)?.let {
+                recipeImport.offerLink(it)
+                navigator.navigateOrBackTo(Route.Cookbook)
+            }
+            onSharedTextTaken()
+        }
         when (val route = navigator.current) {
             Route.Food -> {
                 FoodDashboardScreen(
@@ -380,6 +412,11 @@ fun App(
                     onBack = navigator::back,
                     onOpenRecipe = { navigator.navigate(Route.Recipe(it)) },
                     onNewRecipe = { navigator.navigate(Route.RecipeEditor(null)) },
+                    importViewModel = recipeImport,
+                    onImported = {
+                        editorViewModel.beginWith(it)
+                        navigator.navigate(Route.RecipeEditor(null))
+                    },
                 )
             }
 
@@ -395,7 +432,7 @@ fun App(
 
             is Route.RecipeEditor -> {
                 RecipeEditorScreen(
-                    viewModel = viewModel { RecipeEditorViewModel(cookbook) },
+                    viewModel = editorViewModel,
                     recipeId = route.recipeId,
                     onClose = navigator::back,
                 )

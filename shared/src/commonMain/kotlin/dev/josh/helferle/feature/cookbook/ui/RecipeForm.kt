@@ -70,7 +70,9 @@ data class RecipeForm(
         }
 }
 
-fun Recipe.toForm(newKey: () -> String) =
+fun Recipe.toForm(newKey: () -> String) = toDraft().toForm(newKey)
+
+fun RecipeDraft.toForm(newKey: () -> String) =
     RecipeForm(
         name = name,
         servings = servings.toString(),

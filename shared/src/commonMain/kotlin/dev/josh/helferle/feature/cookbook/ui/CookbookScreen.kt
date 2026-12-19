@@ -23,8 +23,10 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -44,6 +46,7 @@ import dev.josh.helferle.core.ui.TrashButton
 import dev.josh.helferle.core.ui.TrashEntry
 import dev.josh.helferle.core.ui.TrashSheet
 import dev.josh.helferle.feature.cookbook.domain.Recipe
+import dev.josh.helferle.feature.cookbook.domain.RecipeDraft
 import helferle.shared.generated.resources.Res
 import helferle.shared.generated.resources.ic_add
 import kotlinx.coroutines.launch
@@ -57,12 +60,19 @@ fun CookbookScreen(
     onBack: () -> Unit,
     onOpenRecipe: (String) -> Unit,
     onNewRecipe: () -> Unit,
+    importViewModel: RecipeImportViewModel,
+    /** The editor is opened with this recipe, which is not saved yet. */
+    onImported: (RecipeDraft) -> Unit,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     var query by rememberSaveable { mutableStateOf("") }
     var showTrash by rememberSaveable { mutableStateOf(false) }
+    var importing by rememberSaveable { mutableStateOf(false) }
+    // A link shared from a browser opens the import with the link filled in.
+    val sharedLink by importViewModel.sharedLink.collectAsStateWithLifecycle()
+    LaunchedEffect(sharedLink) { if (sharedLink != null) importing = true }
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
 
     val deleteWithUndo: (Recipe) -> Unit = { recipe ->
@@ -85,7 +95,10 @@ fun CookbookScreen(
             LargeTopAppBar(
                 title = { Text("Cookbook") },
                 navigationIcon = { BackButton(onBack) },
-                actions = { TrashButton(onClick = { showTrash = true }) },
+                actions = {
+                    TextButton(onClick = { importing = true }) { Text("Import") }
+                    TrashButton(onClick = { showTrash = true })
+                },
                 scrollBehavior = scrollBehavior,
             )
         },
@@ -139,6 +152,18 @@ fun CookbookScreen(
                 }
             }
         }
+    }
+
+    if (importing) {
+        RecipeImportSheet(
+            viewModel = importViewModel,
+            initialLink = sharedLink,
+            onDraft = {
+                importing = false
+                onImported(it)
+            },
+            onDismiss = { importing = false },
+        )
     }
 
     if (showTrash) {

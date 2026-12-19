@@ -35,6 +35,7 @@ Order of phases. Each phase is one small, shippable step. Sizes are not estimate
    - 9b (done, PR #30). Barcode scan and Open Food Facts lookup. ADR 0036.
    - 9c (built, device test open). BLS 4.0 (CC BY 4.0) as the offline base of generic foods in the Add sheet search. ADR 0037. Open Food Facts name search is still an idea: `docs/ideas/food-tracker.md`.
    - 9d (branch `feature/notes-quick-wins`, device test open). Calories follow from macros, AI tool to set goals, the AI answer keeps loading when the app is minimized. ADR 0038. Next, from Josh's notes of 2026-12-19: meal builder with templates, live camera (barcode and label), recipe import from link and photo.
+   - 9g (branch `feature/recipe-import`, device test open). Recipe import in the cookbook: from a link (page recipe data read on the phone, AI only as a fallback), from a photo (Claude, opt-in), and "Share to Helferle" from the browser. The result opens the editor, nothing is saved by the import. ADR 0041.
 10. **Calendar.** Moved to the end on 2026-12-13.
 
 Not scheduled: sync (file-based first, ADR 0008), encryption (postponed, ADR 0007), audit log (open question in the state doc).

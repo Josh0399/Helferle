@@ -7,6 +7,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.josh.helferle.feature.cookbook.domain.CookbookUseCases
 import dev.josh.helferle.feature.cookbook.domain.Recipe
+import dev.josh.helferle.feature.cookbook.domain.RecipeDraft
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -91,6 +92,17 @@ class RecipeEditorViewModel(
         } else {
             loading = viewModelScope.launch { start(cookbook.find(id)?.toForm(::newKey) ?: RecipeForm()) }
         }
+    }
+
+    /**
+     * Opens the form for a recipe that was read from a page or a picture (ADR 0041). It is new and not saved yet. The
+     * saved state counts as blank, so leaving the form asks before the import is thrown away.
+     */
+    fun beginWith(draft: RecipeDraft) {
+        end()
+        session = Session(null)
+        initial = RecipeForm()
+        form = draft.toForm(::newKey)
     }
 
     fun end() {

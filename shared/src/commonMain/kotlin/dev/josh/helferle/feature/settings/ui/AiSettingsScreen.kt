@@ -147,6 +147,7 @@ fun AiSettingsScreen(
             setDataAccess(false)
             setWorkoutAccess(false)
             settings.labelAi = false
+            settings.recipeAi = false
         }
     }
 
@@ -154,6 +155,7 @@ fun AiSettingsScreen(
         settings.apiKey = value
         // Sending label photos was allowed for the old key. A removed or new key asks again.
         settings.labelAi = false
+        settings.recipeAi = false
         hasKey = value != null
         keyState.clearText()
     }

@@ -43,6 +43,7 @@ private class Settings(
     override var cookbookAccess = false
     override var foodAccess = false
     override var labelAi = false
+    override var recipeAi = false
     override var barcodeLookup = false
     override var enabled = true
     override var maxActions = 5
