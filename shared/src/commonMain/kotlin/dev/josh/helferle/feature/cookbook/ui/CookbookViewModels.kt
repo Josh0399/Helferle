@@ -7,6 +7,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.josh.helferle.feature.cookbook.domain.CookbookUseCases
 import dev.josh.helferle.feature.cookbook.domain.Recipe
+import dev.josh.helferle.feature.cookbook.domain.RecipeDraft
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -61,6 +62,7 @@ fun List<Recipe>.matching(query: String): List<Recipe> {
  */
 class RecipeEditorViewModel(
     private val cookbook: CookbookUseCases,
+    private val suggester: IngredientSuggester = IngredientSuggester.None,
 ) : ViewModel() {
     private class Session(
         val recipeId: String?,
@@ -93,7 +95,59 @@ class RecipeEditorViewModel(
         }
     }
 
+    /**
+     * Opens the form for a recipe that was read from a page or a picture (ADR 0041). It is new and not saved yet. The
+     * saved state counts as blank, so leaving the form asks before the import is thrown away.
+     */
+    fun beginWith(draft: RecipeDraft) {
+        end()
+        session = Session(null)
+        initial = RecipeForm()
+        form = draft.toForm(::newKey)
+    }
+
+    /** Known foods for the ingredient row that is being typed in: the row's key and its suggestions. */
+    var suggestions by mutableStateOf<Pair<String, List<IngredientSuggestion>>?>(null)
+        private set
+    private var suggesting: Job? = null
+
+    /** Called when the name of a row is typed: looks for known foods, a newer call replaces an older one. */
+    fun typed(
+        key: String,
+        text: String,
+    ) {
+        suggesting?.cancel()
+        if (text.isBlank()) {
+            suggestions = null
+            return
+        }
+        suggesting =
+            viewModelScope.launch {
+                val found = suggester.suggest(text).filterNot { it.name.equals(text.trim(), ignoreCase = true) }
+                suggestions = if (found.isEmpty()) null else key to found
+            }
+    }
+
+    fun clearSuggestions() {
+        suggesting?.cancel()
+        suggestions = null
+    }
+
+    /** Puts the name of a suggested food into the row. The amount and unit stay as the user typed them. */
+    fun pick(
+        key: String,
+        suggestion: IngredientSuggestion,
+    ) {
+        clearSuggestions()
+        edit { form ->
+            form.copy(
+                ingredients = form.ingredients.map { if (it.key == key) it.copy(name = suggestion.name) else it },
+            )
+        }
+    }
+
     fun end() {
+        clearSuggestions()
         loading?.cancel()
         session = null
         form = null

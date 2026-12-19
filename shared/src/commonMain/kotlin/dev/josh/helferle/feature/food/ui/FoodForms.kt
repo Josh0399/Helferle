@@ -21,6 +21,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -37,6 +38,8 @@ import dev.josh.helferle.feature.food.domain.validated
 /** The fields of a food, for a new one and for editing. [onSave] only gets a valid draft. */
 @Composable
 internal fun FoodForm(
+    /** Shown at the top, with the barcode button on its right. */
+    title: String,
     initial: FoodDraft?,
     initialName: String,
     saveLabel: String,
@@ -161,7 +164,23 @@ internal fun FoodForm(
             }.getOrNull()
         }
 
+    val labelScan =
+        rememberLabelScan(scan) { found ->
+            // All or nothing: what this scan missed must not keep the value of the last product.
+            if (!found.empty) {
+                kcal = text(found.kcal)
+                protein = text(found.protein)
+                carbs = text(found.carbs)
+                fat = text(found.fat)
+            }
+            found.unit?.let { unit = it }
+        }
+
     Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+            barcodeButton?.let { BarcodeIconButton(it) }
+        }
         OutlinedTextField(
             value = name,
             onValueChange = { name = it },
@@ -177,24 +196,9 @@ internal fun FoodForm(
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
         )
-        PhotoRow(
-            scan = scan,
-            onValues = { found ->
-                // All or nothing: what this scan missed must not keep the value of the last product.
-                if (!found.empty) {
-                    kcal = text(found.kcal)
-                    protein = text(found.protein)
-                    carbs = text(found.carbs)
-                    fat = text(found.fat)
-                }
-                found.unit?.let { unit = it }
-            },
-            trailing = { barcodeButton?.let { BarcodeIconButton(it) } },
-        ) {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(FoodUnit.G, FoodUnit.ML).forEach {
-                    FilterChip(selected = unit == it, onClick = { unit = it }, label = { Text("Per 100 ${it.label}") })
-                }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(FoodUnit.G, FoodUnit.ML).forEach {
+                FilterChip(selected = unit == it, onClick = { unit = it }, label = { Text("Per 100 ${it.label}") })
             }
         }
         if (lookingUp != null) Text("Looking up the product…", style = MaterialTheme.typography.bodySmall)
@@ -216,12 +220,18 @@ internal fun FoodForm(
                     },
             )
         }
-        NumberField(kcal, { kcal = it }, "kcal", Modifier.fillMaxWidth(), isError = invalid(kcal))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            NumberField(protein, { protein = it }, "Protein", Modifier.weight(1f), isError = invalid(protein))
-            NumberField(carbs, { carbs = it }, "Carbs", Modifier.weight(1f), isError = invalid(carbs))
-            NumberField(fat, { fat = it }, "Fat", Modifier.weight(1f), isError = invalid(fat))
-        }
+        NutritionFields(
+            kcal = kcal,
+            protein = protein,
+            carbs = carbs,
+            fat = fat,
+            onKcal = { kcal = it },
+            onProtein = { protein = it },
+            onCarbs = { carbs = it },
+            onFat = { fat = it },
+            invalid = ::invalid,
+            scan = labelScan,
+        )
         Text("Portion (optional)", style = MaterialTheme.typography.labelLarge)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(

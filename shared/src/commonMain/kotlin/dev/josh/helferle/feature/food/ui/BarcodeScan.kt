@@ -116,6 +116,12 @@ internal fun rememberBarcodeButton(
     val state by scan.state.collectAsStateWithLifecycle()
     val latest by rememberUpdatedState(onCode)
     val openCamera = scan.scanner.rememberCamera { file -> if (file != null) scan.start(owner, file) }
+    // The live camera hands over the number at once, with no photo; the photo path above is for where there is none.
+    val openLive =
+        scan.scanner.rememberLiveBarcode { code ->
+            message = null
+            latest(code)
+        }
 
     val mine = state?.takeIf { it.owner == owner }
     LaunchedEffect(mine) {
@@ -131,7 +137,7 @@ internal fun rememberBarcodeButton(
     }
     return BarcodeButton(busy = mine != null && !mine.finished, message = message) {
         message = null
-        openCamera()
+        (openLive ?: openCamera)()
     }
 }
 

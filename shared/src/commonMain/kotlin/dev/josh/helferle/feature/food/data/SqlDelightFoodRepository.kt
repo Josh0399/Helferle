@@ -4,6 +4,7 @@ import app.cash.sqldelight.coroutines.asFlow
 import app.cash.sqldelight.coroutines.mapToList
 import app.cash.sqldelight.coroutines.mapToOneOrNull
 import dev.josh.helferle.core.database.HelferleDatabase
+import dev.josh.helferle.core.model.RandomIdGenerator
 import dev.josh.helferle.feature.food.domain.EntryDraft
 import dev.josh.helferle.feature.food.domain.Food
 import dev.josh.helferle.feature.food.domain.FoodDraft
@@ -14,11 +15,14 @@ import dev.josh.helferle.feature.food.domain.FoodUnit
 import dev.josh.helferle.feature.food.domain.FoodValues
 import dev.josh.helferle.feature.food.domain.Goals
 import dev.josh.helferle.feature.food.domain.Meal
+import dev.josh.helferle.feature.food.domain.MealTemplate
 import dev.josh.helferle.feature.food.domain.SourceType
+import dev.josh.helferle.feature.food.domain.TemplateItem
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import kotlinx.datetime.LocalDate
@@ -28,6 +32,7 @@ class SqlDelightFoodRepository(
     private val dispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) : FoodRepository {
     private val queries = database.foodQueries
+    private val templates = database.mealTemplateQueries
 
     override fun observeFoods(): Flow<List<Food>> = queries.selectActiveFoods(::mapFood).asFlow().mapToList(dispatcher)
 
@@ -183,7 +188,85 @@ class SqlDelightFoodRepository(
         )
     }
 
+    override fun observeTemplates(): Flow<List<MealTemplate>> =
+        combine(
+            templates.selectActiveTemplates().asFlow().mapToList(dispatcher),
+            templates.selectItemsOfActiveTemplates(::mapTemplateItem).asFlow().mapToList(dispatcher),
+        ) { rows, items ->
+            val byTemplate = items.groupBy({ it.first }, { it.second })
+            rows.map { MealTemplate(it.id, it.name, byTemplate[it.id].orEmpty()) }
+        }
+
+    override suspend fun insertTemplate(
+        template: MealTemplate,
+        now: Long,
+    ) = withContext(dispatcher) {
+        templates.transaction {
+            templates.insertTemplate(template.id, template.name, now, now)
+            template.items.forEachIndexed { index, item ->
+                templates.insertTemplateItem(
+                    id = RandomIdGenerator.newId(),
+                    template_id = template.id,
+                    sort_key = index.toLong(),
+                    source_type = item.source?.type?.code,
+                    source_id = item.source?.id,
+                    name = item.name,
+                    amount = item.amount,
+                    unit = item.unit.code,
+                    kcal = item.values.kcal,
+                    protein = item.values.protein,
+                    carbs = item.values.carbs,
+                    fat = item.values.fat,
+                    estimated = if (item.estimated) 1L else 0L,
+                    created_at = now,
+                    updated_at = now,
+                )
+            }
+        }
+    }
+
+    override suspend fun softDeleteTemplate(
+        id: String,
+        now: Long,
+    ) = withContext(dispatcher) { templates.softDeleteTemplate(now = now, id = id).let { } }
+
+    override suspend fun restoreTemplate(
+        id: String,
+        now: Long,
+    ) = withContext(dispatcher) { templates.restoreTemplate(now = now, id = id).let { } }
+
     private suspend fun write(block: () -> Unit) = withContext(dispatcher) { queries.transaction { block() } }
+}
+
+@Suppress("LongParameterList")
+private fun mapTemplateItem(
+    id: String,
+    templateId: String,
+    sortKey: Long,
+    sourceType: String?,
+    sourceId: String?,
+    name: String,
+    amount: Double,
+    unit: String,
+    kcal: Double,
+    protein: Double?,
+    carbs: Double?,
+    fat: Double?,
+    estimated: Long,
+    createdAt: Long,
+    updatedAt: Long,
+    deletedAt: Long?,
+): Pair<String, TemplateItem> {
+    val type = SourceType.fromCode(sourceType)
+    return templateId to
+        TemplateItem(
+            name = name,
+            amount = amount,
+            unit = FoodUnit.fromCode(unit),
+            values = FoodValues(kcal, protein, carbs, fat),
+            source = if (type != null && sourceId != null) FoodSource(type, sourceId) else null,
+            estimated = estimated != 0L,
+        )
 }
 
 private fun mapFood(

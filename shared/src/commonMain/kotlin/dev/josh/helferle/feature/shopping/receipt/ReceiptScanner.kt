@@ -1,6 +1,7 @@
 package dev.josh.helferle.feature.shopping.receipt
 
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 
 /** A piece of recognised text and where it sits in the image (pixels, top left is 0,0). */
@@ -20,6 +21,30 @@ interface ReceiptScanner {
     /** Returns a function that opens the system camera. [onTaken] gets the photo, or null if none was taken. */
     @Composable
     fun rememberCamera(onTaken: (String?) -> Unit): () -> Unit
+
+    /**
+     * Returns a function that opens a live camera over the screen and calls [onCode] with the first barcode it sees,
+     * with no photo button (ADR 0040). Null where there is no live camera: use [rememberCamera] and [readBarcode].
+     * If the user refuses the camera permission, the implementation falls back to the system camera itself.
+     */
+    @Composable
+    fun rememberLiveBarcode(onCode: (String) -> Unit): (() -> Unit)? = null
+
+    /** True where [LabelCameraWindow] shows a camera (ADR 0042). Otherwise use [rememberCamera]. */
+    val hasInlineLabelCamera: Boolean get() = false
+
+    /**
+     * A camera window inside the screen with a shutter button below it, for a photo of a nutrition label. [onPhoto]
+     * gets the photo like [rememberCamera] does, so it goes through the same reading and [release]. [onClose] is the
+     * window's own close button; [onDenied] is called when the camera permission is refused.
+     */
+    @Composable
+    fun LabelCameraWindow(
+        modifier: Modifier,
+        onPhoto: (String) -> Unit,
+        onClose: () -> Unit,
+        onDenied: () -> Unit,
+    ) {}
 
     /** Reads the picked image or taken photo and returns its text as rows, top to bottom (see [joinRows]). */
     suspend fun readRows(file: String): List<String>

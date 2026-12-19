@@ -1,7 +1,9 @@
 package dev.josh.helferle.feature.shopping.receipt
 
+import android.Manifest
 import android.content.ActivityNotFoundException
 import android.content.Context
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
@@ -11,12 +13,17 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import com.google.mlkit.vision.barcode.BarcodeScannerOptions
 import com.google.mlkit.vision.barcode.BarcodeScanning
@@ -25,6 +32,7 @@ import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
@@ -85,6 +93,107 @@ class AndroidReceiptScanner(
             }
         }
     }
+
+    @Composable
+    override fun rememberLiveBarcode(onCode: (String) -> Unit): () -> Unit {
+        val scope = rememberCoroutineScope()
+        // Without the permission the system camera takes a photo and the same model reads it.
+        val systemCamera =
+            rememberCamera { file ->
+                if (file != null) {
+                    scope.launch {
+                        try {
+                            val code = readBarcode(file)
+                            if (code != null) onCode(code) else toast("No barcode found")
+                        } finally {
+                            release(listOf(file))
+                        }
+                    }
+                }
+            }
+        return rememberLive(onBarcode = onCode, fallback = systemCamera)
+    }
+
+    override val hasInlineLabelCamera: Boolean get() = true
+
+    /**
+     * The camera window of the label scan (ADR 0042). The permission is asked once when the window opens; if it is
+     * refused, [onDenied] is called, so the caller can open the camera app instead.
+     */
+    @Composable
+    override fun LabelCameraWindow(
+        modifier: Modifier,
+        onPhoto: (String) -> Unit,
+        onClose: () -> Unit,
+        onDenied: () -> Unit,
+    ) {
+        var granted by remember {
+            mutableStateOf(
+                ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
+                    PackageManager.PERMISSION_GRANTED,
+            )
+        }
+        val permission =
+            rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+                if (ok) {
+                    granted = true
+                } else {
+                    toast("No camera permission, so the camera app opens instead")
+                    onDenied()
+                }
+            }
+        LaunchedEffect(Unit) { if (!granted) permission.launch(Manifest.permission.CAMERA) }
+        if (granted) {
+            InlineLabelCamera(
+                modifier = modifier,
+                newPhotoFile = {
+                    val file = photoFile("receipt-${System.currentTimeMillis()}.jpg")
+                    file.parentFile?.mkdirs()
+                    // Like the system camera path: photos left behind by a killed process are swept up.
+                    file.parentFile?.listFiles()?.forEach { it.delete() }
+                    file
+                },
+                onPhoto = { onPhoto(uriFor(it).toString()) },
+                onClose = onClose,
+            )
+        }
+    }
+
+    /** Opens the full screen barcode camera, after asking for the camera permission once. */
+    @Composable
+    private fun rememberLive(
+        onBarcode: (String) -> Unit,
+        fallback: () -> Unit,
+    ): () -> Unit {
+        // Saveable: the camera stays open if the activity is recreated, for example by turning the phone.
+        var showing by rememberSaveable { mutableStateOf(false) }
+        val permission =
+            rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+                if (granted) {
+                    showing = true
+                } else {
+                    toast("No camera permission, so the camera app opens instead")
+                    fallback()
+                }
+            }
+        if (showing) {
+            LiveBarcodeCamera(
+                onBarcode = {
+                    showing = false
+                    onBarcode(it)
+                },
+                onClose = { showing = false },
+            )
+        }
+        return {
+            val granted =
+                ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
+                    PackageManager.PERMISSION_GRANTED
+            if (granted) showing = true else permission.launch(Manifest.permission.CAMERA)
+        }
+    }
+
+    private fun toast(text: String) = Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
 
     private fun photoFile(name: String): File = File(File(context.cacheDir, PHOTO_DIR), name)
 

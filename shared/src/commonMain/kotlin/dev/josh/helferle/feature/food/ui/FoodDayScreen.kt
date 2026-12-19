@@ -1,6 +1,7 @@
 package dev.josh.helferle.feature.food.ui
 
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -11,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -25,6 +27,7 @@ import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -45,6 +48,7 @@ import dev.josh.helferle.core.ui.BackButton
 import dev.josh.helferle.core.ui.SwipeToTrashBox
 import dev.josh.helferle.feature.food.domain.FoodEntry
 import dev.josh.helferle.feature.food.domain.Meal
+import dev.josh.helferle.feature.food.domain.toTemplateItem
 import dev.josh.helferle.feature.food.domain.total
 import dev.josh.helferle.feature.food.domain.validated
 import helferle.shared.generated.resources.Res
@@ -95,6 +99,14 @@ fun FoodDayScreen(
     var addingTo by rememberSaveable { mutableStateOf<String?>(null) }
     var editingId by rememberSaveable { mutableStateOf<String?>(null) }
     var pickingDate by rememberSaveable { mutableStateOf(false) }
+    // A long press selects entries; while some are selected a tap toggles instead of editing.
+    var selectedIds by rememberSaveable { mutableStateOf(emptyList<String>()) }
+    var namingTemplate by rememberSaveable { mutableStateOf(false) }
+    val selected = entries.filter { it.id in selectedIds }
+
+    fun toggle(id: String) {
+        selectedIds = if (id in selectedIds) selectedIds - id else selectedIds + id
+    }
 
     fun withUndo(
         message: String,
@@ -117,6 +129,24 @@ fun FoodDayScreen(
             )
         },
         snackbarHost = { SnackbarHost(snackbarHostState) },
+        bottomBar = {
+            if (selected.isNotEmpty()) {
+                SelectionBar(
+                    selected = selected,
+                    onSaveTemplate = { namingTemplate = true },
+                    onDelete = {
+                        // Soft delete with undo, like the swipe (no confirmation needed, ADR 0006).
+                        val ids = selected.map { it.id }
+                        viewModel.deleteEntries(ids)
+                        selectedIds = emptyList()
+                        withUndo(if (ids.size == 1) "1 entry deleted" else "${ids.size} entries deleted") {
+                            ids.forEach(viewModel::restoreEntry)
+                        }
+                    },
+                    onClear = { selectedIds = emptyList() },
+                )
+            }
+        },
     ) { innerPadding ->
         LazyColumn(
             modifier = Modifier.fillMaxSize().padding(innerPadding),
@@ -168,7 +198,12 @@ fun FoodDayScreen(
                         },
                         modifier = Modifier.animateItem(),
                     ) {
-                        EntryRow(entry, onClick = { editingId = entry.id })
+                        EntryRow(
+                            entry = entry,
+                            selected = entry.id in selectedIds,
+                            onClick = { if (selected.isEmpty()) editingId = entry.id else toggle(entry.id) },
+                            onLongClick = { toggle(entry.id) },
+                        )
                     }
                 }
             }
@@ -187,6 +222,22 @@ fun FoodDayScreen(
                 editingId = null
             },
             onDismiss = { editingId = null },
+        )
+    }
+
+    if (namingTemplate) {
+        TemplateNameDialog(
+            onSave = { name ->
+                namingTemplate = false
+                viewModel.saveTemplate(name, selected.map { it.draft.toTemplateItem() }) {
+                    selectedIds = emptyList()
+                    scope.launch {
+                        snackbarHostState.currentSnackbarData?.dismiss()
+                        snackbarHostState.showSnackbar("Saved as meal \"$name\"")
+                    }
+                }
+            },
+            onDismiss = { namingTemplate = false },
         )
     }
 
@@ -234,14 +285,45 @@ private fun MealHeader(
     }
 }
 
+/** The total of the selected entries, live, and what can be done with them. */
+@Composable
+private fun SelectionBar(
+    selected: List<FoodEntry>,
+    onSaveTemplate: () -> Unit,
+    onDelete: () -> Unit,
+    onClear: () -> Unit,
+) {
+    Surface(tonalElevation = 3.dp, modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+            Text(
+                if (selected.size == 1) "1 selected" else "${selected.size} selected",
+                style = MaterialTheme.typography.labelLarge,
+            )
+            TotalText(selected.total())
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = onSaveTemplate) { Text("Save as meal") }
+                TextButton(onClick = onDelete) { Text("Delete") }
+                TextButton(onClick = onClear) { Text("Clear") }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun EntryRow(
     entry: FoodEntry,
+    selected: Boolean,
     onClick: () -> Unit,
+    onLongClick: () -> Unit,
 ) {
     ListItem(
-        modifier = Modifier.clickable(onClick = onClick),
-        colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surface),
+        modifier = Modifier.combinedClickable(onClick = onClick, onLongClick = onLongClick),
+        colors =
+            ListItemDefaults.colors(
+                containerColor =
+                    if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface,
+            ),
         supportingContent = {
             val macros = macroLine(entry.draft.values)
             val amount = formatAmount(entry.draft.amount, entry.draft.unit)

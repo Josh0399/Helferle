@@ -38,6 +38,12 @@ interface AiSettings {
     var labelAi: Boolean
 
     /**
+     * Sends the text of a web page or the pictures of a recipe to the AI to read it, when the user imports a recipe
+     * (ADR 0041). Off by default.
+     */
+    var recipeAi: Boolean
+
+    /**
      * Looks up scanned barcodes in Open Food Facts. This is not about the AI, but like it, it sends something off
      * the device (the barcode number), so it lives with the other switches of that kind. Off by default (ADR 0036).
      */

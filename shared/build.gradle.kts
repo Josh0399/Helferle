@@ -60,6 +60,12 @@ kotlin {
             implementation(libs.androidx.activity.compose) // file picker for the workout import
             implementation(libs.mlkit.text.recognition) // reads receipt screenshots on the device (ADR 0025)
             implementation(libs.mlkit.barcode.scanning) // reads barcodes on the device, bundled model (ADR 0036)
+            // The live camera for barcodes and labels (ADR 0040). No camera-mlkit-vision: the analyzer is written
+            // by hand against the bundled barcode model, so no other ML Kit artifact comes along.
+            implementation(libs.camerax.core)
+            implementation(libs.camerax.camera2)
+            implementation(libs.camerax.lifecycle)
+            implementation(libs.camerax.view)
             implementation(libs.sqldelight.android.driver)
             implementation(libs.ktor.client.okhttp)
         }
