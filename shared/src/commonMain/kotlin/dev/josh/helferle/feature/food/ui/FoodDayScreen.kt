@@ -134,6 +134,15 @@ fun FoodDayScreen(
                 SelectionBar(
                     selected = selected,
                     onSaveTemplate = { namingTemplate = true },
+                    onDelete = {
+                        // Soft delete with undo, like the swipe (no confirmation needed, ADR 0006).
+                        val ids = selected.map { it.id }
+                        viewModel.deleteEntries(ids)
+                        selectedIds = emptyList()
+                        withUndo(if (ids.size == 1) "1 entry deleted" else "${ids.size} entries deleted") {
+                            ids.forEach(viewModel::restoreEntry)
+                        }
+                    },
                     onClear = { selectedIds = emptyList() },
                 )
             }
@@ -281,6 +290,7 @@ private fun MealHeader(
 private fun SelectionBar(
     selected: List<FoodEntry>,
     onSaveTemplate: () -> Unit,
+    onDelete: () -> Unit,
     onClear: () -> Unit,
 ) {
     Surface(tonalElevation = 3.dp, modifier = Modifier.fillMaxWidth()) {
@@ -292,6 +302,7 @@ private fun SelectionBar(
             TotalText(selected.total())
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = onSaveTemplate) { Text("Save as meal") }
+                TextButton(onClick = onDelete) { Text("Delete") }
                 TextButton(onClick = onClear) { Text("Clear") }
             }
         }
