@@ -20,13 +20,14 @@ class MainActivity : ComponentActivity() {
     private val backupSettings by lazy { AndroidBackupSettings(applicationContext) }
     private val striveFiles by lazy { AndroidStriveFiles(applicationContext) }
     private val receiptScanner by lazy { AndroidReceiptScanner(applicationContext) }
+    private val backgroundWork by lazy { AndroidBackgroundWork(applicationContext) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
 
         setContent {
-            App(database, aiSettings, todoPreferences, backupSettings, striveFiles, receiptScanner)
+            App(database, aiSettings, todoPreferences, backupSettings, striveFiles, receiptScanner, backgroundWork)
         }
     }
 }

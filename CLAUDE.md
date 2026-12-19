@@ -43,6 +43,13 @@ The repo is private and the app is a learning project that may be released later
 - Build and test locally: `.\gradlew spotlessCheck`, `.\gradlew :shared:testAndroidHostTest`, `.\gradlew :androidApp:assembleDebug`.
 - Never put secrets (API keys, tokens) in the repository.
 
+## Scripts and repeated work
+
+- If the same step is done a second time, or a script would be reused, write a script instead of repeating it by hand.
+- Scripts that belong to the project go into `tools/` and are committed (example: `tools/bls-to-csv.ps1`).
+- Personal helpers that only Josh needs become a skill (`SKILL.md` plus the script). Write them to
+  `D:\Josh\dev\temp\<skill-name>\` and hand them over in the reply; Josh moves them into his skill folder himself.
+
 ## Session end
 
 At the end of a longer work session, offer a short update for the "Current status" section of `docs/helferle-project-state.md`.

@@ -6,6 +6,7 @@ import androidx.compose.runtime.remember
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.josh.helferle.core.ai.AgentModule
 import dev.josh.helferle.core.ai.AgentToolbox
+import dev.josh.helferle.core.background.BackgroundWork
 import dev.josh.helferle.core.backup.BackupSettings
 import dev.josh.helferle.core.database.HelferleDatabase
 import dev.josh.helferle.core.model.RandomIdGenerator
@@ -103,6 +104,8 @@ fun App(
     striveFiles: StriveFiles? = null,
     /** Null where receipts cannot be read on the device yet (iOS). */
     receiptScanner: ReceiptScanner? = null,
+    /** Keeps the app awake while the AI answers. Does nothing on iOS. */
+    backgroundWork: BackgroundWork = BackgroundWork.None,
 ) {
     MaterialTheme {
         val navigator = rememberNavigator()
@@ -205,6 +208,7 @@ fun App(
                     settings = aiSettings,
                     chats = chats,
                     actions = ActionUseCases(SqlDelightChatRepository(database), toolbox, SystemTimeProvider),
+                    background = backgroundWork,
                 )
             }
         val foodViewModel =

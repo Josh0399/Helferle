@@ -17,6 +17,7 @@ import dev.josh.helferle.feature.food.data.SqlDelightFoodRepository
 import dev.josh.helferle.feature.food.domain.FoodDraft
 import dev.josh.helferle.feature.food.domain.FoodUseCases
 import dev.josh.helferle.feature.food.domain.FoodValues
+import dev.josh.helferle.feature.food.domain.Goals
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.LocalDate
@@ -257,5 +258,52 @@ class FoodAgentToolsTest {
             toolbox.handler(action.type).apply(action.payload)
 
             assertIs<ToolOutcome.Error>(call("food_save", input))
+        }
+
+    @Test
+    fun goalsAreSetPartlyAndUndone() =
+        runTest {
+            food.saveGoals(Goals(kcal = 2500, protein = 160))
+
+            val action = action("food_set_goals", buildJsonObject { put("protein", 180) })
+            assertEquals("Set goals: 2500 kcal, protein 180 g", action.summary)
+            assertEquals(Goals(kcal = 2500, protein = 160), food.observeGoals().first())
+
+            val handler = toolbox.handler(action.type)
+            val undoData = handler.apply(action.payload)
+            assertEquals(Goals(kcal = 2500, protein = 180), food.observeGoals().first())
+
+            handler.undo(action.payload, undoData)
+            assertEquals(Goals(kcal = 2500, protein = 160), food.observeGoals().first())
+        }
+
+    @Test
+    fun kcalFollowsOnceAllThreeMacrosAreSet() =
+        runTest {
+            val action =
+                action(
+                    "food_set_goals",
+                    buildJsonObject {
+                        put("protein", 150)
+                        put("carbs", 200)
+                        put("fat", 70)
+                    },
+                )
+            assertEquals("Set goals: 2030 kcal, protein 150 g, carbs 200 g, fat 70 g", action.summary)
+
+            toolbox.handler(action.type).apply(action.payload)
+            assertEquals(Goals(2030, 150, 200, 70), food.observeGoals().first())
+
+            // kcal alone would contradict the macros: the AI is told what to change instead.
+            assertFailsWith<IllegalArgumentException> { call("food_set_goals", buildJsonObject { put("kcal", 2500) }) }
+        }
+
+    @Test
+    fun goalsThatChangeNothingOrAreNotNumbersGetNoCard() =
+        runTest {
+            food.saveGoals(Goals(kcal = 2500))
+
+            assertIs<ToolOutcome.Error>(call("food_set_goals", buildJsonObject { put("kcal", 2500) }))
+            assertFailsWith<IllegalArgumentException> { call("food_set_goals", buildJsonObject { put("kcal", -5) }) }
         }
 }

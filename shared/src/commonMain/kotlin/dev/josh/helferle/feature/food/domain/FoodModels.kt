@@ -157,7 +157,27 @@ fun EntryDraft.validated(): EntryDraft {
     return copy(name = cleanTitle)
 }
 
+/** Energy per gram, as on every label: protein and carbs 4 kcal, fat 9 kcal. */
+const val KCAL_PER_G_PROTEIN_OR_CARBS = 4
+const val KCAL_PER_G_FAT = 9
+
+fun macroKcal(
+    protein: Int,
+    carbs: Int,
+    fat: Int,
+): Int = protein * KCAL_PER_G_PROTEIN_OR_CARBS + carbs * KCAL_PER_G_PROTEIN_OR_CARBS + fat * KCAL_PER_G_FAT
+
+/**
+ * The calories that the three macro goals add up to, or null if one of them is missing. With a missing macro
+ * the sum would be too low to be a daily goal, so then the calories stay what the user typed.
+ */
+fun Goals.kcalFromMacros(): Int? =
+    if (protein != null && carbs != null && fat != null) macroKcal(protein, carbs, fat) else null
+
+/** Checks the goals. With all three macros set, the calories follow from them (ADR 0038). */
 fun Goals.validated(): Goals {
     require(listOfNotNull(kcal, protein, carbs, fat).all { it > 0 }) { "A goal must be more than 0" }
-    return this
+    val derived = kcalFromMacros()
+    require(derived == null || derived <= MAX_KCAL) { "These values are too large" }
+    return if (derived == null) this else copy(kcal = derived)
 }

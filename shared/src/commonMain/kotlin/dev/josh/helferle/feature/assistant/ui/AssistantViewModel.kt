@@ -5,6 +5,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import dev.josh.helferle.core.background.BackgroundWork
+import dev.josh.helferle.core.background.during
 import dev.josh.helferle.core.model.IdGenerator
 import dev.josh.helferle.core.model.RandomIdGenerator
 import dev.josh.helferle.feature.assistant.domain.ActionCard
@@ -39,6 +41,8 @@ class AssistantViewModel(
     private val chats: ChatUseCases,
     private val actions: ActionUseCases,
     private val ids: IdGenerator = RandomIdGenerator,
+    /** Keeps the app awake while an answer loads, so leaving the app does not cut the connection (ADR 0038). */
+    private val background: BackgroundWork = BackgroundWork.None,
 ) : ViewModel() {
     /** The chat on screen as it is stored. A null id means nothing is saved yet. */
     private class Conversation(
@@ -67,7 +71,7 @@ class AssistantViewModel(
         _state.update { it.copy(waiting = true) }
         val history = _state.value.messages
         viewModelScope.launch {
-            val turn = agent.run(history)
+            val turn = background.during { agent.run(history) }
             turn.cards.forEach { add(it.summary, fromUser = false, origin = MessageOrigin.ACTION, card = it) }
             turn.text?.let { add(it, fromUser = false, origin = MessageOrigin.AI) }
             turn.failure?.let { add(failureText(it), fromUser = false, origin = MessageOrigin.ERROR) }

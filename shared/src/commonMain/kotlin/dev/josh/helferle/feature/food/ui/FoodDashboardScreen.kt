@@ -16,6 +16,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -44,6 +45,7 @@ import dev.josh.helferle.feature.food.domain.Goals
 import dev.josh.helferle.feature.food.domain.average
 import dev.josh.helferle.feature.food.domain.daysEndingAt
 import dev.josh.helferle.feature.food.domain.firstOfMonth
+import dev.josh.helferle.feature.food.domain.kcalFromMacros
 import dev.josh.helferle.feature.food.domain.topFoods
 import dev.josh.helferle.feature.food.domain.total
 import dev.josh.helferle.feature.food.domain.totalsByDay
@@ -350,13 +352,29 @@ private fun GoalsDialog(
     fun invalid(value: String) = value.isNotBlank() && (value.trim().toIntOrNull() ?: 0) <= 0
     val valid = listOf(kcal, protein, carbs, fat).none(::invalid)
 
+    // With all three macros the calories are their sum and cannot be typed (4 / 4 / 9 kcal per gram).
+    val macroGoals = Goals(null, protein.trim().toIntOrNull(), carbs.trim().toIntOrNull(), fat.trim().toIntOrNull())
+    val derivedKcal = if (valid) macroGoals.kcalFromMacros() else null
+
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Daily goals") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Leave a field empty for no goal.", style = MaterialTheme.typography.bodySmall)
-                NumberField(kcal, { kcal = it }, "Calories (kcal)", isError = invalid(kcal))
+                if (derivedKcal != null) {
+                    OutlinedTextField(
+                        value = derivedKcal.toString(),
+                        onValueChange = {},
+                        readOnly = true,
+                        label = { Text("Calories (kcal)") },
+                        supportingText = { Text("From the macros: 4 / 4 / 9 kcal per g") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                } else {
+                    NumberField(kcal, { kcal = it }, "Calories (kcal)", isError = invalid(kcal))
+                }
                 NumberField(protein, { protein = it }, "Protein (g)", isError = invalid(protein))
                 NumberField(carbs, { carbs = it }, "Carbs (g)", isError = invalid(carbs))
                 NumberField(fat, { fat = it }, "Fat (g)", isError = invalid(fat))
@@ -367,7 +385,7 @@ private fun GoalsDialog(
                 onClick = {
                     onSave(
                         Goals(
-                            kcal.trim().toIntOrNull(),
+                            derivedKcal ?: kcal.trim().toIntOrNull(),
                             protein.trim().toIntOrNull(),
                             carbs.trim().toIntOrNull(),
                             fat.trim().toIntOrNull(),
