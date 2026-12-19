@@ -76,6 +76,25 @@ interface FoodRepository {
         goals: Goals,
         now: Long,
     )
+
+    /** Templates that are not deleted, by name, each with its items in order. */
+    fun observeTemplates(): Flow<List<MealTemplate>>
+
+    /** The template and all its items, or nothing. */
+    suspend fun insertTemplate(
+        template: MealTemplate,
+        now: Long,
+    )
+
+    suspend fun softDeleteTemplate(
+        id: String,
+        now: Long,
+    )
+
+    suspend fun restoreTemplate(
+        id: String,
+        now: Long,
+    )
 }
 
 /** Everything that can be done with the food tracker. The UI and the AI call these (ADR 0005). */
@@ -162,4 +181,21 @@ class FoodUseCases(
     fun observeGoals(): Flow<Goals> = repository.observeGoals()
 
     suspend fun saveGoals(goals: Goals) = repository.saveGoals(goals.validated(), time.nowMillis())
+
+    fun observeTemplates(): Flow<List<MealTemplate>> = repository.observeTemplates()
+
+    /** Saves a group of products as one meal template. Returns its id. */
+    suspend fun saveTemplate(
+        name: String,
+        items: List<TemplateItem>,
+    ): String {
+        val (cleanTitle, checked) = validatedTemplate(name, items)
+        val template = MealTemplate(ids.newId(), cleanTitle, checked)
+        repository.insertTemplate(template, time.nowMillis())
+        return template.id
+    }
+
+    suspend fun deleteTemplate(id: String) = repository.softDeleteTemplate(id, time.nowMillis())
+
+    suspend fun restoreTemplate(id: String) = repository.restoreTemplate(id, time.nowMillis())
 }

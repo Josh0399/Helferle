@@ -1,0 +1,29 @@
+-- v17 -> v18: meal templates, saved groups of products for the food tracker (ADR 0039).
+CREATE TABLE meal_template (
+    id TEXT NOT NULL PRIMARY KEY,
+    name TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    deleted_at INTEGER
+);
+
+CREATE TABLE meal_template_item (
+    id TEXT NOT NULL PRIMARY KEY,
+    template_id TEXT NOT NULL REFERENCES meal_template(id),
+    sort_key INTEGER NOT NULL,
+    source_type TEXT,
+    source_id TEXT,
+    name TEXT NOT NULL,
+    amount REAL NOT NULL,
+    unit TEXT NOT NULL,
+    kcal REAL NOT NULL,
+    protein REAL,
+    carbs REAL,
+    fat REAL,
+    estimated INTEGER NOT NULL DEFAULT 0,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    deleted_at INTEGER
+);
+
+CREATE INDEX meal_template_item_template ON meal_template_item(template_id);

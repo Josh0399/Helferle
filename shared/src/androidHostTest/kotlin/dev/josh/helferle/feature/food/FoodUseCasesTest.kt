@@ -17,6 +17,8 @@ import dev.josh.helferle.feature.food.domain.SourceType
 import dev.josh.helferle.feature.food.domain.TopFood
 import dev.josh.helferle.feature.food.domain.average
 import dev.josh.helferle.feature.food.domain.monthCells
+import dev.josh.helferle.feature.food.domain.templateTotal
+import dev.josh.helferle.feature.food.domain.toTemplateItem
 import dev.josh.helferle.feature.food.domain.topFoods
 import dev.josh.helferle.feature.food.domain.total
 import dev.josh.helferle.feature.food.domain.totalsByDay
@@ -209,4 +211,67 @@ class FoodUseCasesTest {
         assertEquals(0, cells.size % 7)
         assertEquals(31, cells.count { it != null })
     }
+
+    private fun oats(id: String? = null) =
+        entry("Oats", 150.0).copy(amount = 50.0, source = id?.let { FoodSource(SourceType.FOOD, it) })
+
+    private fun milk() = entry("Milk", 100.0).copy(amount = 200.0, unit = FoodUnit.ML, values = FoodValues(100.0, 7.0))
+
+    @Test
+    fun aMealTemplateKeepsItsProductsInOrderAndLogsThemAgain() =
+        runTest {
+            val id = food.saveTemplate("  Oats   with milk ", listOf(oats().toTemplateItem(), milk().toTemplateItem()))
+
+            val saved = food.observeTemplates().first().single()
+            assertEquals(id, saved.id)
+            assertEquals("Oats with milk", saved.name)
+            assertEquals(listOf("Oats", "Milk"), saved.items.map { it.name })
+            assertEquals(FoodValues(250.0, 7.0), saved.items.templateTotal())
+
+            // Logging it again, with the milk halved: the values follow the amount.
+            val lines =
+                saved.items.map {
+                    it.toEntry(
+                        yesterday,
+                        Meal.LUNCH,
+                        it.amount / (if (it.name == "Milk") 2 else 1),
+                    )
+                }
+            food.log(lines)
+            val logged = food.observeDay(yesterday).first().map { it.draft }
+            assertEquals(listOf(150.0, 50.0), logged.map { it.values.kcal })
+            assertEquals(listOf(Meal.LUNCH, Meal.LUNCH), logged.map { it.meal })
+        }
+
+    @Test
+    fun aDeletedMealTemplateIsGoneAndComesBack() =
+        runTest {
+            val id = food.saveTemplate("Snack", listOf(oats().toTemplateItem()))
+            food.saveTemplate("Apple", listOf(entry("Apple", 50.0).toTemplateItem()))
+
+            food.deleteTemplate(id)
+            assertEquals(listOf("Apple"), food.observeTemplates().first().map { it.name })
+
+            food.restoreTemplate(id)
+            assertEquals(listOf("Apple", "Snack"), food.observeTemplates().first().map { it.name })
+            assertEquals(
+                1,
+                food
+                    .observeTemplates()
+                    .first()
+                    .last()
+                    .items.size,
+            )
+        }
+
+    @Test
+    fun aMealTemplateNeedsANameAndValidProducts() =
+        runTest {
+            assertFailsWith<IllegalArgumentException> { food.saveTemplate("  ", listOf(oats().toTemplateItem())) }
+            assertFailsWith<IllegalArgumentException> { food.saveTemplate("Empty", emptyList()) }
+            assertFailsWith<IllegalArgumentException> {
+                food.saveTemplate("Bad", listOf(oats().copy(amount = 0.0).toTemplateItem()))
+            }
+            assertTrue(food.observeTemplates().first().isEmpty())
+        }
 }

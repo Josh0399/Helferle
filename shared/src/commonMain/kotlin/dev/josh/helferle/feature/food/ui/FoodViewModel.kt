@@ -12,6 +12,8 @@ import dev.josh.helferle.feature.food.domain.FoodSource
 import dev.josh.helferle.feature.food.domain.FoodUseCases
 import dev.josh.helferle.feature.food.domain.Goals
 import dev.josh.helferle.feature.food.domain.Meal
+import dev.josh.helferle.feature.food.domain.MealTemplate
+import dev.josh.helferle.feature.food.domain.TemplateItem
 import dev.josh.helferle.feature.food.domain.firstOfMonth
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -19,6 +21,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.LocalDate
@@ -40,6 +43,52 @@ class FoodViewModel(
     val recipes: StateFlow<List<Recipe>> = cookbook.observeRecipes().state(emptyList())
 
     val goals: StateFlow<Goals> = food.observeGoals().state(Goals())
+
+    val templates: StateFlow<List<MealTemplate>> = food.observeTemplates().state(emptyList())
+
+    private val draftLines = MutableStateFlow<List<EntryDraft>>(emptyList())
+
+    /**
+     * The products of a meal that is being put together in the Add sheet, not logged yet. Kept here, so a rotation
+     * does not lose it; the sheet clears it when it closes.
+     */
+    val mealDraft: StateFlow<List<EntryDraft>> = draftLines.asStateFlow()
+
+    fun addToDraft(draft: EntryDraft) {
+        draftLines.update { it + draft }
+    }
+
+    fun removeFromDraft(index: Int) {
+        draftLines.update { lines -> lines.filterIndexed { i, _ -> i != index } }
+    }
+
+    fun clearDraft() {
+        draftLines.value = emptyList()
+    }
+
+    /** Logs the whole draft in one go and empties it. [onDone] gets the new ids. */
+    fun logDraft(onDone: (List<String>) -> Unit = {}) {
+        val lines = draftLines.value
+        if (lines.isEmpty()) return
+        draftLines.value = emptyList()
+        perform { onDone(food.log(lines)) }
+    }
+
+    fun saveTemplate(
+        name: String,
+        items: List<TemplateItem>,
+        onSaved: () -> Unit = {},
+    ) = perform {
+        food.saveTemplate(name, items)
+        onSaved()
+    }
+
+    fun deleteTemplate(id: String) = perform { food.deleteTemplate(id) }
+
+    fun restoreTemplate(id: String) = perform { food.restoreTemplate(id) }
+
+    /** Logs all [drafts] or, if one is invalid, none. */
+    fun log(drafts: List<EntryDraft>) = perform { food.log(drafts) }
 
     private val shownMonth = MutableStateFlow(firstOfMonth(today()))
 

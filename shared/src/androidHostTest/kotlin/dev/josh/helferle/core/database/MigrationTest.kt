@@ -18,6 +18,8 @@ import dev.josh.helferle.feature.food.domain.FoodUnit
 import dev.josh.helferle.feature.food.domain.FoodValues
 import dev.josh.helferle.feature.food.domain.Goals
 import dev.josh.helferle.feature.food.domain.Meal
+import dev.josh.helferle.feature.food.domain.MealTemplate
+import dev.josh.helferle.feature.food.domain.TemplateItem
 import dev.josh.helferle.feature.shopping.data.SqlDelightShoppingRepository
 import dev.josh.helferle.feature.shopping.domain.ShoppingItemDraft
 import dev.josh.helferle.feature.shopping.price.PackSize
@@ -482,6 +484,27 @@ class MigrationTest {
                     .single()
                     .draft.barcode,
             )
+        }
+
+    @Test
+    fun version17To18AddsMealTemplatesAndKeepsEntries() =
+        runTest {
+            createVersion1()
+            HelferleDatabase.Schema.migrate(driver, oldVersion = 1, newVersion = 17)
+            execute(
+                "INSERT INTO food_entry (id, day, meal, name, amount, unit, kcal, created_at, updated_at) " +
+                    "VALUES ('e', '2026-12-17', 'lunch', 'Skyr', 150, 'g', 96, 1, 1)",
+            )
+
+            HelferleDatabase.Schema.migrate(driver, oldVersion = 17, newVersion = 18)
+
+            val food = SqlDelightFoodRepository(HelferleDatabase(driver))
+            assertEquals(1, food.observeEntries(LocalDate(2026, 12, 17), LocalDate(2026, 12, 17)).first().size)
+            val item = TemplateItem("Skyr", 150.0, FoodUnit.G, FoodValues(96.0, protein = 16.0))
+            food.insertTemplate(MealTemplate("t", "Breakfast", listOf(item, item.copy(name = "Oats"))), now = 2)
+            val saved = food.observeTemplates().first().single()
+            assertEquals(listOf("Skyr", "Oats"), saved.items.map { it.name })
+            assertEquals(item, saved.items.first())
         }
 
     private var counter = 0

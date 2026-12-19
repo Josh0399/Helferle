@@ -47,7 +47,10 @@ import dev.josh.helferle.feature.food.domain.FoodSource
 import dev.josh.helferle.feature.food.domain.FoodUnit
 import dev.josh.helferle.feature.food.domain.FoodValues
 import dev.josh.helferle.feature.food.domain.Meal
+import dev.josh.helferle.feature.food.domain.MealTemplate
 import dev.josh.helferle.feature.food.domain.SourceType
+import dev.josh.helferle.feature.food.domain.templateTotal
+import dev.josh.helferle.feature.food.domain.toTemplateItem
 import dev.josh.helferle.feature.food.domain.validated
 import kotlinx.coroutines.CancellationException
 import kotlinx.datetime.LocalDate
@@ -118,6 +121,10 @@ private sealed interface Step {
     data class QuickAdd(
         val name: String,
     ) : Step
+
+    data class Template(
+        val template: MealTemplate,
+    ) : Step
 }
 
 /** A picked food is not saved: after a recreated activity the sheet is back at the search. */
@@ -127,7 +134,7 @@ private val StepSaver =
             when (it) {
                 is Step.NewFood -> listOf("new", it.name, it.barcode.orEmpty())
                 is Step.QuickAdd -> listOf("quick", it.name)
-                Step.Search, is Step.Amount -> listOf("search")
+                Step.Search, is Step.Amount, is Step.Template -> listOf("search")
             }
         },
         restore = {
@@ -152,14 +159,28 @@ internal fun AddFoodSheet(
 ) {
     var step by rememberSaveable(stateSaver = StepSaver) { mutableStateOf<Step>(Step.Search) }
     var query by rememberSaveable { mutableStateOf("") }
+    var namingTemplate by rememberSaveable { mutableStateOf(false) }
+    val draft by viewModel.mealDraft.collectAsStateWithLifecycle()
 
-    fun log(draft: EntryDraft) {
-        viewModel.log(draft)
+    // A meal that is not logged is gone when the sheet closes.
+    fun close() {
+        viewModel.clearDraft()
         onDismiss()
     }
 
+    fun log(entry: EntryDraft) {
+        viewModel.log(entry)
+        close()
+    }
+
+    fun addToMeal(entries: List<EntryDraft>) {
+        entries.forEach(viewModel::addToDraft)
+        query = ""
+        step = Step.Search
+    }
+
     ModalBottomSheet(
-        onDismissRequest = onDismiss,
+        onDismissRequest = ::close,
         sheetState =
             rememberBottomSheetState(
                 initialValue = SheetValue.Hidden,
@@ -182,22 +203,53 @@ internal fun AddFoodSheet(
                         meal = meal,
                         query = query,
                         barcodeScan = barcodeScan,
+                        draft = draft,
                         onQuery = { query = it },
                         onStep = { step = it },
+                        onRemoveLine = viewModel::removeFromDraft,
+                        onLogAll = {
+                            viewModel.logDraft()
+                            close()
+                        },
+                        onSaveTemplate = { namingTemplate = true },
+                        onDiscard = viewModel::clearDraft,
                     )
                 }
 
                 is Step.Amount -> {
+                    val pick = current.pick
+
+                    fun entry(amount: Double) =
+                        EntryDraft(day, meal, pick.name, amount, pick.unit, pick.perUnit * amount, pick.source)
                     AmountStep(
                         viewModel = viewModel,
-                        pick = current.pick,
+                        pick = pick,
+                        addToMeal = draft.isNotEmpty(),
                         onBack = { step = Step.Search },
-                        onAdd = { amount ->
-                            val pick = current.pick
-                            log(
-                                EntryDraft(day, meal, pick.name, amount, pick.unit, pick.perUnit * amount, pick.source),
-                            )
+                        onAdd = { amount -> log(entry(amount)) },
+                        onAddToMeal = { amount -> addToMeal(listOf(entry(amount))) },
+                    )
+                }
+
+                is Step.Template -> {
+                    TemplateStep(
+                        template = current.template,
+                        day = day,
+                        meal = meal,
+                        addToMeal = draft.isNotEmpty(),
+                        onLog = { lines ->
+                            if (draft.isNotEmpty()) {
+                                addToMeal(lines)
+                            } else {
+                                viewModel.log(lines)
+                                close()
+                            }
                         },
+                        onDelete = {
+                            viewModel.deleteTemplate(current.template.id)
+                            step = Step.Search
+                        },
+                        onBack = { step = Step.Search },
                     )
                 }
 
@@ -240,6 +292,16 @@ internal fun AddFoodSheet(
             }
         }
     }
+
+    if (namingTemplate) {
+        TemplateNameDialog(
+            onSave = { name ->
+                namingTemplate = false
+                viewModel.saveTemplate(name, draft.map { it.toTemplateItem() })
+            },
+            onDismiss = { namingTemplate = false },
+        )
+    }
 }
 
 @Composable
@@ -248,11 +310,17 @@ private fun SearchStep(
     meal: Meal,
     query: String,
     barcodeScan: BarcodeScanViewModel?,
+    draft: List<EntryDraft>,
     onQuery: (String) -> Unit,
     onStep: (Step) -> Unit,
+    onRemoveLine: (Int) -> Unit,
+    onLogAll: () -> Unit,
+    onSaveTemplate: () -> Unit,
+    onDiscard: () -> Unit,
 ) {
     val foods by viewModel.foods.collectAsStateWithLifecycle()
     val recipes by viewModel.recipes.collectAsStateWithLifecycle()
+    val templates by viewModel.templates.collectAsStateWithLifecycle()
     val wanted = query.trim()
     // A barcode of one of the user's foods needs no network: it goes straight to the amount.
     val barcode =
@@ -262,6 +330,9 @@ private fun SearchStep(
         }
 
     Text("Add to ${meal.label.lowercase()}", style = MaterialTheme.typography.titleLarge)
+    if (draft.isNotEmpty()) {
+        MealDraftCard(draft, onRemoveLine, onLogAll, onSaveTemplate, onDiscard)
+    }
     OutlinedTextField(
         value = query,
         onValueChange = onQuery,
@@ -291,6 +362,18 @@ private fun SearchStep(
         foods
             .filter { it.draft.name.contains(wanted, true) || it.draft.brand?.contains(wanted, true) == true }
             .take(MAX_RESULTS)
+    val matchingTemplates = templates.filter { it.name.contains(wanted, true) }.take(MAX_RESULTS)
+    if (matchingTemplates.isNotEmpty()) {
+        SectionLabel("Saved meals")
+        matchingTemplates.forEach { template ->
+            ResultRow(
+                title = template.name,
+                detail =
+                    "${template.items.size} products  ·  ${template.items.templateTotal().kcal.roundToInt()} kcal",
+                onClick = { onStep(Step.Template(template)) },
+            )
+        }
+    }
     if (matchingMeals.isNotEmpty()) {
         SectionLabel("Meals")
         matchingMeals.forEach { recipe ->
@@ -390,8 +473,11 @@ private fun ResultRow(
 private fun AmountStep(
     viewModel: FoodViewModel,
     pick: Pick,
+    /** True while a meal is being put together: Add then joins it instead of logging. */
+    addToMeal: Boolean,
     onBack: () -> Unit,
     onAdd: (Double) -> Unit,
+    onAddToMeal: (Double) -> Unit,
 ) {
     var text by remember(pick) { mutableStateOf(formatValue(pick.startAmount)) }
     var touched by remember(pick) { mutableStateOf(false) }
@@ -428,8 +514,15 @@ private fun AmountStep(
         Text("${values.kcal.roundToInt()} kcal", style = MaterialTheme.typography.headlineSmall)
         Text(macroLine(values), style = MaterialTheme.typography.bodyMedium)
     }
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Button(onClick = { if (amount != null) onAdd(amount) }, enabled = valid) { Text("Add") }
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (addToMeal) {
+            Button(onClick = { if (amount != null) onAddToMeal(amount) }, enabled = valid) { Text("Add to meal") }
+        } else {
+            Button(onClick = { if (amount != null) onAdd(amount) }, enabled = valid) { Text("Add") }
+            TextButton(onClick = { if (amount != null) onAddToMeal(amount) }, enabled = valid) {
+                Text("Add and pick more")
+            }
+        }
         TextButton(onClick = onBack) { Text("Back") }
     }
 }
