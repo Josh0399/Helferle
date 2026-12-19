@@ -1,6 +1,7 @@
 package dev.josh.helferle.feature.assistant
 
 import dev.josh.helferle.core.ai.AgentToolbox
+import dev.josh.helferle.core.background.BackgroundWork
 import dev.josh.helferle.core.model.RandomIdGenerator
 import dev.josh.helferle.core.model.TimeProvider
 import dev.josh.helferle.feature.assistant.domain.ActionStatus
@@ -101,10 +102,25 @@ private class FakeChats : ChatRepository {
     }
 }
 
+private class CountingBackground : BackgroundWork {
+    var begun = 0
+    var ended = 0
+
+    override fun begin() {
+        begun++
+    }
+
+    override fun end() {
+        ended++
+    }
+}
+
 @OptIn(ExperimentalCoroutinesApi::class)
 class AssistantViewModelTest {
     private val provider = FakeProvider()
     private val stored = FakeChats()
+
+    private val background = CountingBackground()
 
     private fun viewModel(settings: AiSettings) =
         AssistantViewModel(
@@ -112,7 +128,20 @@ class AssistantViewModelTest {
             settings = settings,
             chats = ChatUseCases(stored, RandomIdGenerator, TimeProvider { 0 }),
             actions = ActionUseCases(stored, AgentToolbox(), TimeProvider { 0 }),
+            background = background,
         )
+
+    @Test
+    fun theAppStaysAwakeOnlyWhileAnAnswerLoads() {
+        viewModel(FakeSettings(enabled = false)).send("local")
+        assertEquals(0, background.begun)
+
+        provider.result = LlmResult.Failure(LlmFailure.NETWORK)
+        viewModel(FakeSettings(enabled = true)).send("to the AI")
+
+        assertEquals(1, background.begun)
+        assertEquals(1, background.ended)
+    }
 
     @Test
     fun deletingTheOpenChatStartsANewOne() {

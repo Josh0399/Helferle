@@ -18,9 +18,12 @@ import dev.josh.helferle.feature.food.domain.FoodSource
 import dev.josh.helferle.feature.food.domain.FoodUnit
 import dev.josh.helferle.feature.food.domain.FoodUseCases
 import dev.josh.helferle.feature.food.domain.FoodValues
+import dev.josh.helferle.feature.food.domain.Goals
+import dev.josh.helferle.feature.food.domain.MAX_KCAL
 import dev.josh.helferle.feature.food.domain.Meal
 import dev.josh.helferle.feature.food.domain.SourceType
 import dev.josh.helferle.feature.food.domain.average
+import dev.josh.helferle.feature.food.domain.kcalFromMacros
 import dev.josh.helferle.feature.food.domain.total
 import dev.josh.helferle.feature.food.domain.totalsByDay
 import dev.josh.helferle.feature.food.domain.validated
@@ -45,6 +48,7 @@ private const val MAX_LOGGED = 60
 private const val LOG = "food_log"
 private const val SAVE = "food_save"
 private const val DELETE = "food_entry_delete"
+private const val SET_GOALS = "food_set_goals"
 
 /**
  * What the AI can do with the food tracker. Everything goes through [FoodUseCases] (ADR 0005). Recipes are only
@@ -57,9 +61,9 @@ class FoodAgentTools(
     private val today: () -> LocalDate,
 ) {
     val tools: List<AgentTool> =
-        listOf(dayTool(), summaryTool(), searchTool(), logTool(), saveTool(), deleteTool())
+        listOf(dayTool(), summaryTool(), searchTool(), logTool(), saveTool(), deleteTool(), goalsTool())
 
-    val handlers: List<ActionHandler> = listOf(logHandler(), saveHandler(), deleteHandler())
+    val handlers: List<ActionHandler> = listOf(logHandler(), saveHandler(), deleteHandler(), goalsHandler())
 
     fun instructions(): String =
         "Food tracker: to log what the user ate or plans to eat, look for it with food_search first and log it by " +
@@ -67,6 +71,7 @@ class FoodAgentTools(
             "user that it is an estimate. Days in the future are fine: a planned meal is logged on its day and " +
             "counts as tracked, so never refuse because it has not happened yet. Several things, also for " +
             "several days such as a whole week, go into a single food_log call with a day on each entry. " +
+            "Daily goals are changed with food_set_goals. " +
             if (recipesAllowed()) {
                 "A meal is a recipe in the cookbook. When the user plans or preps a meal to eat later, save it with " +
                     "recipe_save including kcal, protein, carbs and fat for one portion, and do not log it; log a " +
@@ -273,7 +278,54 @@ class FoodAgentTools(
             proposedAction(DELETE, input, "Delete \"${visibleName(entry)}\" from ${entry.draft.day}")
         }
 
+    private fun goalsTool() =
+        agentTool(
+            name = SET_GOALS,
+            description =
+                "Sets the daily goals. Only what you give is changed, the rest stays. Whole numbers: kcal, and " +
+                    "protein, carbs and fat in grams. Once protein, carbs and fat are all set, kcal is their sum " +
+                    "(4 kcal per g of protein and carbs, 9 per g of fat) and cannot be set on its own. The user " +
+                    "removes a goal in the goals dialog.",
+            strict = false,
+            properties = {
+                property("kcal", "integer", "Daily calories.")
+                property("protein", "integer", "Protein in grams per day.")
+                property("carbs", "integer", "Carbohydrates in grams per day.")
+                property("fat", "integer", "Fat in grams per day.")
+            },
+        ) { input ->
+            val before = food.observeGoals().first()
+            val after = mergedGoals(before, input)
+            if (after == before) return@agentTool ToolOutcome.Error("Nothing would change")
+            proposedAction(SET_GOALS, input, "Set goals: ${describe(after)}")
+        }
+
     // Handlers ---------------------------------------------------------------
+
+    private fun goalsHandler() =
+        actionHandler(
+            type = SET_GOALS,
+            apply = { payload ->
+                val before = food.observeGoals().first()
+                food.saveGoals(mergedGoals(before, payload))
+                buildJsonObject {
+                    before.kcal?.let { put("kcal", it) }
+                    before.protein?.let { put("protein", it) }
+                    before.carbs?.let { put("carbs", it) }
+                    before.fat?.let { put("fat", it) }
+                }
+            },
+            undo = { _, undoData ->
+                food.saveGoals(
+                    Goals(
+                        undoData.number("kcal")?.roundToInt(),
+                        undoData.number("protein")?.roundToInt(),
+                        undoData.number("carbs")?.roundToInt(),
+                        undoData.number("fat")?.roundToInt(),
+                    ),
+                )
+            },
+        )
 
     private fun logHandler() =
         actionHandler(
@@ -316,6 +368,40 @@ class FoodAgentTools(
 
     private suspend fun find(input: JsonObject): FoodEntry? =
         food.observeDay(day(input)).first().firstOrNull { it.id == input.text("id") }
+
+    /** The goals after a set call: what is given replaces, the rest stays. Throws if the result is not allowed. */
+    private fun mergedGoals(
+        current: Goals,
+        input: JsonObject,
+    ): Goals {
+        fun given(name: String): Int? =
+            input.number(name)?.let {
+                require(it.isFinite() && it > 0 && it <= MAX_KCAL) { "$name must be a whole number above 0" }
+                it.roundToInt()
+            }
+
+        val merged =
+            Goals(
+                given("kcal") ?: current.kcal,
+                given("protein") ?: current.protein,
+                given("carbs") ?: current.carbs,
+                given("fat") ?: current.fat,
+            )
+        val derived = merged.kcalFromMacros()
+        val askedKcal = given("kcal")
+        require(derived == null || askedKcal == null || askedKcal == derived) {
+            "Protein, carbs and fat are all set, so kcal is their sum: $derived. Change the macros to change kcal."
+        }
+        return merged.validated()
+    }
+
+    private fun describe(goals: Goals): String =
+        listOfNotNull(
+            goals.kcal?.let { "$it kcal" },
+            goals.protein?.let { "protein $it g" },
+            goals.carbs?.let { "carbs $it g" },
+            goals.fat?.let { "fat $it g" },
+        ).joinToString(", ")
 
     private fun day(input: JsonObject): LocalDate = input.text("day")?.let(::date) ?: today()
 
