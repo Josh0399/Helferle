@@ -1,5 +1,6 @@
 package dev.josh.helferle.feature.cookbook.ui
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -36,6 +37,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -168,34 +170,47 @@ private fun EditorFields(
         items(form.ingredients, key = { it.key }) { row ->
             ReorderableItem(reorderState, key = row.key) { isDragging ->
                 Lifted(isDragging) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        DragHandle(row.name.ifBlank { "ingredient" }, onDragStopped = {})
-                        OutlinedTextField(
-                            value = row.amount,
-                            onValueChange = { text -> viewModel.editRow(row.key) { it.copy(amount = text) } },
-                            placeholder = { Text("–") },
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                            modifier = Modifier.width(76.dp),
-                        )
-                        UnitPicker(row.unit) { unit -> viewModel.editRow(row.key) { it.copy(unit = unit) } }
-                        OutlinedTextField(
-                            value = row.name,
-                            onValueChange = { text -> viewModel.editRow(row.key) { it.copy(name = text) } },
-                            placeholder = { Text("Ingredient") },
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-                            modifier = Modifier.weight(1f),
-                        )
-                        IconButton(
-                            onClick = {
-                                viewModel.edit { form -> form.copy(ingredients = form.ingredients - row) }
-                            },
+                    Column {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Icon(painterResource(Res.drawable.ic_close), contentDescription = "Remove ${row.name}")
+                            DragHandle(row.name.ifBlank { "ingredient" }, onDragStopped = {})
+                            OutlinedTextField(
+                                value = row.amount,
+                                onValueChange = { text -> viewModel.editRow(row.key) { it.copy(amount = text) } },
+                                placeholder = { Text("–") },
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                modifier = Modifier.width(76.dp),
+                            )
+                            UnitPicker(row.unit) { unit -> viewModel.editRow(row.key) { it.copy(unit = unit) } }
+                            OutlinedTextField(
+                                value = row.name,
+                                onValueChange = { text ->
+                                    viewModel.editRow(row.key) { it.copy(name = text) }
+                                    viewModel.typed(row.key, text)
+                                },
+                                placeholder = { Text("Ingredient") },
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                                modifier =
+                                    Modifier.weight(1f).onFocusChanged {
+                                        if (!it.isFocused && viewModel.suggestions?.first == row.key) {
+                                            viewModel.clearSuggestions()
+                                        }
+                                    },
+                            )
+                            IconButton(
+                                onClick = {
+                                    viewModel.edit { form -> form.copy(ingredients = form.ingredients - row) }
+                                },
+                            ) {
+                                Icon(painterResource(Res.drawable.ic_close), contentDescription = "Remove ${row.name}")
+                            }
+                        }
+                        viewModel.suggestions?.takeIf { it.first == row.key }?.second?.let { found ->
+                            SuggestionStrip(found) { viewModel.pick(row.key, it) }
                         }
                     }
                 }
@@ -244,6 +259,33 @@ private fun EditorFields(
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+/** Known foods for the typed ingredient, one tap puts the name in. The nutrition per 100 g is shown with each. */
+@Composable
+private fun SuggestionStrip(
+    found: List<IngredientSuggestion>,
+    onPick: (IngredientSuggestion) -> Unit,
+) {
+    Column(modifier = Modifier.fillMaxWidth().padding(start = 40.dp, end = 8.dp)) {
+        found.forEach { suggestion ->
+            Column(
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .clickable { onPick(suggestion) }
+                        .padding(horizontal = 8.dp, vertical = 6.dp),
+            ) {
+                Text(suggestion.name, style = MaterialTheme.typography.bodyMedium, maxLines = 1)
+                Text(
+                    suggestion.hint,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                )
             }
         }
     }

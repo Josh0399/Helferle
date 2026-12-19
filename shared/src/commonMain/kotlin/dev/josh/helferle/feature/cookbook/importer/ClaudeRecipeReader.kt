@@ -26,7 +26,9 @@ private val SYSTEM =
     tool's list; if the recipe uses a unit that is not in the list (cups, ounces, a bunch), use pcs and keep that word
     in the ingredient's name. An ingredient without an amount, such as salt, has no amount. servings is the number of
     portions the amounts are for. Give kcal, protein, carbs and fat per portion only if the recipe states them.
-    Steps come in order, without numbers. Leave out comments, ads, author notes and related recipes.
+    Steps come in order, without numbers. Make one array entry per step, each one or two sentences about one action
+    (mix, bake, serve), never the whole method in one entry. Join a sentence that only continues the previous one.
+    Leave out comments, ads, author notes and related recipes.
     If there is no recipe, call the tool with an empty name.
     """.trimIndent()
 
@@ -89,7 +91,8 @@ class ClaudeRecipeReader(
             result.toolCalls.firstOrNull { it.name == TOOL }?.input
                 ?: return AiRecipe.Failed("The AI did not give a recipe.")
         return try {
-            AiRecipe.Found(draft(input, RecipeDraft(name = "")))
+            val read = draft(input, RecipeDraft(name = ""))
+            AiRecipe.Found(read.copy(steps = normalizeSteps(read.steps)))
         } catch (e: Exception) {
             // Most often the empty name: there was no recipe. A wrongly shaped answer ends up here as well.
             AiRecipe.Failed(

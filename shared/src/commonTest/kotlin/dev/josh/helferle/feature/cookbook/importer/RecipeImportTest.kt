@@ -80,6 +80,42 @@ class RecipeImportTest {
     }
 
     @Test
+    fun oneBlockOfTextBecomesSeparateSteps() {
+        // Inline numbering, counting up.
+        assertEquals(
+            listOf("Mix the flour.", "Bake for 20 minutes."),
+            normalizeSteps(listOf("1. Mix the flour. 2. Bake for 20 minutes.")),
+        )
+        // Lines with numbers, bullets and "Schritt".
+        assertEquals(
+            listOf("Mix.", "Bake.", "Eat."),
+            normalizeSteps(listOf("Schritt 1: Mix.\n- Bake.\r\n3) Eat.")),
+        )
+        // Numbers that do not count from 1 are no step list.
+        assertEquals(listOf("Heat to 180. Then wait."), normalizeSteps(listOf("Heat to 180. Then wait.")))
+    }
+
+    @Test
+    fun aLongParagraphIsCutAtSentenceEnds() {
+        val sentence = "Rühre den Teig gut durch und lasse ihn zugedeckt gehen. "
+        val steps = normalizeSteps(listOf(sentence.repeat(12).trim()))
+        assertTrue(steps.size > 2)
+        assertTrue(steps.all { it.length <= 300 && it.endsWith(".") })
+        // Abbreviations do not end a sentence.
+        assertEquals(1, normalizeSteps(listOf("Mix z. B. flour and sugar.")).size)
+    }
+
+    @Test
+    fun jsonLdInstructionsAsOneStringAreSplit() {
+        val html =
+            page(
+                """{"@type":"Recipe","name":"R","recipeIngredient":["1 Ei"],
+                "recipeInstructions":"1. Crack the egg. 2. Fry it. 3. Serve."}""",
+            )
+        assertEquals(listOf("Crack the egg.", "Fry it.", "Serve."), recipeFromHtml(html)?.steps)
+    }
+
+    @Test
     fun durationsAreRead() {
         assertEquals(90, durationMinutes("PT1H30M"))
         assertEquals(1440, durationMinutes("P1D"))

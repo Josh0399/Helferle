@@ -42,6 +42,8 @@ import dev.josh.helferle.feature.cookbook.ui.RecipeImportViewModel
 import dev.josh.helferle.feature.cookbook.ui.RecipeScreen
 import dev.josh.helferle.feature.food.ai.FoodAgentTools
 import dev.josh.helferle.feature.food.barcode.OpenFoodFactsLookup
+import dev.josh.helferle.feature.food.catalog.BlsResource
+import dev.josh.helferle.feature.food.catalog.FoodIngredientSuggester
 import dev.josh.helferle.feature.food.data.SqlDelightFoodRepository
 import dev.josh.helferle.feature.food.domain.FoodUseCases
 import dev.josh.helferle.feature.food.label.ClaudeLabelReader
@@ -89,6 +91,7 @@ import helferle.shared.generated.resources.ic_cookbook
 import helferle.shared.generated.resources.ic_fitness
 import helferle.shared.generated.resources.ic_food
 import helferle.shared.generated.resources.ic_shopping_cart
+import kotlinx.coroutines.flow.first
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 import kotlinx.datetime.todayIn
@@ -244,7 +247,14 @@ fun App(
                 viewModel { BarcodeScanViewModel(scanner, OpenFoodFactsLookup(), aiSettings) }
             }
         // One editor ViewModel for the whole app: an import fills it before the editor screen opens.
-        val editorViewModel = viewModel { RecipeEditorViewModel(cookbook) }
+        val editorViewModel =
+            viewModel {
+                RecipeEditorViewModel(
+                    cookbook,
+                    // Known foods while an ingredient is typed: the own foods first, then the BLS basic foods.
+                    FoodIngredientSuggester(ownFoods = { food.observeFoods().first() }, catalog = BlsResource::catalog),
+                )
+            }
         val recipeImport =
             viewModel {
                 RecipeImportViewModel(

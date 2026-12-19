@@ -70,7 +70,7 @@ private fun isRecipe(node: JsonObject): Boolean {
 }
 
 private fun toDraft(node: JsonObject): RecipeDraft? {
-    val steps = steps(node["recipeInstructions"])
+    val steps = normalizeSteps(steps(node["recipeInstructions"]))
     val ingredients = list(node["recipeIngredient"] ?: node["ingredients"]).map(::parseIngredientLine)
     if (ingredients.isEmpty() && steps.isEmpty()) return null
     val draft =
@@ -95,8 +95,6 @@ private fun list(element: JsonElement?): List<String> =
         else -> listOfNotNull(text(element))
     }
 
-private val STEP_NUMBER = Regex("^\\d+\\s*[.)]\\s+")
-
 /** Instructions are a text, a list of texts, steps (HowToStep) or sections of steps (HowToSection). */
 private fun steps(element: JsonElement?): List<String> =
     when (element) {
@@ -110,27 +108,16 @@ private fun steps(element: JsonElement?): List<String> =
 
         is JsonObject -> {
             val inner = element["itemListElement"]
-            if (inner !=
-                null
-            ) {
-                steps(inner)
-            } else {
-                listOfNotNull(text(element["text"] ?: element["name"])).map(::unnumbered)
-            }
+            if (inner == null) listOfNotNull(text(element["text"] ?: element["name"])) else steps(inner)
         }
 
         is JsonPrimitive -> {
             // One long text may hold several lines, which are the steps.
             val raw = element.contentOrNull.orEmpty().replace(Regex("(?i)<br\\s*/?>|</p>|</li>"), "\n")
-            raw
-                .lines()
-                .map { plainText(it) }
-                .filter { it.isNotEmpty() }
-                .map(::unnumbered)
+            // Numbers and bullets are removed later, by normalizeSteps, which needs them to split "1. a 2. b".
+            raw.lines().map { plainText(it) }.filter { it.isNotEmpty() }
         }
     }
-
-private fun unnumbered(step: String): String = step.replace(STEP_NUMBER, "")
 
 private val DIGITS = Regex("\\d+")
 

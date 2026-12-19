@@ -31,6 +31,14 @@ describe their recipe for search engines as schema.org `Recipe` data (JSON-LD), 
   sheet in the cookbook with the link filled in. `MainActivity` becomes `singleTask`, so a share reaches the running
   app instead of starting a second one.
 
+- **Steps are cleaned** (`normalizeSteps`) for page data and AI results alike: one step per line, no numbers or bullets,
+  inline numbering ("1. a 2. b", only if it counts up from 1) is split, and a paragraph over 260 characters is cut at
+  sentence ends. The AI prompt asks for one entry per action.
+- **Known foods while typing an ingredient:** the editor suggests matching foods (own foods first, then BLS, with kcal and
+  macros per 100 g) and a tap puts the name in. The amount and unit stay as typed. `IngredientSuggester` is an interface
+  of the cookbook, `FoodIngredientSuggester` in the food package implements it, so the cookbook does not depend on food.
+  There is no stored link between an ingredient and a food yet, so the recipe's nutrition is still typed by hand.
+
 ## Consequences
 - A public name that points to a private address in the DNS is not caught: the check looks at names and literal
   addresses only. The risk is low for a phone app that shows the result to its own user, and no response body is shown
