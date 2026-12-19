@@ -20,19 +20,44 @@ A simple version of MyFitnessPal. Replaces the weekly meal plan (8c), dropped on
 - Checked on 2026-12-17: OFF asks for a User-Agent (left generic, no contact data), 15 product lookups a minute,
   ODbL (attribution); ML Kit barcode, bundled model, has no telemetry backend in the merged manifest.
 
-## 9c (idea from Josh, 2026-12-17, not started)
-Generic foods ("Haferflocken", "Apfel") are not on a package. Plan: BLS as the offline base, OFF as the online
-search for products.
-- **BLS 4.0** (Bundeslebensmittelschlüssel, Max Rubner-Institut, https://www.blsdb.de): open data under CC BY 4.0
-  since 2025-12-16. The citation has to be shown in the app: "Max Rubner-Institut (2025): Bundeslebensmittelschlüssel
-  (BLS), Version 4.0 - Deutsche Nährstoffdatenbank. Karlsruhe. DOI 10.25826/Data20251217-134202-0".
-- Checked on 2026-12-17: 7,140 foods and dishes, German and English names, values per 100 g edible part. One
-  `.xlsx` (14 MB, 418 columns, 138 nutrients). Needed columns: `ENERCC` kcal, `PROT625` protein, `FAT`, `CHO` available
-  carbohydrates. Codes starting with a letter group (`C` cereals, `W` sausage, `X` dishes, ...).
-- Idea: a build step (or one-off script) cuts the file down to code, German name, kcal, protein, carbs, fat (about
-  0.4 MB as CSV) and ships it as an app resource. Searching it is plain Kotlin in memory, like the stats. Picking a
-  food copies it into the own foods (with the BLS code), so entries keep their own values (ADR 0034).
-- Open questions: how raw and cooked variants and the 'X' dishes are shown in the results; whether the file is kept
-  in the repo (about 0.4 MB, with the license note) or created from the download; German only or both names.
-- **OFF name search** (online, opt-in with the same switch): limited to 10 searches a minute and IP, so one search
-  per tap of a button, not per typed letter.
+## 9c (built on `feature/food-bls`, ADR 0037)
+BLS 4.0 (Max Rubner-Institut, CC BY 4.0) is the offline base of generic foods, in the Add sheet as "Basic foods".
+Data and search are described in ADR 0037; `tools/bls-to-csv.ps1` makes `bls.csv`.
+
+## Ideas after 9c (not started)
+- **Open Food Facts name search** (online, opt-in with the same switch as the barcode lookup): limited to 10 searches
+  a minute and IP, so one search per tap of a button, not per typed letter. Products are noisy and crowd-sourced.
+- English names from the BLS as a second search column.
+- Ranking raw foods first, or hiding the `X` dishes, if the results are too noisy.
+- Trace values (`TR`) as 0 instead of unknown, if empty macros bother in practice.
+
+## Idea: connect prices, shopping and foods (2026-12-17, not started)
+Today they are separate: `shopping_item` -> `product` -> `price` (ADR 0024) finds products with a word matcher, while
+`food` has no price and no link to a product. Idea from Josh: "a carrot is a carrot".
+- **Step 1, soft link (no schema change):** the existing word matcher finds the price of a food by its name or group.
+  Shows "about 0.40 EUR per 100 g" on a food, a cost per diary entry and day, and kcal next to shopping items.
+  Read-only. Fuzzy ("Milch" has many products).
+- **Step 2, explicit link:** one nullable column (`food.product_id` or a group name), set once by the user. Exact and
+  survives renames. Needs a migration. Only if step 1 proves useful.
+- **Not recommended now:** one shared "thing" table for shopping, food, recipe and price. A refactor of four modules,
+  against "structure only when a second use forces it".
+- **Gives:** cost per meal and day, cheapest protein per euro, kcal and protein on the shopping list, recipe cost.
+- **Hard part:** raw vs cooked. A shop sells "Karotten 1 kg"; BLS has "Moehren roh" and "Moehren gekocht" with different
+  values. Pack sizes in g or ml already convert, so a price per 100 g is possible.
+
+## Next step (2026-12-17, Josh continues tomorrow): the AI uses BLS and the own foods
+Today `food_search` only searches the own saved foods with a plain "contains"; for anything else the AI estimates kcal
+from memory (marked `~`). Decision from Josh: **the AI should take its values from the BLS and from the foods already
+in the own database, not guess.**
+- `food_search` returns own foods first, then BLS matches (code, name, four values per 100 g, source "BLS 4.0"),
+  matched like the UI (`BlsCatalog.search`: umlauts, case and spaces ignored, so "Haferflocken" finds "Hafer Flocken").
+  Cap around 8 results. Own foods should use the same tolerant matching.
+- `food_log` accepts a BLS code next to `food_id`. The confirmation card shows the real values; on confirm the food is
+  copied into the own foods (brand "BLS 4.0"), like picking it in the Add sheet, then logged.
+- The tool description says: use a saved food or BLS first, estimate only if neither fits, and ask when variants differ
+  (raw vs cooked).
+- Offline, no new network call, a few hundred tokens per search. Packaged products are still not covered (own foods,
+  barcode or label scan; the barcode lookup is not an AI tool).
+- Where: `feature/food/ai/FoodAgentTools.kt` (`searchTool`, `logTool`, handler) and `BlsCatalog`. Tests with a fake
+  catalog like the existing tool tests. Branch: on `feature/food-bls` if it is not merged yet, else a new branch from
+  `master`.

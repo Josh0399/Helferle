@@ -32,8 +32,8 @@ Order of phases. Each phase is one small, shippable step. Sizes are not estimate
    - 8c. Meal plan for the week: dropped on 2026-12-17 in favour of the food tracker (phase 9).
 9. **Food tracker.** Idea: `docs/ideas/food-tracker.md`.
    - 9a (done, PR #29). Own foods, diary with four meals, goals, dashboard, month view, AI module, nutrition label scan. ADR 0034, 0035.
-   - 9b (built, device test open). Barcode scan and Open Food Facts lookup into the own food database, opt-in. ADR 0036.
-   - 9c (idea, not started). BLS 4.0 (CC BY 4.0) as the offline base of generic foods and Open Food Facts for searching products. Design notes: `docs/ideas/food-tracker.md`.
+   - 9b (done, PR #30). Barcode scan and Open Food Facts lookup. ADR 0036.
+   - 9c (built, device test open). BLS 4.0 (CC BY 4.0) as the offline base of generic foods in the Add sheet search. ADR 0037. Open Food Facts name search is still an idea: `docs/ideas/food-tracker.md`.
 10. **Calendar.** Moved to the end on 2026-12-13.
 
 Not scheduled: sync (file-based first, ADR 0008), encryption (postponed, ADR 0007), audit log (open question in the state doc).
