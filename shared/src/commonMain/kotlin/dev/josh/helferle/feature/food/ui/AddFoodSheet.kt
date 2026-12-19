@@ -2,6 +2,7 @@ package dev.josh.helferle.feature.food.ui
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -13,7 +14,9 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
@@ -32,6 +35,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -52,8 +56,11 @@ import dev.josh.helferle.feature.food.domain.SourceType
 import dev.josh.helferle.feature.food.domain.templateTotal
 import dev.josh.helferle.feature.food.domain.toTemplateItem
 import dev.josh.helferle.feature.food.domain.validated
+import helferle.shared.generated.resources.Res
+import helferle.shared.generated.resources.ic_add
 import kotlinx.coroutines.CancellationException
 import kotlinx.datetime.LocalDate
+import org.jetbrains.compose.resources.painterResource
 import kotlin.math.roundToInt
 
 private const val MAX_RESULTS = 30
@@ -179,6 +186,10 @@ internal fun AddFoodSheet(
         step = Step.Search
     }
 
+    val bottomSpace = if (step == Step.Search) FAB_SPACE else 24.dp
+
+    fun foodWithBarcode(code: String) = viewModel.foods.value.firstOrNull { it.draft.barcode == code }
+
     ModalBottomSheet(
         onDismissRequest = ::close,
         sheetState =
@@ -187,107 +198,125 @@ internal fun AddFoodSheet(
                 enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
             ),
     ) {
-        Column(
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .imePadding()
-                    .verticalScroll(rememberScrollState())
-                    .padding(start = 24.dp, end = 24.dp, bottom = 24.dp),
-        ) {
-            when (val current = step) {
-                Step.Search -> {
-                    SearchStep(
-                        viewModel = viewModel,
-                        meal = meal,
-                        query = query,
-                        barcodeScan = barcodeScan,
-                        draft = draft,
-                        onQuery = { query = it },
-                        onStep = { step = it },
-                        onRemoveLine = viewModel::removeFromDraft,
-                        onLogAll = {
-                            viewModel.logDraft()
-                            close()
-                        },
-                        onSaveTemplate = { namingTemplate = true },
-                        onDiscard = viewModel::clearDraft,
-                    )
-                }
-
-                is Step.Amount -> {
-                    val pick = current.pick
-
-                    fun entry(amount: Double) =
-                        EntryDraft(day, meal, pick.name, amount, pick.unit, pick.perUnit * amount, pick.source)
-                    AmountStep(
-                        viewModel = viewModel,
-                        pick = pick,
-                        addToMeal = draft.isNotEmpty(),
-                        onBack = { step = Step.Search },
-                        onAdd = { amount -> log(entry(amount)) },
-                        onAddToMeal = { amount -> addToMeal(listOf(entry(amount))) },
-                    )
-                }
-
-                is Step.Template -> {
-                    TemplateStep(
-                        template = current.template,
-                        day = day,
-                        meal = meal,
-                        addToMeal = draft.isNotEmpty(),
-                        onLog = { lines ->
-                            if (draft.isNotEmpty()) {
-                                addToMeal(lines)
-                            } else {
-                                viewModel.log(lines)
+        // The two buttons float over the list, so they stay in reach while a long result list scrolls.
+        Box(modifier = Modifier.fillMaxWidth().imePadding()) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .padding(start = 24.dp, end = 24.dp, bottom = bottomSpace),
+            ) {
+                when (val current = step) {
+                    Step.Search -> {
+                        SearchStep(
+                            viewModel = viewModel,
+                            meal = meal,
+                            query = query,
+                            barcodeScan = barcodeScan,
+                            draft = draft,
+                            onQuery = { query = it },
+                            onStep = { step = it },
+                            onRemoveLine = viewModel::removeFromDraft,
+                            onLogAll = {
+                                viewModel.logDraft()
                                 close()
-                            }
-                        },
-                        onDelete = {
-                            viewModel.deleteTemplate(current.template.id)
-                            step = Step.Search
-                        },
-                        onBack = { step = Step.Search },
-                    )
-                }
+                            },
+                            onSaveTemplate = { namingTemplate = true },
+                            onDiscard = viewModel::clearDraft,
+                        )
+                    }
 
-                is Step.NewFood -> {
-                    Text("New food", style = MaterialTheme.typography.titleLarge)
-                    var saving by remember { mutableStateOf(false) }
-                    FoodForm(
-                        initial = null,
-                        initialName = current.name,
-                        saveLabel = "Save and choose amount",
-                        scan = scan,
-                        barcodeScan = barcodeScan,
-                        initialBarcode = current.barcode,
-                        foodWithBarcode = { code -> viewModel.foods.value.firstOrNull { it.draft.barcode == code } },
-                        onSave = { draft ->
-                            if (!saving) {
-                                saving = true
-                                viewModel.addFood(draft) { step = Step.Amount(it.toPick()) }
-                            }
-                        },
-                        onCancel = { step = Step.Search },
-                    )
-                }
+                    is Step.Amount -> {
+                        val pick = current.pick
 
-                is Step.QuickAdd -> {
-                    QuickAddStep(
-                        initialName = current.name,
-                        scan = scan,
-                        onBack = { step = Step.Search },
-                        onAdd = {
-                            name,
-                            amount,
-                            unit,
-                            values,
-                            ->
-                            log(EntryDraft(day, meal, name, amount, unit, values))
-                        },
-                    )
+                        fun entry(amount: Double) =
+                            EntryDraft(day, meal, pick.name, amount, pick.unit, pick.perUnit * amount, pick.source)
+                        AmountStep(
+                            viewModel = viewModel,
+                            pick = pick,
+                            addToMeal = draft.isNotEmpty(),
+                            onBack = { step = Step.Search },
+                            onAdd = { amount -> log(entry(amount)) },
+                            onAddToMeal = { amount -> addToMeal(listOf(entry(amount))) },
+                        )
+                    }
+
+                    is Step.Template -> {
+                        TemplateStep(
+                            template = current.template,
+                            day = day,
+                            meal = meal,
+                            addToMeal = draft.isNotEmpty(),
+                            onLog = { lines ->
+                                if (draft.isNotEmpty()) {
+                                    addToMeal(lines)
+                                } else {
+                                    viewModel.log(lines)
+                                    close()
+                                }
+                            },
+                            onDelete = {
+                                viewModel.deleteTemplate(current.template.id)
+                                step = Step.Search
+                            },
+                            onBack = { step = Step.Search },
+                        )
+                    }
+
+                    is Step.NewFood -> {
+                        var saving by remember { mutableStateOf(false) }
+                        FoodForm(
+                            title = "New food",
+                            initial = null,
+                            initialName = current.name,
+                            saveLabel = "Save and choose amount",
+                            scan = scan,
+                            barcodeScan = barcodeScan,
+                            initialBarcode = current.barcode,
+                            foodWithBarcode = ::foodWithBarcode,
+                            onSave = { draft ->
+                                if (!saving) {
+                                    saving = true
+                                    viewModel.addFood(draft) { step = Step.Amount(it.toPick()) }
+                                }
+                            },
+                            onCancel = { step = Step.Search },
+                        )
+                    }
+
+                    is Step.QuickAdd -> {
+                        QuickAddStep(
+                            initialName = current.name,
+                            scan = scan,
+                            onBack = { step = Step.Search },
+                            onAdd = {
+                                name,
+                                amount,
+                                unit,
+                                values,
+                                ->
+                                log(EntryDraft(day, meal, name, amount, unit, values))
+                            },
+                        )
+                    }
+                }
+            }
+            if (step == Step.Search) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(end = 24.dp, bottom = 16.dp),
+                ) {
+                    ExtendedFloatingActionButton(
+                        onClick = { step = Step.QuickAdd(query.trim()) },
+                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                    ) { Text("Quick add") }
+                    ExtendedFloatingActionButton(onClick = { step = Step.NewFood(query.trim()) }) {
+                        Icon(painterResource(Res.drawable.ic_add), contentDescription = null)
+                        Text("New food", modifier = Modifier.padding(start = 8.dp))
+                    }
                 }
             }
         }
@@ -443,11 +472,10 @@ private fun SearchStep(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        TextButton(onClick = { onStep(Step.NewFood(wanted)) }) { Text("New food") }
-        TextButton(onClick = { onStep(Step.QuickAdd(wanted)) }) { Text("Quick add kcal") }
-    }
 }
+
+/** Room under the list for the floating buttons. */
+private val FAB_SPACE = 88.dp
 
 @Composable
 private fun SectionLabel(text: String) {
@@ -559,9 +587,8 @@ private fun QuickAddStep(
                 EntryDraft(LocalDate(2000, 1, 1), Meal.SNACK, name, amount, unit, values).validated()
             }.isSuccess
 
-    PhotoRow(
-        scan = scan,
-        onValues = { found ->
+    val labelScan =
+        rememberLabelScan(scan) { found ->
             // All or nothing: what this scan missed must not keep the value of the last product.
             if (!found.empty) {
                 kcal = found.kcal?.let(::formatValue).orEmpty()
@@ -570,10 +597,9 @@ private fun QuickAddStep(
                 fat = found.fat?.let(::formatValue).orEmpty()
             }
             found.unit?.let { measure = it }
-        },
-    ) {
-        Text("Quick add", style = MaterialTheme.typography.titleLarge)
-    }
+        }
+
+    Text("Quick add", style = MaterialTheme.typography.titleLarge)
     OutlinedTextField(
         value = name,
         onValueChange = { name = it },
@@ -582,12 +608,18 @@ private fun QuickAddStep(
         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
         modifier = Modifier.fillMaxWidth(),
     )
-    NumberField(kcal, { kcal = it }, "kcal", Modifier.fillMaxWidth(), isError = invalid(kcal))
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        NumberField(protein, { protein = it }, "Protein", Modifier.weight(1f), isError = invalid(protein))
-        NumberField(carbs, { carbs = it }, "Carbs", Modifier.weight(1f), isError = invalid(carbs))
-        NumberField(fat, { fat = it }, "Fat", Modifier.weight(1f), isError = invalid(fat))
-    }
+    NutritionFields(
+        kcal = kcal,
+        protein = protein,
+        carbs = carbs,
+        fat = fat,
+        onKcal = { kcal = it },
+        onProtein = { protein = it },
+        onCarbs = { carbs = it },
+        onFat = { fat = it },
+        invalid = ::invalid,
+        scan = labelScan,
+    )
     Text("Amount (optional)", style = MaterialTheme.typography.labelLarge)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         listOf(FoodUnit.G, FoodUnit.ML).forEach {

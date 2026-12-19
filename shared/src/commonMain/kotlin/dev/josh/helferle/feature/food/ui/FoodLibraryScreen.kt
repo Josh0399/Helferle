@@ -164,6 +164,7 @@ fun FoodLibraryScreen(
                             .padding(start = 24.dp, end = 24.dp, bottom = 24.dp),
                 ) {
                     FoodForm(
+                        title = if (existing == null) "New food" else "Edit food",
                         initial = existing?.draft,
                         initialName = "",
                         saveLabel = "Save",

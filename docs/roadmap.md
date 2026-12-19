@@ -38,6 +38,7 @@ Order of phases. Each phase is one small, shippable step. Sizes are not estimate
    - 9e (branch `feature/meal-builder`, device test open). Meal draft in the Add sheet, selection total in the day list, meal templates. ADR 0039.
    - 9f (branch `feature/live-camera`, device test open). A live camera in the app: barcode is used the moment it is seen, label with a shutter. CameraX. ADR 0040.
    - 9g (branch `feature/recipe-import`, device test open). Recipe import in the cookbook: from a link (page recipe data read on the phone, AI only as a fallback), from a photo (Claude, opt-in), and "Share to Helferle" from the browser. The result opens the editor, nothing is saved by the import. ADR 0041.
+   - 9h (on the same branch). Add sheet redesign: the label camera is a window in the form with the icon next to kcal, the barcode button sits next to the title, New food and Quick add float. ADR 0042.
 10. **Calendar.** Moved to the end on 2026-12-13.
 
 Not scheduled: sync (file-based first, ADR 0008), encryption (postponed, ADR 0007), audit log (open question in the state doc).

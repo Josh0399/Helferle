@@ -13,11 +13,14 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.content.ContextCompat
@@ -108,26 +111,61 @@ class AndroidReceiptScanner(
                     }
                 }
             }
-        return rememberLive(LiveMode.BARCODE, onBarcode = onCode, onPhoto = {}, fallback = systemCamera)
+        return rememberLive(onBarcode = onCode, fallback = systemCamera)
     }
 
-    @Composable
-    override fun rememberLiveLabel(onPhoto: (String) -> Unit): () -> Unit {
-        val systemCamera = rememberCamera { file -> if (file != null) onPhoto(file) }
-        return rememberLive(LiveMode.PHOTO, onBarcode = {}, onPhoto = onPhoto, fallback = systemCamera)
-    }
+    override val hasInlineLabelCamera: Boolean get() = true
 
     /**
-     * Opens the live camera, after asking for the camera permission once. [fallback] is used if it is refused.
-     * Saveable: the camera stays open if the activity is recreated, for example by turning the phone.
+     * The camera window of the label scan (ADR 0042). The permission is asked once when the window opens; if it is
+     * refused, [onDenied] is called, so the caller can open the camera app instead.
      */
     @Composable
-    private fun rememberLive(
-        mode: LiveMode,
-        onBarcode: (String) -> Unit,
+    override fun LabelCameraWindow(
+        modifier: Modifier,
         onPhoto: (String) -> Unit,
+        onClose: () -> Unit,
+        onDenied: () -> Unit,
+    ) {
+        var granted by remember {
+            mutableStateOf(
+                ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
+                    PackageManager.PERMISSION_GRANTED,
+            )
+        }
+        val permission =
+            rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+                if (ok) {
+                    granted = true
+                } else {
+                    toast("No camera permission, so the camera app opens instead")
+                    onDenied()
+                }
+            }
+        LaunchedEffect(Unit) { if (!granted) permission.launch(Manifest.permission.CAMERA) }
+        if (granted) {
+            InlineLabelCamera(
+                modifier = modifier,
+                newPhotoFile = {
+                    val file = photoFile("receipt-${System.currentTimeMillis()}.jpg")
+                    file.parentFile?.mkdirs()
+                    // Like the system camera path: photos left behind by a killed process are swept up.
+                    file.parentFile?.listFiles()?.forEach { it.delete() }
+                    file
+                },
+                onPhoto = { onPhoto(uriFor(it).toString()) },
+                onClose = onClose,
+            )
+        }
+    }
+
+    /** Opens the full screen barcode camera, after asking for the camera permission once. */
+    @Composable
+    private fun rememberLive(
+        onBarcode: (String) -> Unit,
         fallback: () -> Unit,
     ): () -> Unit {
+        // Saveable: the camera stays open if the activity is recreated, for example by turning the phone.
         var showing by rememberSaveable { mutableStateOf(false) }
         val permission =
             rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -139,22 +177,10 @@ class AndroidReceiptScanner(
                 }
             }
         if (showing) {
-            LiveCamera(
-                mode = mode,
+            LiveBarcodeCamera(
                 onBarcode = {
                     showing = false
                     onBarcode(it)
-                },
-                onPhoto = {
-                    showing = false
-                    onPhoto(uriFor(it).toString())
-                },
-                newPhotoFile = {
-                    val file = photoFile("receipt-${System.currentTimeMillis()}.jpg")
-                    file.parentFile?.mkdirs()
-                    // Like the system camera path: photos left behind by a killed process are swept up.
-                    file.parentFile?.listFiles()?.forEach { it.delete() }
-                    file
                 },
                 onClose = { showing = false },
             )

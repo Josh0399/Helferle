@@ -144,6 +144,7 @@ internal fun NumberField(
     label: String,
     modifier: Modifier = Modifier,
     isError: Boolean = false,
+    trailingIcon: (@Composable () -> Unit)? = null,
 ) {
     OutlinedTextField(
         value = value,
@@ -151,6 +152,7 @@ internal fun NumberField(
         label = { Text(label) },
         singleLine = true,
         isError = isError,
+        trailingIcon = trailingIcon,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
         modifier = modifier,
     )
