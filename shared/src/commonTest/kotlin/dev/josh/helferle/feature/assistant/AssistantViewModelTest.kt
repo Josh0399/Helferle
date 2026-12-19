@@ -44,6 +44,7 @@ private class FakeSettings(
     override var cookbookAccess = false
     override var foodAccess = false
     override var labelAi = false
+    override var recipeAi = false
     override var barcodeLookup = false
     override var autoMode = false
     override var maxActions = 5

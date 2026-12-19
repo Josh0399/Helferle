@@ -1,4 +1,4 @@
-﻿# Helferle project state (updated 2026-12-17)
+# Helferle project state (updated 2026-12-17)
 
 Source: git history, docs/decisions, build files, CI and code on `master` (PR #20 merged).
 Builds, tests and the Android app were run locally (emulator, API 37). iOS was not built (no Mac); only its Kotlin metadata compiles.
@@ -32,6 +32,7 @@ Builds, tests and the Android app were run locally (emulator, API 37). iOS was n
 - **Notes quick wins (roadmap phase 9d, branch `feature/notes-quick-wins`, 2026-12-19, device test open):** with protein, carbs and fat all set the calorie goal is their sum (4/4/9, `Goals.validated()`, read-only field in the goals dialog), AI tool `food_set_goals` (card, undo), and an AI answer keeps loading when the app is minimized: `BackgroundWork` around `AgentRunner.run`, a `dataSync` foreground service `ChatKeepAliveService` in `androidApp` while a turn runs (before: "No connection" after leaving the app). ADR 0038. CLAUDE.md has a new section "Scripts and repeated work". Planned next, in this order: meal builder with meal templates, live camera for barcode and label (CameraX), recipe import from link (JSON-LD first, AI fallback) and photo. Workout: B/C after that, export to Strive only with a backup that contains a real plan. Ideas: `D:\Josh\dev\temp\helferle-notes.md` and `helferle-workout-addon-ideas.md`.
 - **Meal builder (roadmap phase 9e, branch `feature/meal-builder`, 2026-12-19, device test open):** "Add and pick more" builds a meal draft in the Add sheet (live total, log all at once), a long press selects entries in the day list with a live total, and "Save as meal" stores a meal template (schema v18, `17.sqm`, tables `meal_template`, `meal_template_item`) that the Add sheet offers as "Saved meals" with editable amounts. ADR 0039.
 - **Live camera (roadmap phase 9f, branch `feature/live-camera`, 2026-12-19, device test open):** CameraX 1.7.0 view in the app. The barcode scan reads the live picture with the bundled ML Kit model and uses the first code at once; the label scan has a shutter and feeds the existing reading. Camera permission asked on first use, system camera as fallback. Receipts keep the system camera. ADR 0040.
+- **Recipe import (roadmap phase 9g, branch `feature/recipe-import`, 2026-12-19, device test open):** cookbook "Import" sheet. A link is loaded with Ktor (`KtorPageFetcher`: http/https, no IPs or local names, manual redirects with a check each time, 3 MB cap) and its schema.org JSON-LD is read offline (`recipeFromHtml`); without data, and only with the new switch `recipeAi` ("Let Claude read recipes", off by default, in `AiSettings`), the cleaned page text goes to Claude (`ClaudeRecipeReader`, forced tool `create_recipe`). Photos (gallery or camera) are read by Claude with the same switch. The result opens the editor as an unsaved new recipe (`RecipeEditorViewModel.beginWith`). "Share" of a link from a browser opens the import (`MainActivity` is `singleTask`, `ACTION_SEND text/plain`). No schema change. ADR 0041. Gotcha: the editor ViewModel is created once in `App.kt`, so an import can fill it before the editor route opens.
 - **Not started:** calendar, workout browsing and editing, sync, encryption (postponed on purpose, ADR 0007).
 
 ## 2. Repo layout (master)
@@ -57,7 +58,7 @@ Builds, tests and the Android app were run locally (emulator, API 37). iOS was n
   - Tests (83 in total, partly listed here): `TodoUseCasesTest` (13), `ShoppingUseCasesTest` (16), `MigrationTest` (3) in `androidHostTest` (in-memory SQLite); `DueLabelTest` (5), `QuantityTest` (5), `NavigatorTest` (5), `FanMenuTest` (2) in `commonTest`.
 - `androidApp/`: `MainActivity` creates the DB lazily and calls `App(database)`. Manifest uses `windowSoftInputMode=adjustResize`. minSdk 26, targetSdk 37.
 - `iosApp/`: Xcode project from template. Not verified.
-- `docs/decisions/`: ADR 0001-0040 accepted (see section 5).
+- `docs/decisions/`: ADR 0001-0041 accepted (see section 5).
 - `docs/roadmap.md`: phases (shopping extensions are next). `docs/ideas/`: feature ideas not yet scheduled (`agent-layer.md` is the AI brainstorm).
 - `.github/workflows/ci.yml`: JDK 17, runs `spotlessCheck`, `:shared:testAndroidHostTest`, `:androidApp:assembleDebug` on push to master/main and on PRs.
 
