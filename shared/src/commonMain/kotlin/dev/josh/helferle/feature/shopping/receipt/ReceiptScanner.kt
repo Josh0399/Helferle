@@ -21,6 +21,21 @@ interface ReceiptScanner {
     @Composable
     fun rememberCamera(onTaken: (String?) -> Unit): () -> Unit
 
+    /**
+     * Returns a function that opens a live camera over the screen and calls [onCode] with the first barcode it sees,
+     * with no photo button (ADR 0040). Null where there is no live camera: use [rememberCamera] and [readBarcode].
+     * If the user refuses the camera permission, the implementation falls back to the system camera itself.
+     */
+    @Composable
+    fun rememberLiveBarcode(onCode: (String) -> Unit): (() -> Unit)? = null
+
+    /**
+     * Like [rememberLiveBarcode], but with a shutter button: [onPhoto] gets the photo like [rememberCamera] does,
+     * so it goes through the same reading and [release]. Null where there is no live camera.
+     */
+    @Composable
+    fun rememberLiveLabel(onPhoto: (String) -> Unit): (() -> Unit)? = null
+
     /** Reads the picked image or taken photo and returns its text as rows, top to bottom (see [joinRows]). */
     suspend fun readRows(file: String): List<String>
 

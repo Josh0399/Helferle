@@ -1,4 +1,4 @@
-# Roadmap
+﻿# Roadmap
 
 Order of phases. Each phase is one small, shippable step. Sizes are not estimated yet.
 
@@ -36,6 +36,7 @@ Order of phases. Each phase is one small, shippable step. Sizes are not estimate
    - 9c (built, device test open). BLS 4.0 (CC BY 4.0) as the offline base of generic foods in the Add sheet search. ADR 0037. Open Food Facts name search is still an idea: `docs/ideas/food-tracker.md`.
    - 9d (branch `feature/notes-quick-wins`, device test open). Calories follow from macros, AI tool to set goals, the AI answer keeps loading when the app is minimized. ADR 0038. Next, from Josh's notes of 2026-12-19: meal builder with templates, live camera (barcode and label), recipe import from link and photo.
    - 9e (branch `feature/meal-builder`, device test open). Meal draft in the Add sheet, selection total in the day list, meal templates. ADR 0039.
+   - 9f (branch `feature/live-camera`, device test open). A live camera in the app: barcode is used the moment it is seen, label with a shutter. CameraX. ADR 0040.
 10. **Calendar.** Moved to the end on 2026-12-13.
 
 Not scheduled: sync (file-based first, ADR 0008), encryption (postponed, ADR 0007), audit log (open question in the state doc).

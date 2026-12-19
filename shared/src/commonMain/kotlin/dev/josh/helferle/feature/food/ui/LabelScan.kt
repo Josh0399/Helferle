@@ -99,6 +99,8 @@ internal fun PhotoRow(
     var message by rememberSaveable { mutableStateOf<String?>(null) }
     val state by scan.state.collectAsStateWithLifecycle()
     val openCamera = scan.scanner.rememberCamera { file -> if (file != null) scan.start(owner, file) }
+    // The live camera has a shutter in the app; its photo is read like the one from the camera app.
+    val openLive = scan.scanner.rememberLiveLabel { file -> scan.start(owner, file) }
 
     val mine = state?.takeIf { it.owner == owner }
     LaunchedEffect(mine) {
@@ -124,7 +126,7 @@ internal fun PhotoRow(
                 IconButton(
                     onClick = {
                         message = null
-                        openCamera()
+                        (openLive ?: openCamera)()
                     },
                 ) {
                     Icon(painterResource(Res.drawable.ic_camera), contentDescription = "Scan nutrition label")
